@@ -1,0 +1,30 @@
+# Dependency update pull requests. Each one is reviewed and never
+# auto-merged. The Docker and Docker Compose entries are added in brief 1
+# work package F, with the Dockerfile and compose file.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # Matches minimumReleaseAge in pnpm-workspace.yaml: a version under 7 days
+    # old would fail the install anyway. Security updates are not delayed.
+    cooldown:
+      default-days: 7
+    # Versions are exact, so an update moves the pin rather than a range.
+    versioning-strategy: increase
+    open-pull-requests-limit: 10
+    groups:
+      dev-tooling:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
