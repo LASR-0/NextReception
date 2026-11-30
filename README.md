@@ -9,7 +9,7 @@ It runs on an internal network alongside two services it depends on:
 
 Nothing in it faces the internet.
 
-> **Status:** early development. The repository is private until a licence is chosen.
+> **Status:** early development. No licence has been chosen yet.
 
 ## Repository layout
 
@@ -100,4 +100,4 @@ Every text file is stored with LF line endings (see `.gitattributes`), whatever 
 
 ## Licence
 
-To be decided. The licence will be chosen before the repository is made public.
+To be decided. Until a licence is added, the code is visible here but no permission to reuse it is granted.

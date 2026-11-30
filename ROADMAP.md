@@ -29,6 +29,7 @@ Last updated: 30 Nov 2026
 | D11 | Use HRT's real User emails where known | Derived email plus overrides, as designed; real emails as a later option | Open |
 | D12 | Bad state on one location: fail that location or the whole sync? | Fail the whole sync (one transaction) | Open |
 | D13 | Sync frequency: decided 30 Nov, once a day plus "Sync now" (the brief said hourly). Remaining section 8 defaults: admin list from env, dashboard served by the API, nightly backups with 14 kept, one email domain | As in the brief | Open |
+| D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
 Needs live access (Luke): lead 4 (state values), lead 5 (the live Caddy block), lead 12 (sample of real emails).
 
@@ -77,3 +78,4 @@ Planned once A is done: B API skeleton and contract, C dashboard auth, D databas
 - 30 Nov 2026: A3 committed. TypeScript stays on 6.0.3 because typescript-eslint supports below 6.1 only. Markdown is excluded from Prettier.
 - 30 Nov 2026: A4 to A6 committed. Vitest 5.1.1. CI actions pinned by SHA. pnpm 11 runs `verifyDepsBeforeRun: install` by default, so `pnpm <script>` installs first if a manifest changed.
 - 30 Nov 2026: A7 committed. Work package A complete locally.
+- 30 Nov 2026: GitHub repo created (public, Luke's call); README updated to match.
