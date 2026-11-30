@@ -1,0 +1,14 @@
+# Local and generated files
+handover/
+pnpm-lock.yaml
+**/dist/
+**/build/
+**/coverage/
+**/generated/
+packages/contract/openapi.json
+
+# Built on the Mac with Xcode's own formatting
+apps/kiosk-ios/
+
+# Markdown is written by hand; Prettier would re-pad every table
+*.md
