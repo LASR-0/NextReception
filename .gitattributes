@@ -1,0 +1,21 @@
+# Every text file is stored and checked out with LF line endings, whatever
+# platform it was committed from. Swift, Xcode project files and shell
+# scripts break with CRLF.
+* text=auto eol=lf
+
+# Binary files: never normalised or diffed as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.db binary
+*.sqlite binary
+
+# Generated files: committed, but collapsed in pull request diffs.
+pnpm-lock.yaml linguist-generated=true
+packages/contract/openapi.json linguist-generated=true

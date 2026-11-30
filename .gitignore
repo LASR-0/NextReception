@@ -1,0 +1,43 @@
+# Internal handover material: local reference only, never commit
+handover/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Node and pnpm
+node_modules/
+.pnpm-store/
+*.log
+
+# Build and test output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.eslintcache
+
+# Local SQLite databases (the real one lives on a Docker volume)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
+# Xcode and Swift Package Manager
+xcuserdata/
+DerivedData/
+*.xcuserstate
+.build/
+
+# Operating system and editor files
+.DS_Store
+Thumbs.db
+*.swp
+
+# Claude Code personal settings
+.claude/settings.local.json
