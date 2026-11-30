@@ -1,0 +1,30 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Supply-chain settings. Every package in the workspace inherits these.
+# pnpm 11 reads them only from this file, not from .npmrc.
+
+# Refuse any version published less than 7 days ago (minutes). Strict mode
+# fails the install instead of quietly falling back to a version that
+# doesn't meet the rule.
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+
+# No dependency may run install scripts unless it is named here, one by one,
+# with the reason. Anything unlisted fails the install.
+strictDepBuilds: true
+allowBuilds: {}
+
+# Only direct dependencies may come from git or tarball URLs.
+blockExoticSubdeps: true
+
+# Fail if a package version was published with weaker trust evidence
+# (provenance, trusted publishing) than an earlier version of it.
+trustPolicy: no-downgrade
+
+# Save exact versions, never ^ or ~ ranges.
+saveExact: true
+
+# Refuse to install on a Node below the engines floor in package.json.
+engineStrict: true
