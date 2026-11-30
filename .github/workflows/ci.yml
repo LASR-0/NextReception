@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only token: CI never writes to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Install, check and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Actions are pinned by commit SHA, so a moved tag can't change what
+      # runs here. Dependabot proposes updates.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check every text file is stored with LF endings
+        run: |
+          bad=$(git ls-files --eol | awk '$1 != "i/lf" && $1 != "i/-text" && $1 != "i/none"')
+          if [ -n "$bad" ]; then
+            echo "Files stored without LF line endings:"
+            echo "$bad"
+            exit 1
+          fi
+
+      # Uses the pnpm version pinned in package.json's packageManager field.
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      # Frozen: the lockfile must match package.json exactly. The release-age,
+      # build-script and trust settings in pnpm-workspace.yaml apply here too.
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Exact versions only
+        run: pnpm check:versions
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Formatting
+        run: pnpm format:check
+
+      - name: Test
+        run: pnpm test
+
+      - name: Audit dependencies (fails on high or critical)
+        run: pnpm audit --audit-level high
