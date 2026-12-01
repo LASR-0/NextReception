@@ -1,6 +1,13 @@
 import { describe, expect, test, vi } from "vitest";
 import { ConfigError, loadConfig, loadConfigOrExit } from "./config.js";
 
+// The required settings, so each test only states what it's about.
+const REQUIRED = {
+  AUTH_EMAIL_HEADER: "X-User-Email",
+  ADMIN_EMAILS: "admin@example.org",
+  PUBLIC_ORIGIN: "https://reception.example.org",
+};
+
 function problemsFor(env: NodeJS.ProcessEnv): string[] {
   try {
     loadConfig(env);
@@ -12,30 +19,71 @@ function problemsFor(env: NodeJS.ProcessEnv): string[] {
 }
 
 describe("loadConfig", () => {
-  test("uses the defaults when nothing is set", () => {
-    expect(loadConfig({})).toEqual({
+  test("uses the defaults for everything optional", () => {
+    expect(loadConfig(REQUIRED)).toEqual({
       port: 3000,
       bodyLimitBytes: 102_400,
       logLevel: "info",
+      authEmailHeader: "x-user-email",
+      authNameHeader: null,
+      adminEmails: new Set(["admin@example.org"]),
+      publicOrigin: "https://reception.example.org",
     });
   });
 
   test("reads every setting", () => {
     expect(
-      loadConfig({ PORT: "8080", BODY_LIMIT_BYTES: "2048", LOG_LEVEL: "warn" }),
-    ).toEqual({ port: 8080, bodyLimitBytes: 2048, logLevel: "warn" });
-  });
-
-  test("treats an empty value as unset", () => {
-    expect(loadConfig({ PORT: "", LOG_LEVEL: "" })).toMatchObject({
-      port: 3000,
-      logLevel: "info",
+      loadConfig({
+        PORT: "8080",
+        BODY_LIMIT_BYTES: "2048",
+        LOG_LEVEL: "warn",
+        AUTH_EMAIL_HEADER: "Remote-Email",
+        AUTH_NAME_HEADER: "Remote-Name",
+        ADMIN_EMAILS: "a@example.org,b@example.org",
+        PUBLIC_ORIGIN: "https://visitors.example.org",
+      }),
+    ).toEqual({
+      port: 8080,
+      bodyLimitBytes: 2048,
+      logLevel: "warn",
+      authEmailHeader: "remote-email",
+      authNameHeader: "remote-name",
+      adminEmails: new Set(["a@example.org", "b@example.org"]),
+      publicOrigin: "https://visitors.example.org",
     });
   });
 
-  test("ignores variables it doesn't know", () => {
-    expect(loadConfig({ HOME: "/home/someone" }).port).toBe(3000);
+  test("treats an empty value as unset", () => {
+    expect(
+      loadConfig({
+        ...REQUIRED,
+        PORT: "",
+        LOG_LEVEL: "",
+        AUTH_NAME_HEADER: "",
+      }),
+    ).toMatchObject({ port: 3000, logLevel: "info", authNameHeader: null });
   });
+
+  test("ignores variables it doesn't know", () => {
+    expect(loadConfig({ ...REQUIRED, HOME: "/home/someone" }).port).toBe(3000);
+  });
+
+  test("names every required setting that's missing", () => {
+    expect(problemsFor({})).toEqual([
+      "AUTH_EMAIL_HEADER is required",
+      "ADMIN_EMAILS is required",
+      "PUBLIC_ORIGIN is required",
+    ]);
+  });
+
+  test.each(["AUTH_EMAIL_HEADER", "ADMIN_EMAILS", "PUBLIC_ORIGIN"])(
+    "treats an empty %s as missing",
+    (name) => {
+      expect(problemsFor({ ...REQUIRED, [name]: "" })).toEqual([
+        `${name} is required`,
+      ]);
+    },
+  );
 
   test.each([
     ["PORT", "abc", "PORT must be a whole number"],
@@ -46,17 +94,79 @@ describe("loadConfig", () => {
     ["BODY_LIMIT_BYTES", "-1", "BODY_LIMIT_BYTES must be at least 1"],
     ["BODY_LIMIT_BYTES", "5000000", "BODY_LIMIT_BYTES must be at most 1048576"],
     ["LOG_LEVEL", "loud", "LOG_LEVEL must be one of: debug, info, warn, error"],
+    [
+      "AUTH_EMAIL_HEADER",
+      "X User Email",
+      "AUTH_EMAIL_HEADER must be an HTTP header name",
+    ],
+    [
+      "AUTH_NAME_HEADER",
+      "X-User:Name",
+      "AUTH_NAME_HEADER must be an HTTP header name",
+    ],
+    ["ADMIN_EMAILS", " , ,", "ADMIN_EMAILS is required"],
+    [
+      "ADMIN_EMAILS",
+      "a@example.org,not-an-email",
+      "ADMIN_EMAILS item 2 isn't an email address",
+    ],
+    [
+      "PUBLIC_ORIGIN",
+      "reception.example.org",
+      "PUBLIC_ORIGIN must be an origin like https://reception.example.org",
+    ],
+    [
+      "PUBLIC_ORIGIN",
+      "http://reception.example.org",
+      "PUBLIC_ORIGIN must be an origin like https://reception.example.org",
+    ],
+    [
+      "PUBLIC_ORIGIN",
+      "https://reception.example.org/dashboard",
+      "PUBLIC_ORIGIN must be an origin like https://reception.example.org",
+    ],
   ])("rejects %s=%s, naming the setting", (name, value, message) => {
-    expect(problemsFor({ [name]: value })).toEqual([message]);
+    expect(problemsFor({ ...REQUIRED, [name]: value })).toEqual([message]);
   });
 
   test("lists every problem at once", () => {
-    expect(problemsFor({ PORT: "abc", LOG_LEVEL: "loud" })).toHaveLength(2);
+    expect(
+      problemsFor({ ...REQUIRED, PORT: "abc", LOG_LEVEL: "loud" }),
+    ).toHaveLength(2);
   });
 
   test("never repeats the value it rejected", () => {
     const value = "not-a-port-but-maybe-a-secret";
-    expect(problemsFor({ PORT: value }).join("\n")).not.toContain(value);
+    const problems = problemsFor({
+      ...REQUIRED,
+      PORT: value,
+      ADMIN_EMAILS: value,
+      PUBLIC_ORIGIN: value,
+    });
+    expect(problems).toHaveLength(3);
+    expect(problems.join("\n")).not.toContain(value);
+  });
+
+  test("trims and lowercases admin emails, skipping empty items", () => {
+    expect(
+      loadConfig({
+        ...REQUIRED,
+        ADMIN_EMAILS: " Sam.Example@Example.org , ,alex@example.org,",
+      }).adminEmails,
+    ).toEqual(new Set(["sam.example@example.org", "alex@example.org"]));
+  });
+
+  test.each([
+    ["https://reception.example.org/", "https://reception.example.org"],
+    [
+      "https://reception.example.org:8443",
+      "https://reception.example.org:8443",
+    ],
+    ["http://localhost:5173", "http://localhost:5173"],
+  ])("accepts PUBLIC_ORIGIN=%s", (value, expected) => {
+    expect(loadConfig({ ...REQUIRED, PUBLIC_ORIGIN: value }).publicOrigin).toBe(
+      expected,
+    );
   });
 });
 
@@ -68,7 +178,7 @@ describe("loadConfigOrExit", () => {
     });
 
     expect(() =>
-      loadConfigOrExit({ PORT: "abc" }, { writeError, exit }),
+      loadConfigOrExit({ ...REQUIRED, PORT: "abc" }, { writeError, exit }),
     ).toThrow("exited");
     expect(writeError).toHaveBeenCalledWith(
       "Configuration error:\n  PORT must be a whole number\n",
@@ -78,7 +188,9 @@ describe("loadConfigOrExit", () => {
 
   test("returns the config when it is valid", () => {
     const exit = vi.fn<(code: number) => never>();
-    expect(loadConfigOrExit({}, { writeError: vi.fn(), exit }).port).toBe(3000);
+    expect(loadConfigOrExit(REQUIRED, { writeError: vi.fn(), exit }).port).toBe(
+      3000,
+    );
     expect(exit).not.toHaveBeenCalled();
   });
 });

@@ -5,8 +5,8 @@ import { LOG_LEVELS, type LogLevel } from "./logger.js";
 // with zod. A missing or malformed value stops the process with a message
 // naming the setting, never a half-working server.
 //
-// Settings join as the work packages that use them land: the identity header
-// and admin list in C, the database path in D, HRT in E.
+// Settings join as the work packages that use them land: the database path
+// in D, HRT in E.
 //
 // Error messages name the setting and the rule, never the value, because
 // later settings hold secrets.
@@ -31,9 +31,69 @@ const wholeNumber = (
       .default(fallback),
   );
 
+// An HTTP header name (RFC 9110 token characters), lowercased because that's
+// how Node presents incoming headers.
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+const headerName = (name: string) =>
+  z
+    .string()
+    .regex(HEADER_NAME, `${name} must be an HTTP header name`)
+    .transform((value) => value.toLowerCase());
+
+// Comma-separated emails, trimmed and lowercased. Empty items (a trailing
+// comma) are skipped; there must be at least one.
+const emailList = (name: string) =>
+  z.string().transform((value, ctx) => {
+    const items = value
+      .split(",")
+      .map((item) => item.trim().toLowerCase())
+      .filter((item) => item !== "");
+    if (items.length === 0) {
+      ctx.addIssue({ code: "custom", message: `${name} is required` });
+      return z.NEVER;
+    }
+    items.forEach((item, index) => {
+      if (!z.email().safeParse(item).success) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${name} item ${String(index + 1)} isn't an email address`,
+        });
+      }
+    });
+    return new Set(items);
+  });
+
+// The origin the dashboard is served from, as a browser writes it in the
+// Origin header: https, no path. Plain http only for local development.
+const origin = (name: string) =>
+  z.string().transform((value, ctx) => {
+    const problem = `${name} must be an origin like https://reception.example.org`;
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      ctx.addIssue({ code: "custom", message: problem });
+      return z.NEVER;
+    }
+    const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+    const schemeOk =
+      url.protocol === "https:" || (url.protocol === "http:" && local);
+    const bare =
+      url.pathname === "/" &&
+      url.search === "" &&
+      url.hash === "" &&
+      url.username === "" &&
+      url.password === "";
+    if (!schemeOk || !bare) {
+      ctx.addIssue({ code: "custom", message: problem });
+      return z.NEVER;
+    }
+    return url.origin;
+  });
+
 const Environment = z.object({
-  // The port Node listens on inside the container. Caddy reaches it over the
-  // Docker network; it is never published on the host.
+  // The port Node listens on inside the container. Only Caddy may reach it;
+  // how, with Caddy running on the host, is settled in work package C8.
   PORT: wholeNumber("PORT", { min: 1, max: 65_535, fallback: 3000 }),
 
   // The largest request body any route accepts by default, in bytes. A whole
@@ -54,12 +114,36 @@ const Environment = z.object({
       })
       .default("info"),
   ),
+
+  // The headers the forward-auth proxy sets after checking the person's
+  // session: their email (required) and display name (optional). The proxy
+  // must strip any copy a client sends.
+  AUTH_EMAIL_HEADER: z.preprocess(
+    unsetIfEmpty,
+    headerName("AUTH_EMAIL_HEADER"),
+  ),
+  AUTH_NAME_HEADER: z.preprocess(
+    unsetIfEmpty,
+    headerName("AUTH_NAME_HEADER").optional(),
+  ),
+
+  // Staff who may change settings, by email. Bootstraps admin access; a
+  // later brief moves the list into the dashboard.
+  ADMIN_EMAILS: z.preprocess(unsetIfEmpty, emailList("ADMIN_EMAILS")),
+
+  // The dashboard's own origin, which the CSRF check compares a request's
+  // Origin header against.
+  PUBLIC_ORIGIN: z.preprocess(unsetIfEmpty, origin("PUBLIC_ORIGIN")),
 });
 
 export interface Config {
   port: number;
   bodyLimitBytes: number;
   logLevel: LogLevel;
+  authEmailHeader: string;
+  authNameHeader: string | null;
+  adminEmails: ReadonlySet<string>;
+  publicOrigin: string;
 }
 
 export class ConfigError extends Error {
@@ -87,8 +171,16 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       }),
     );
   }
-  const { PORT, BODY_LIMIT_BYTES, LOG_LEVEL } = result.data;
-  return { port: PORT, bodyLimitBytes: BODY_LIMIT_BYTES, logLevel: LOG_LEVEL };
+  const data = result.data;
+  return {
+    port: data.PORT,
+    bodyLimitBytes: data.BODY_LIMIT_BYTES,
+    logLevel: data.LOG_LEVEL,
+    authEmailHeader: data.AUTH_EMAIL_HEADER,
+    authNameHeader: data.AUTH_NAME_HEADER ?? null,
+    adminEmails: data.ADMIN_EMAILS,
+    publicOrigin: data.PUBLIC_ORIGIN,
+  };
 }
 
 // For the entry point: load the config, or write the problems to stderr and

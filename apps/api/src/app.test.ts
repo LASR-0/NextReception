@@ -10,7 +10,15 @@ import type { Config } from "./config.js";
 import { createLogger } from "./logger.js";
 
 const LIMIT = 1024;
-const config: Config = { port: 0, bodyLimitBytes: LIMIT, logLevel: "info" };
+const config: Config = {
+  port: 0,
+  bodyLimitBytes: LIMIT,
+  logLevel: "info",
+  authEmailHeader: "x-user-email",
+  authNameHeader: "x-user-name",
+  adminEmails: new Set(["admin@example.org"]),
+  publicOrigin: "https://reception.example.org",
+};
 
 // Every line the app logs, parsed.
 const logLines: Record<string, unknown>[] = [];

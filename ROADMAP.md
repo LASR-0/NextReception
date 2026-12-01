@@ -9,8 +9,8 @@ Last updated: 1 Dec 2026
 ## Now
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
-- **Step:** work packages A (pushed) and B (local, not pushed) done
-- **Next:** Luke pushes `main` and `ci-proof` (local throwaway branch, one commit at a time, with a pull request). Plan the work package C commits with Luke; C needs lead 5 (the live Caddy block) and a CSRF choice
+- **Step:** work packages A and B done and pushed
+- **Next:** work package C, C1 done, C2 next (map below); C needs lead 5 (the live Caddy block, Luke gathering it from the server)
 
 ## Waiting on Luke
 
@@ -35,9 +35,14 @@ Last updated: 1 Dec 2026
 | D18 | Structured logging | A small logger of our own (JSON lines to stdout, request id from AsyncLocalStorage, fields allow-listed rather than redacted), no new dependency | Done 1 Dec (default) |
 | D19 | Security headers | `helmet` (no dependencies of its own) with a strict CSP, HSTS and no cross-origin access | Done 1 Dec (default) |
 | D20 | tsx pulls in esbuild, whose `postinstall` script our settings refuse | Decided 1 Dec: deny it by name (`allowBuilds: esbuild: false`); esbuild gets its binary from its platform package and works without the script | Done 1 Dec |
+| D21 | CSRF check for state-changing requests (brief C) | Decided 1 Dec: `Sec-Fetch-Site: same-origin`, falling back to `Origin` matching the host; refuse if neither is present | Done 1 Dec |
+| D22 | HRT lists each app origin in `trustedOrigins` (no wildcard), so the post-login redirect back to NextReception likely needs NextReception's origin added: a one-line HRT change, against D7's "no HRT changes" | Decided 1 Dec: HRT's maintainer adds the origin when NextReception is deployed. Listed as a deploy prerequisite in the runbook (F); until then, sign-in works but people land on HRT afterwards | Done 1 Dec |
+| D23 | How development gets a signed-in identity without Caddy | The Vite dev server's proxy adds the email header to `/api` requests, so the API has no development-only sign-in path at all | Open |
 | D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
-Needs live access (Luke): lead 4 (state values), lead 5 (the live Caddy block), lead 12 (sample of real emails).
+Needs live access (Luke): lead 4 (state values), lead 5 (the live Caddy block: Luke gathering Caddy version, config, networks, TLS and hostname from the server), lead 12 (sample of real emails).
+
+Deploy prerequisites outside this repo (for the F runbook): NextReception's origin added to HRT's `trustedOrigins` (D22).
 
 ## Brief 1 commit map
 
@@ -63,7 +68,7 @@ After the first push (Luke):
 - [x] Turn on Dependabot alerts and security updates in the repo settings (1 Dec)
 - [ ] Check the next npm Dependabot run succeeds after the D15 fix (floor lowered to 24.22.3). It failed on 30 Nov because Dependabot's Node was below our `engines` floor
 - [x] Merge Dependabot PR #1 (merged 1 Dec). A5 had pinned `pnpm/action-setup` to the v6.1.1 annotated tag object (`9bbca1e`); the PR swapped in the commit it points to (`73e4699`), the same code. The other two actions were already pinned to commits
-- [ ] Prove CI fails on a type error, a failing test and a `^` range, with a throwaway pull request. Branch `ci-proof` is ready locally: three commits, in reverse step order (failing test, type error, `^` range), so pushing them one at a time makes a new, earlier step fail each time
+- [x] Prove CI fails on a type error, a failing test and a `^` range (PR #2, 1 Dec: each run failed at its own step, Test, Typecheck, then Exact versions; branch deleted)
 
 ### B. API skeleton and contract
 
@@ -76,11 +81,28 @@ Agreed 1 Dec. `GET /api/me` gets its schema in B1 and its route in C (it needs a
 | B3 | API config: environment read and validated with zod at startup | A missing or malformed value exits at once, naming it | done `58db815` |
 | B4 | Express 5.3.0 app: body parsers with `inflate: false` and a size limit, request ids, one error shape (`code`, `message`, `requestId`), 404s, the Docker health check, `/api/kiosk/*` refused; drop `passWithNoTests` | Lead 10: a gzip or Brotli body is refused, an oversized body is refused, no error has a stack trace | done `9309f8b` |
 | B5 | Structured JSON logs with the request id on every line (D18) | Secrets and personal data never reach the log | done `e2a0bb7` |
-| B6 | Security headers on every response, errors included (D19) | Headers present on a 200, a 404 and a 500 | done |
+| B6 | Security headers on every response, errors included (D19) | Headers present on a 200, a 404 and a 500 | done `90d80e3` |
 
-### C to F
+### C. Dashboard authentication
 
-Planned once B is done: C dashboard auth, D database, E HRT sync, F containers and runbook.
+Drafted 1 Dec. The API side (C1 to C5) doesn't depend on the server; C6 waits on D23, C8 on the server details (lead 5, networking).
+
+| # | Commit | Proves | Status |
+| --- | --- | --- | --- |
+| C1 | Settings: `AUTH_EMAIL_HEADER` (required), `AUTH_NAME_HEADER` (optional), `ADMIN_EMAILS` (required, comma-separated), `PUBLIC_ORIGIN` (required, the dashboard's own `https://` origin) | A missing required setting exits at once, naming it | done |
+| C2 | Identity: every `/api` route except `/api/kiosk` needs the email header (trimmed, lowercased, a valid email), or gets a 401 | No header, an empty one or a malformed one is refused | planned |
+| C3 | CSRF check (D21) on POST, PUT, PATCH and DELETE: `Sec-Fetch-Site: same-origin`, or with no such header an `Origin` equal to `PUBLIC_ORIGIN`; anything else is refused | A cross-site and a same-site (sibling subdomain) POST are refused | planned |
+| C4 | `GET /api/me`: email, name from the name header (null without one), `isAdmin` | Matches the contract; admin and non-admin both get 200 | planned |
+| C5 | `requireAdmin` for admin routes, and the `forbidden` error code in the contract | A non-admin gets 403 | planned |
+| C6 | Dashboard shell: Vite, React and Primer; a page showing who you're signed in as; how development gets an identity (D23) | Loads `/api/me` through the dev server | planned |
+| C7 | Organisation name and logo from configuration in the dashboard header | Nothing deployment-specific in the code | planned |
+| C8 | The Caddy site block file for Luke to add by hand, and how Caddy reaches the API (Caddy runs on the host) | A forged `X-User-*` header from a browser still shows the real user | waiting on server details |
+
+The content security policy is loosened for the dashboard where the API starts serving it (F); in development Vite serves it.
+
+### D to F
+
+Planned once C is done: D database, E HRT sync, F containers and runbook.
 
 ## Later briefs
 
@@ -108,3 +130,4 @@ Planned once B is done: C dashboard auth, D database, E HRT sync, F containers a
 - 1 Dec 2026: B4 committed. Express 5.3.0. Lead 10 proven: with our guard switched off, `inflate: false` alone still refuses gzip and Brotli JSON (415), and the tests fail with `inflate: true`. A guard also refuses any `Content-Encoding` and any non-JSON body, so nothing is ever decompressed. The contract is imported from source via a `development` export condition; the image build (F) must build the contract first. The Caddy block (C) must not route `/health`.
 - 1 Dec 2026: B5 committed. JSON lines on stdout; the request id comes from AsyncLocalStorage, which survives Express 5.3.0's body parsing on Node 26 even for a body sent in pieces (tested both ways). One line per request (no query string, headers or body; `/health` at debug); a 500's cause and stack are logged, never sent. Uncaught errors log and exit. Under `pnpm dev`, a SIGTERM to tsx's launcher doesn't reach the server; production runs Node directly.
 - 1 Dec 2026: B6 committed; work package B done. helmet 8.3.0 (no dependencies): CSP `default-src 'none'` for now (C loosens it for the dashboard), HSTS one year with subdomains, no framing, no referrer, same-origin resource and opener policies, `Cache-Control: no-store`. Tested on 200, 404, 500, 413 and 415, and no CORS headers are ever sent.
+- 1 Dec 2026: Server item 1: Caddy 2.11.4 (has the forged-header fix) runs on the host under systemd, not in Docker, so C8 must settle how it reaches the API. D21 (CSRF: Sec-Fetch-Site, then Origin) and D22 (HRT's maintainer adds our origin at deploy) decided. C drafted; C1 committed: the first required settings, and a start with none set names all three and exits 1.
