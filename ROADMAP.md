@@ -10,7 +10,7 @@ Last updated: 1 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work package A done and pushed; work package B under way
-- **Next:** Luke pushes `main` and `ci-proof` (local throwaway branch, one commit at a time, with a pull request). Plan the work package B commits with Luke (D17 to D19 settled 1 Dec); B1 to B4 done, B5 next
+- **Next:** Luke pushes `main` and `ci-proof` (local throwaway branch, one commit at a time, with a pull request). Plan the work package B commits with Luke (D17 to D19 settled 1 Dec); B1 to B5 done, B6 next
 
 ## Waiting on Luke
 
@@ -74,8 +74,8 @@ Agreed 1 Dec. `GET /api/me` gets its schema in B1 and its route in C (it needs a
 | B1 | Contract: zod 4.6.7 and `@asteasolutions/zod-to-openapi` 9.1.0; the error schema and the `/api/me` response schema; `pnpm openapi` writes `packages/contract/openapi.json` (OpenAPI 3.1.0) | Lead 11: a valid spec for `/api/me` | done `dc1b82e` |
 | B2 | OpenAPI drift check, as a contract test (so `pnpm test` catches it locally and in CI) | A stale `openapi.json` fails CI | done `298146b` |
 | B3 | API config: environment read and validated with zod at startup | A missing or malformed value exits at once, naming it | done `58db815` |
-| B4 | Express 5.3.0 app: body parsers with `inflate: false` and a size limit, request ids, one error shape (`code`, `message`, `requestId`), 404s, the Docker health check, `/api/kiosk/*` refused; drop `passWithNoTests` | Lead 10: a gzip or Brotli body is refused, an oversized body is refused, no error has a stack trace | done |
-| B5 | Structured JSON logs with the request id on every line (D18) | Secrets and personal data never reach the log | planned |
+| B4 | Express 5.3.0 app: body parsers with `inflate: false` and a size limit, request ids, one error shape (`code`, `message`, `requestId`), 404s, the Docker health check, `/api/kiosk/*` refused; drop `passWithNoTests` | Lead 10: a gzip or Brotli body is refused, an oversized body is refused, no error has a stack trace | done `9309f8b` |
+| B5 | Structured JSON logs with the request id on every line (D18) | Secrets and personal data never reach the log | done |
 | B6 | Security headers on every response, errors included (D19) | Headers present on a 200, a 404 and a 500 | planned |
 
 ### C to F
@@ -106,3 +106,4 @@ Planned once B is done: C dashboard auth, D database, E HRT sync, F containers a
 - 1 Dec 2026: B2 committed. The drift check is a Vitest test comparing the committed `openapi.json` with the generated text; proven to fail on a changed schema and on a hand-edited file.
 - 1 Dec 2026: B3 committed. Settings so far: `PORT`, `BODY_LIMIT_BYTES` (whole bytes, capped at 1 MiB, so an invalid limit string can't reach Express) and `LOG_LEVEL`, all with defaults. The "is required" path gets its first real test in C, with the first required setting.
 - 1 Dec 2026: B4 committed. Express 5.3.0. Lead 10 proven: with our guard switched off, `inflate: false` alone still refuses gzip and Brotli JSON (415), and the tests fail with `inflate: true`. A guard also refuses any `Content-Encoding` and any non-JSON body, so nothing is ever decompressed. The contract is imported from source via a `development` export condition; the image build (F) must build the contract first. The Caddy block (C) must not route `/health`.
+- 1 Dec 2026: B5 committed. JSON lines on stdout; the request id comes from AsyncLocalStorage, which survives Express 5.3.0's body parsing on Node 26 even for a body sent in pieces (tested both ways). One line per request (no query string, headers or body; `/health` at debug); a 500's cause and stack are logged, never sent. Uncaught errors log and exit. Under `pnpm dev`, a SIGTERM to tsx's launcher doesn't reach the server; production runs Node directly.

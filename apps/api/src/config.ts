@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LOG_LEVELS, type LogLevel } from "./logger.js";
 
 // The API's settings, read from the environment once at startup and checked
 // with zod. A missing or malformed value stops the process with a message
@@ -30,8 +31,6 @@ const wholeNumber = (
       .default(fallback),
   );
 
-const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
-
 const Environment = z.object({
   // The port Node listens on inside the container. Caddy reaches it over the
   // Docker network; it is never published on the host.
@@ -60,7 +59,7 @@ const Environment = z.object({
 export interface Config {
   port: number;
   bodyLimitBytes: number;
-  logLevel: (typeof LOG_LEVELS)[number];
+  logLevel: LogLevel;
 }
 
 export class ConfigError extends Error {

@@ -1,22 +1,36 @@
 // The API's entry point: check the settings, then serve.
 import { createApp } from "./app.js";
 import { loadConfigOrExit } from "./config.js";
+import { createLogger, errorFields } from "./logger.js";
 
+// Before the logger exists, so problems go to stderr as plain text.
 const config = loadConfigOrExit(process.env);
+const logger = createLogger({ level: config.logLevel });
 
-const server = createApp(config).listen(config.port, (error) => {
+// Anything that escapes every handler leaves the process in an unknown
+// state: log it as a JSON line and exit, and Docker restarts the container.
+process.on("uncaughtException", (error) => {
+  logger.error("Uncaught exception, exiting", errorFields(error));
+  process.exit(1);
+});
+process.on("unhandledRejection", (reason) => {
+  logger.error("Unhandled promise rejection, exiting", errorFields(reason));
+  process.exit(1);
+});
+
+const server = createApp(config, { logger }).listen(config.port, (error) => {
   if (error) {
-    process.stderr.write(`Couldn't start the API: ${error.message}\n`);
+    logger.error("Couldn't start the API", errorFields(error));
     process.exit(1);
   }
-  // Replaced by the structured logger in the next commit.
-  process.stdout.write(`API listening on port ${String(config.port)}\n`);
+  logger.info("API listening", { port: config.port });
 });
 
 // Docker stops the container with SIGTERM: finish the requests in flight,
 // then exit.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
+    logger.info("Stopping", { signal });
     server.close(() => process.exit(0));
   });
 }

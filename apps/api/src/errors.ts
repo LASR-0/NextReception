@@ -1,5 +1,6 @@
 import type { ErrorCode, ErrorResponse } from "@nextreception/contract";
 import type { ErrorRequestHandler } from "express";
+import { type Logger, errorFields, runWithRequestId } from "./logger.js";
 
 // One error shape for every failure (see the contract's ErrorResponse). The
 // status follows from the code, and the message is ours, written for people:
@@ -52,15 +53,26 @@ export function toHttpError(error: unknown): HttpError {
   return new HttpError("internal_error");
 }
 
-export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
-  // Too late to send our shape; Express closes the connection.
-  if (res.headersSent) {
-    next(error);
-    return;
-  }
-  const { code, status, message } = toHttpError(error);
-  const body: ErrorResponse = {
-    error: { code, message, requestId: res.locals.requestId },
+export function createErrorHandler(logger: Logger): ErrorRequestHandler {
+  return (error, _req, res, next) => {
+    const { code, status, message } = toHttpError(error);
+
+    // A client mistake shows in the request's own log line. A server fault
+    // is logged here with its real cause, which the client never sees.
+    if (code === "internal_error") {
+      runWithRequestId(res.locals.requestId, () => {
+        logger.error("Request failed", errorFields(error));
+      });
+    }
+
+    // Too late to send our shape; Express closes the connection.
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+    const body: ErrorResponse = {
+      error: { code, message, requestId: res.locals.requestId },
+    };
+    res.status(status).json(body);
   };
-  res.status(status).json(body);
-};
+}

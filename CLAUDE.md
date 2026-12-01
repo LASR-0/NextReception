@@ -34,6 +34,7 @@ Gotchas:
 - Workspace packages export their TypeScript source under a `development` condition, which `tsc`, Vitest and `pnpm dev` (tsx) use; plain `node` gets the built `dist/`, so it needs the package built first.
 - Vitest doesn't type-check: a green `pnpm test` can still hide a type error, so always run `pnpm typecheck` too.
 - esbuild (under tsx) is in `allowBuilds` as `false`: its install script is refused by name and it works without it.
+- Log through the API's `logger.ts`, never `console`: plain named values only (no objects, bodies or headers), and never the HRT key, mobile numbers or anything a visitor types.
 - The `prisma` CLI package's npm `latest` tag points at a Prisma 8 RC; always pin Prisma packages exactly.
 
 ## How work arrives

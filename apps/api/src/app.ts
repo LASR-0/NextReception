@@ -1,20 +1,50 @@
 import { randomUUID } from "node:crypto";
 import express, { type Router } from "express";
 import type { Config } from "./config.js";
-import { HttpError, errorHandler } from "./errors.js";
+import { HttpError, createErrorHandler } from "./errors.js";
+import { type Logger, runWithRequestId } from "./logger.js";
 
-// Builds the Express app. The /api routes are passed in, so tests can mount
-// their own and each work package adds its routes in one place.
-export function createApp(config: Config, api: Router = express.Router()) {
+export interface AppDependencies {
+  logger: Logger;
+  // The /api routes. Passed in, so tests can mount their own and each work
+  // package adds its routes in one place.
+  api?: Router;
+}
+
+export function createApp(
+  config: Config,
+  { logger, api = express.Router() }: AppDependencies,
+) {
   const app = express();
   app.disable("x-powered-by");
 
-  // A request id on every response, so a person reporting an error and the
-  // log lines for it can be matched up.
-  app.use((_req, res, next) => {
-    res.locals.requestId = randomUUID();
-    res.setHeader("X-Request-Id", res.locals.requestId);
-    next();
+  // A request id on every response, and on every log line the request
+  // causes, so a person reporting an error and the server's lines for it
+  // can be matched up. One line per request when it closes: the method, the
+  // path without its query string (later links carry tokens there), the
+  // status and the time taken. Never headers or bodies.
+  app.use((req, res, next) => {
+    const requestId = randomUUID();
+    res.locals.requestId = requestId;
+    res.setHeader("X-Request-Id", requestId);
+
+    const started = performance.now();
+    res.on("close", () => {
+      const path = req.originalUrl.split("?")[0] ?? "";
+      // Docker checks health every few seconds; keep that out of info.
+      const log = path === "/health" ? logger.debug : logger.info;
+      runWithRequestId(requestId, () => {
+        log("Request", {
+          method: req.method,
+          path,
+          status: res.statusCode,
+          durationMs: Math.round(performance.now() - started),
+          completed: res.writableFinished,
+        });
+      });
+    });
+
+    runWithRequestId(requestId, next);
   });
 
   // Request bodies are uncompressed JSON or nothing. Refusing any
@@ -53,7 +83,7 @@ export function createApp(config: Config, api: Router = express.Router()) {
     next(new HttpError("not_found"));
   });
 
-  app.use(errorHandler);
+  app.use(createErrorHandler(logger));
 
   return app;
 }

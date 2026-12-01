@@ -4,17 +4,43 @@ import type { AddressInfo } from "node:net";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import { ErrorResponse } from "@nextreception/contract";
 import express from "express";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { createApp } from "./app.js";
 import type { Config } from "./config.js";
+import { createLogger } from "./logger.js";
 
 const LIMIT = 1024;
 const config: Config = { port: 0, bodyLimitBytes: LIMIT, logLevel: "info" };
 
-// Test-only routes: one that echoes the parsed body, one that fails.
+// Every line the app logs, parsed.
+const logLines: Record<string, unknown>[] = [];
+const logger = createLogger({
+  level: "debug",
+  write: (line) => logLines.push(JSON.parse(line) as Record<string, unknown>),
+});
+
+const logsFor = (requestId: string | null) =>
+  logLines.filter((line) => line.requestId === requestId);
+
+// Waits for the request's own line, logged when the response closes.
+async function requestLineFor(response: Response) {
+  const requestId = response.headers.get("x-request-id");
+  return vi.waitFor(() => {
+    const line = logsFor(requestId).find((l) => l.msg === "Request");
+    if (!line) throw new Error("no request line yet");
+    return line;
+  });
+}
+
+// Test-only routes: one that echoes the parsed body, one that logs after
+// the body is read, and one that fails.
 const api = express.Router();
 api.post("/echo", (req, res) => {
   res.json({ received: req.body as unknown });
+});
+api.post("/log-after-body", (_req, res) => {
+  logger.info("Inside the route");
+  res.json({});
 });
 api.get("/boom", () => {
   throw new Error("database password is hunter2 at /srv/secret/path.ts:12");
@@ -24,7 +50,7 @@ let server: Server;
 let base: string;
 
 beforeAll(async () => {
-  server = createApp(config, api).listen(0, "127.0.0.1");
+  server = createApp(config, { logger, api }).listen(0, "127.0.0.1");
   await once(server, "listening");
   base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
 });
@@ -160,5 +186,97 @@ describe("errors", () => {
   test("doesn't say which framework it runs", async () => {
     const response = await fetch(`${base}/health`);
     expect(response.headers.get("x-powered-by")).toBeNull();
+  });
+});
+
+describe("logging", () => {
+  test("logs one line per request, with its request id", async () => {
+    const response = await fetch(`${base}/api/nothing-here?token=abc123`);
+    expect(await requestLineFor(response)).toMatchObject({
+      level: "info",
+      method: "GET",
+      path: "/api/nothing-here",
+      status: 404,
+      completed: true,
+      durationMs: expect.any(Number) as unknown,
+    });
+  });
+
+  test("never logs the query string", async () => {
+    const response = await fetch(`${base}/api/nothing-here?token=abc123`);
+    await requestLineFor(response);
+    expect(JSON.stringify(logLines)).not.toContain("abc123");
+  });
+
+  test("never logs a request body", async () => {
+    const response = await postJson(
+      "/api/echo",
+      JSON.stringify({ visitorName: "Sam Visitor-Example" }),
+    );
+    await requestLineFor(response);
+    expect(JSON.stringify(logLines)).not.toContain("Sam Visitor-Example");
+  });
+
+  test("logs health checks at debug, not info", async () => {
+    const response = await fetch(`${base}/health`);
+    expect((await requestLineFor(response)).level).toBe("debug");
+  });
+
+  // The request id comes from AsyncLocalStorage. These two guard against a
+  // body parser that finishes outside the request's async context: true on
+  // Express 5.3.0 and Node 26 (checked 1 Dec), but not guaranteed.
+  test("keeps the request id on lines logged after the body is read", async () => {
+    const response = await postJson("/api/log-after-body", "{}");
+    expect(response.status).toBe(200);
+    const requestId = response.headers.get("x-request-id");
+    expect(logsFor(requestId).map((line) => line.msg)).toContain(
+      "Inside the route",
+    );
+  });
+
+  test("keeps it when the body arrives in pieces", async () => {
+    // A body that trickles in, so parsing finishes on later socket events.
+    const chunks = ['{"a":', "1}"];
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const chunk = chunks.shift();
+        if (chunk === undefined) {
+          controller.close();
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        controller.enqueue(new TextEncoder().encode(chunk));
+      },
+    });
+    const response = await fetch(`${base}/api/log-after-body`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      duplex: "half",
+    });
+    expect(response.status).toBe(200);
+    const requestId = response.headers.get("x-request-id");
+    expect(logsFor(requestId).map((line) => line.msg)).toContain(
+      "Inside the route",
+    );
+  });
+
+  test("logs a server fault's real cause, which the client never sees", async () => {
+    const response = await fetch(`${base}/api/boom`);
+    expect(response.status).toBe(500);
+    const requestId = response.headers.get("x-request-id");
+    const failure = logsFor(requestId).find((l) => l.msg === "Request failed");
+    expect(failure).toMatchObject({
+      level: "error",
+      errorMessage: expect.stringContaining("hunter2") as unknown,
+      stack: expect.stringContaining("app.test.ts") as unknown,
+    });
+  });
+
+  test("doesn't log a client mistake as a server fault", async () => {
+    const response = await postJson("/api/echo", "{not json");
+    await requestLineFor(response);
+    const requestId = response.headers.get("x-request-id");
+    expect(logsFor(requestId).map((l) => l.level)).toEqual(["info"]);
   });
 });
