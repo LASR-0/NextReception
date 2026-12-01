@@ -6,7 +6,9 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "noEmit": true
+    "noEmit": true,
+    // Workspace packages resolve to their TypeScript source, as in the API.
+    "customConditions": ["development"]
   },
-  "include": ["src"]
+  "include": ["src", "vite.config.ts"]
 }

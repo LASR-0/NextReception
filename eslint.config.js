@@ -34,6 +34,11 @@ export default defineConfig([
       "no-console": "error",
     },
   },
+  // The dashboard's own code runs in the browser.
+  {
+    files: ["apps/dashboard/src/**"],
+    languageOptions: { globals: globals.browser },
+  },
   // Formatting is Prettier's job; turn off every rule that overlaps it.
   prettier,
 ]);

@@ -21,6 +21,7 @@ Run from the repo root, on Node 26.13.1+ and pnpm 11.29.0. Setup steps are in `R
 - `pnpm check:versions`: fails on any `^` or `~` in a `package.json`
 - `pnpm audit --audit-level high`: as CI runs it
 - `pnpm --filter @nextreception/api dev`: run the API with tsx, restarting on changes
+- `pnpm --filter @nextreception/dashboard dev`: the dashboard on port 5173; its proxy signs you in as `DEV_SIGNED_IN_EMAIL` from `apps/dashboard/.env.local` (the API has no dev sign-in of its own)
 - `pnpm openapi`: regenerate `packages/contract/openapi.json` after changing a schema, and commit it (`pnpm test` fails until you do)
 
 Run the whole set before each commit: `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm check:versions`.

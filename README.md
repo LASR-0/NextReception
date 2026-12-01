@@ -82,6 +82,7 @@ Run these from the repository root.
 | `pnpm test` | Runs every package's tests with Vitest |
 | `pnpm check:versions` | Fails if any `package.json` uses a version range |
 | `pnpm --filter @nextreception/api dev` | Runs the API on port 3000 (or `PORT`), restarting on changes. Settings are in `apps/api/.env.example` |
+| `pnpm --filter @nextreception/dashboard dev` | Runs the dashboard on http://localhost:5173, forwarding `/api` to the local API and signing you in as the person in `apps/dashboard/.env.local` (see its `.env.example`). Set the API's `PUBLIC_ORIGIN` to `http://localhost:5173` |
 | `pnpm openapi` | Regenerates `packages/contract/openapi.json` from the zod schemas; commit the result. `pnpm test` fails while the committed file is out of date |
 
 CI runs the checks on every pull request, plus `pnpm audit`.
