@@ -1,0 +1,28 @@
+# A stand-in for the SSO service's forward-auth check, for check.sh only.
+# A cookie picks who is signed in; without one, it redirects to a login page
+# as the real service does.
+#
+# Any host name: forward_auth passes on the browser's Host header. (A site
+# for 127.0.0.1 only would never match, and Caddy answers an unmatched host
+# with an empty 200, which forward auth takes as signed in.)
+http://:15844 {
+	bind 127.0.0.1
+
+	@sam header Cookie *session=sam*
+	handle @sam {
+		header X-User-Email sam.example@example.org
+		header X-User-Name "Sam Example"
+		respond 200
+	}
+
+	# Someone the SSO service has no name for: it sends no X-User-Name.
+	@alex header Cookie *session=alex*
+	handle @alex {
+		header X-User-Email alex.example@example.org
+		respond 200
+	}
+
+	handle {
+		redir https://sso.example.org/login 302
+	}
+}

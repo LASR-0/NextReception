@@ -10,7 +10,7 @@ Last updated: 1 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A and B done and pushed
-- **Next:** work package C, C1 to C8a done; C8b next (the Caddy site block, tested against a real Caddy 2.11.4) (map below)
+- **Next:** work package C done (C1 to C8b); D (database) next, its commit map to draft
 
 ## Waiting on Luke
 
@@ -99,8 +99,8 @@ Drafted 1 Dec. The API side (C1 to C5) doesn't depend on the server; C6 waits on
 | C5 | `requireAdmin` for admin routes | A non-admin gets 403 | done `e2b307d` |
 | C6 | Dashboard shell: Vite, React and Primer; a page showing who you're signed in as; how development gets an identity (D23) | Loads `/api/me` through the dev server | done `cc07cbe` |
 | C7 | Organisation name and logo from configuration in the dashboard header: `ORGANISATION_NAME` (required) and `ORGANISATION_LOGO_FILE` (optional), `GET /api/organisation` and `/api/organisation/logo` | Nothing deployment-specific in the code | done `e4dbf3f` |
-| C8a | The API requires Caddy's secret header (D24): `PROXY_SECRET` (required, 32 to 256 characters), checked on every request but `/health`, before any body is read; the dev proxy sends it too | A request without the secret is refused, identity headers or not | done |
-| C8b | The Caddy site block file for the deployer to add by hand (hostname a placeholder; the real one is in the local notes) | A forged `X-User-*` header from a browser still shows the real user, tested against Caddy 2.11.4 | planned |
+| C8a | The API requires Caddy's secret header (D24): `PROXY_SECRET` (required, 32 to 256 characters), checked on every request but `/health`, before any body is read; the dev proxy sends it too | A request without the secret is refused, identity headers or not | done `bb40850` |
+| C8b | The Caddy site block file for the deployer to add by hand (`deploy/caddy/nextreception.caddy`; hostname a placeholder, the real one is in the local notes), and `deploy/caddy/test/check.sh` to test it | A forged `X-User-*` header from a browser still shows the real user, tested against Caddy 2.11.4 | done |
 
 The content security policy is loosened for the dashboard where the API starts serving it (F), including `img-src 'self'` for the logo; in development Vite serves it.
 
@@ -141,3 +141,4 @@ Planned once C is done: D database, E HRT sync, F containers and runbook.
 - 1 Dec 2026: D25 decided (no KSB theme or logo in the repo; KSB's configuration on a production branch at the end). C7 committed: `ORGANISATION_NAME` (required) and `ORGANISATION_LOGO_FILE` (optional, an absolute path). The logo is read once at startup, its type taken from its bytes (PNG, JPEG, WebP or SVG, at most 512 KiB), and a bad file stops the API like a bad setting. It's served behind staff sign-in with a versioned URL and a long cache; the API's `default-src 'none'` policy stops an SVG running scripts. The header falls back to the name when there's no logo or it won't load. Checked end to end through the dev proxy.
 - 1 Dec 2026: NextReception's hostname chosen (kept in the local notes; the repo uses `reception.example.org`). C8 split in two. C8a committed: `PROXY_SECRET`, sent by Caddy as `X-Proxy-Secret`, compared as SHA-256 digests in constant time and removed from the request once checked. Only `/health` is exempt, for Docker's check inside the container. A new critical cross-spawn advisory fails the audit (D26).
 - 1 Dec 2026: D26 decided: the cross-spawn advisory is ignored by ID until its fix is 7 days old (6 Dec), when the ignore comes out.
+- 1 Dec 2026: C8b committed; work package C done. The site block strips all four `X-User-*` headers itself inside a `route` (so before forward auth), hides `/health`, copies only email and name, and sets `X-Proxy-Secret` from Caddy's environment. `check.sh` runs it in caddy:2.11.4 (pinned by digest) with a Caddy stand-in for the SSO check: 12 checks pass, and a block without the strip lines fails 3 (a forged name gets through). Found on the way: forward auth sends the browser's Host header, and Caddy answers an unmatched host with an empty 200, which forward auth takes as signed in; the real SSO service must answer whatever the Host (worth confirming in the runbook, F).

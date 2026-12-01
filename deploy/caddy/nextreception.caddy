@@ -1,0 +1,52 @@
+# NextReception's site block, for the Caddyfile on the host. Paste it in
+# and change the three marked values. Needs Caddy 2.11.2 or later.
+#
+# What it does, in order (a `route` keeps that order):
+#   1. Removes any identity headers the browser sent, so only forward auth
+#      can set them.
+#   2. Hides the API's health check, which is for Docker only.
+#   3. Checks the person's sign-in with the SSO service (forward auth). Without
+#      a session, the service's redirect to its login page goes back to the
+#      browser.
+#   4. Passes the request to the API with the proxy secret, which the API
+#      requires on every request (decision D24).
+#
+# The proxy secret comes from Caddy's environment (for a systemd install,
+# the EnvironmentFile in its drop-in) as NEXTRECEPTION_PROXY_SECRET. It must
+# match the API's PROXY_SECRET. If it's missing, the API refuses every
+# request, so a mistake fails closed.
+
+# Change: NextReception's hostname.
+reception.example.org {
+	# Add the TLS settings your other sites use here (for example an
+	# `import` of your DNS-challenge snippet).
+
+	route {
+		# 1. Only forward auth may set these. (Caddy 2.11.2 and later also
+		# drop client copies of copy_headers; this covers any header the
+		# SSO service leaves out, and routes that skip forward auth.)
+		request_header -X-User-Id
+		request_header -X-User-Name
+		request_header -X-User-Email
+		request_header -X-User-Role
+
+		# 2. Docker checks /health inside the container.
+		respond /health 404
+
+		# Kiosk routes (a later brief) will skip forward auth here: they
+		# sign in with device tokens instead.
+
+		# 3. Change: the SSO service's address and validation path.
+		forward_auth 127.0.0.1:5844 {
+			uri /api/auth/validate
+			copy_headers X-User-Email X-User-Name
+		}
+
+		# 4. Change: the host port the API is published on. Plain HTTP/1.1:
+		# Caddy terminates TLS and HTTP/2. header_up replaces any
+		# X-Proxy-Secret a client sent.
+		reverse_proxy 127.0.0.1:3000 {
+			header_up X-Proxy-Secret {env.NEXTRECEPTION_PROXY_SECRET}
+		}
+	}
+}
