@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,9 +23,10 @@ afterAll(() => {
 let template: string | undefined;
 let count = 0;
 
-// Runs the Prisma CLI on a database file; returns what it printed.
-export function runPrisma(args: string[], databaseFile: string): string {
-  return execFileSync(prismaCli, args, {
+// Runs the Prisma CLI from apps/api with DATABASE_FILE set: its exit status
+// and what it printed.
+export function prisma(args: string[], databaseFile: string) {
+  const result = spawnSync(prismaCli, args, {
     cwd: apiDir,
     env: {
       ...process.env,
@@ -34,6 +35,20 @@ export function runPrisma(args: string[], databaseFile: string): string {
     },
     encoding: "utf8",
   });
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
+}
+
+// The same, for commands that must succeed; returns what it printed.
+export function runPrisma(args: string[], databaseFile: string): string {
+  const { status, stdout, stderr } = prisma(args, databaseFile);
+  if (status !== 0) {
+    throw new Error(`prisma ${args.join(" ")} failed:\n${stderr}`);
+  }
+  return stdout;
 }
 
 function migratedTemplate(): string {

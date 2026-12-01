@@ -22,6 +22,8 @@ Run from the repo root, on Node 26.13.1+ and pnpm 11.29.0. Setup steps are in `R
 - `pnpm audit --audit-level high`: as CI runs it
 - `pnpm --filter @nextreception/api dev`: run the API with tsx, restarting on changes
 - `pnpm --filter @nextreception/dashboard dev`: the dashboard on port 5173; its proxy signs you in as `DEV_SIGNED_IN_EMAIL` from `apps/dashboard/.env.local` (the API has no dev sign-in of its own)
+- `pnpm --filter @nextreception/api db:new-migration <name>`: after changing `schema.prisma`, write the matching migration (it opens no database), read it and commit it; `pnpm test` fails until you do
+- `pnpm --filter @nextreception/api db:migrate`: apply the migrations to the database in `DATABASE_FILE`
 - `pnpm openapi`: regenerate `packages/contract/openapi.json` after changing a schema, and commit it (`pnpm test` fails until you do)
 
 Run the whole set before each commit: `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm check:versions`.
@@ -38,6 +40,7 @@ Gotchas:
 - Log through the API's `logger.ts`, never `console`: plain named values only (no objects, bodies or headers), and never the HRT key, mobile numbers or anything a visitor types.
 - The `prisma` CLI package's npm `latest` tag points at a Prisma 8 RC; always pin Prisma packages exactly.
 - Prisma's client is generated into `apps/api/src/generated/` (gitignored). `pnpm install`, `pnpm typecheck` and the API's `dev` regenerate it; after editing `schema.prisma`, run `pnpm --filter @nextreception/api db:generate` before lint or tests. Run the CLI with `CHECKPOINT_DISABLE=1` (the scripts do), or it phones Prisma's update check.
+- Create migrations with `db:new-migration`, not `prisma migrate dev`, which can offer to reset your database. `prisma migrate diff` needs `DATABASE_FILE` set even though it never opens it; without it, Prisma 7 prints nothing and exits 0, as if nothing differed.
 - `prisma@7.10.1` is let through the trust policy by exact version (D28), and `better-sqlite3` and `effect` are forced by `overrides` in `pnpm-workspace.yaml`. Read the comments there before changing any Prisma version.
 
 ## How work arrives
