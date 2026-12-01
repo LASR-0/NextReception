@@ -27,4 +27,7 @@ trustPolicy: no-downgrade
 saveExact: true
 
 # Refuse to install on a Node below the engines floor in package.json.
+# The floor (24.22.3) sits below .nvmrc (26.13.1) because Dependabot's
+# updater runs on Node 24 and refuses a project whose floor is higher.
+# Everything we run (development, CI, containers) uses .nvmrc.
 engineStrict: true

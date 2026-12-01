@@ -22,7 +22,7 @@ Nothing in it faces the internet.
 
 ## Requirements
 
-- **Node 26.13.1 or later** (the version is in `.nvmrc`). Older versions are refused at install.
+- **Node 26.13.1** (the version in `.nvmrc`, which CI and the containers use). The install refuses anything older than Node 24.22.3; that lower floor is only so Dependabot, which runs on Node 24, can update dependencies.
 - **pnpm 11.29.0** (pinned in `package.json`).
 - **Linux, macOS or WSL2.** On Windows, develop inside WSL2, not in plain Windows, so native modules build the same way they do in CI and the containers.
 

@@ -25,7 +25,7 @@ Run the whole set before each commit: `pnpm typecheck && pnpm lint && pnpm forma
 
 Gotchas:
 
-- The editor's shell may still have an older Node first on `PATH`. If `node -v` isn't 26.13.1+, run `nvm use` or prefix `PATH="$HOME/.nvm/versions/node/v26.13.1/bin:$PATH"`. pnpm refuses older Node (`engineStrict`).
+- The editor's shell may still have an older Node first on `PATH`. If `node -v` isn't 26.13.1+, run `nvm use` or prefix `PATH="$HOME/.nvm/versions/node/v26.13.1/bin:$PATH"`. The `engines` floor is 24.22.3 (so Dependabot can run), so pnpm won't catch Node 24 for you; develop on 26.13.1.
 - pnpm 11 installs before running a script if a `package.json` changed (`verifyDepsBeforeRun`).
 - `pnpm add pkg@1` or `pkg@^1` saves a range; add without a version, or with an exact one.
 - A dependency under 7 days old fails with `ERR_PNPM_NO_MATURE_MATCHING_VERSION`; one with an install script fails with `ERR_PNPM_IGNORED_BUILDS` unless named in `allowBuilds`.
