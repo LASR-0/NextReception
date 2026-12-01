@@ -2,7 +2,10 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node"],
+    // Resolve workspace packages to their TypeScript source (their
+    // "development" export), so the contract needn't be built first.
+    "customConditions": ["development"]
   },
   "include": ["src"]
 }

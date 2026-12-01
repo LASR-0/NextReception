@@ -1,0 +1,164 @@
+import { once } from "node:events";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { brotliCompressSync, gzipSync } from "node:zlib";
+import { ErrorResponse } from "@nextreception/contract";
+import express from "express";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { createApp } from "./app.js";
+import type { Config } from "./config.js";
+
+const LIMIT = 1024;
+const config: Config = { port: 0, bodyLimitBytes: LIMIT, logLevel: "info" };
+
+// Test-only routes: one that echoes the parsed body, one that fails.
+const api = express.Router();
+api.post("/echo", (req, res) => {
+  res.json({ received: req.body as unknown });
+});
+api.get("/boom", () => {
+  throw new Error("database password is hunter2 at /srv/secret/path.ts:12");
+});
+
+let server: Server;
+let base: string;
+
+beforeAll(async () => {
+  server = createApp(config, api).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+});
+
+afterAll(() => {
+  server.close();
+});
+
+const postJson = (path: string, body: RequestInit["body"], headers = {}) =>
+  fetch(`${base}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body,
+  });
+
+// Checks the shared error shape and returns the code.
+async function errorCodeOf(response: Response) {
+  const body = ErrorResponse.parse(await response.json());
+  expect(body.error.requestId).toBe(response.headers.get("x-request-id"));
+  return body.error.code;
+}
+
+describe("health", () => {
+  test("answers ok", async () => {
+    const response = await fetch(`${base}/health`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "ok" });
+  });
+});
+
+describe("request ids", () => {
+  test("every response gets a different one", async () => {
+    const [a, b] = await Promise.all([
+      fetch(`${base}/health`),
+      fetch(`${base}/health`),
+    ]);
+    expect(a.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/);
+    expect(a.headers.get("x-request-id")).not.toBe(
+      b.headers.get("x-request-id"),
+    );
+  });
+});
+
+describe("request bodies", () => {
+  test("parses uncompressed JSON", async () => {
+    const response = await postJson("/api/echo", JSON.stringify({ a: 1 }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ received: { a: 1 } });
+  });
+
+  test("accepts a body exactly at the limit", async () => {
+    const body = JSON.stringify({ pad: "x".repeat(LIMIT - 10) });
+    expect(body.length).toBe(LIMIT);
+    expect((await postJson("/api/echo", body)).status).toBe(200);
+  });
+
+  test("refuses a body one byte over the limit", async () => {
+    const body = JSON.stringify({ pad: "x".repeat(LIMIT - 9) });
+    const response = await postJson("/api/echo", body);
+    expect(response.status).toBe(413);
+    expect(await errorCodeOf(response)).toBe("payload_too_large");
+  });
+
+  test.each([
+    ["gzip", gzipSync],
+    ["br", brotliCompressSync],
+  ])("refuses a %s-compressed body", async (encoding, compress) => {
+    const response = await postJson(
+      "/api/echo",
+      compress(JSON.stringify({ a: 1 })),
+      { "Content-Encoding": encoding },
+    );
+    expect(response.status).toBe(415);
+    expect(await errorCodeOf(response)).toBe("unsupported_media_type");
+  });
+
+  test("refuses a compressed body that isn't labelled JSON", async () => {
+    const response = await fetch(`${base}/api/echo`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain", "Content-Encoding": "gzip" },
+      body: gzipSync("hello"),
+    });
+    expect(response.status).toBe(415);
+  });
+
+  test("refuses a body that isn't JSON", async () => {
+    const response = await fetch(`${base}/api/echo`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: "hello",
+    });
+    expect(response.status).toBe(415);
+    expect(await errorCodeOf(response)).toBe("unsupported_media_type");
+  });
+
+  test("refuses malformed JSON without echoing the parser's message", async () => {
+    const response = await postJson("/api/echo", "{not json");
+    expect(response.status).toBe(400);
+    const text = await response.text();
+    expect(ErrorResponse.parse(JSON.parse(text)).error.code).toBe(
+      "bad_request",
+    );
+    expect(text).not.toMatch(/Unexpected|position|SyntaxError/);
+  });
+});
+
+describe("errors", () => {
+  test("an unknown route is a not_found error", async () => {
+    const response = await fetch(`${base}/api/nothing-here`);
+    expect(response.status).toBe(404);
+    expect(await errorCodeOf(response)).toBe("not_found");
+  });
+
+  test("a failing route gives a 500 with nothing internal in it", async () => {
+    const response = await fetch(`${base}/api/boom`);
+    expect(response.status).toBe(500);
+    const text = await response.text();
+    expect(ErrorResponse.parse(JSON.parse(text)).error.code).toBe(
+      "internal_error",
+    );
+    expect(text).not.toMatch(/hunter2|secret|\.ts|at /);
+  });
+
+  test.each(["/api/kiosk", "/api/kiosk/visits", "/api/kiosk/anything/else"])(
+    "refuses %s until kiosk device tokens exist",
+    async (path) => {
+      const response = await fetch(`${base}${path}`);
+      expect(response.status).toBe(401);
+      expect(await errorCodeOf(response)).toBe("unauthenticated");
+    },
+  );
+
+  test("doesn't say which framework it runs", async () => {
+    const response = await fetch(`${base}/health`);
+    expect(response.headers.get("x-powered-by")).toBeNull();
+  });
+});

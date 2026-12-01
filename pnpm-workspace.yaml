@@ -14,7 +14,11 @@ minimumReleaseAgeStrict: true
 # No dependency may run install scripts unless it is named here, one by one,
 # with the reason. Anything unlisted fails the install.
 strictDepBuilds: true
-allowBuilds: {}
+allowBuilds:
+  # Denied: tsx's bundler (development only). Its postinstall only checks
+  # the platform binary, which esbuild already gets from its
+  # @esbuild/<platform> optional dependency, so it works without the script.
+  esbuild: false
 
 # Only direct dependencies may come from git or tarball URLs.
 blockExoticSubdeps: true

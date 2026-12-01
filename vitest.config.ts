@@ -5,8 +5,5 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: ["{apps,packages}/*/src/**/*.test.ts"],
-    // Only while the packages are empty stubs. Remove in work package B, so
-    // a run that finds no tests fails instead of passing.
-    passWithNoTests: true,
   },
 });

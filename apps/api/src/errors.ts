@@ -1,0 +1,66 @@
+import type { ErrorCode, ErrorResponse } from "@nextreception/contract";
+import type { ErrorRequestHandler } from "express";
+
+// One error shape for every failure (see the contract's ErrorResponse). The
+// status follows from the code, and the message is ours, written for people:
+// nothing from an exception, a library or a stack trace reaches the client.
+
+const STATUS: Record<ErrorCode, number> = {
+  bad_request: 400,
+  unauthenticated: 401,
+  not_found: 404,
+  payload_too_large: 413,
+  unsupported_media_type: 415,
+  internal_error: 500,
+};
+
+const MESSAGE: Record<ErrorCode, string> = {
+  bad_request: "The request couldn't be read.",
+  unauthenticated: "You need to be signed in.",
+  not_found: "There's nothing here.",
+  payload_too_large: "The request is too large.",
+  unsupported_media_type: "Requests must send uncompressed JSON.",
+  internal_error: "Something went wrong on the server.",
+};
+
+export class HttpError extends Error {
+  readonly code: ErrorCode;
+  readonly status: number;
+
+  constructor(code: ErrorCode, message: string = MESSAGE[code]) {
+    super(message);
+    this.name = "HttpError";
+    this.code = code;
+    this.status = STATUS[code];
+  }
+}
+
+// Express's body parser reports client mistakes as errors with a 4xx status
+// (too large, bad JSON, unsupported encoding). Anything else is ours: a 500.
+export function toHttpError(error: unknown): HttpError {
+  if (error instanceof HttpError) return error;
+
+  const status =
+    typeof error === "object" && error !== null && "status" in error
+      ? error.status
+      : undefined;
+  if (typeof status === "number" && status >= 400 && status < 500) {
+    if (status === 413) return new HttpError("payload_too_large");
+    if (status === 415) return new HttpError("unsupported_media_type");
+    return new HttpError("bad_request");
+  }
+  return new HttpError("internal_error");
+}
+
+export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
+  // Too late to send our shape; Express closes the connection.
+  if (res.headersSent) {
+    next(error);
+    return;
+  }
+  const { code, status, message } = toHttpError(error);
+  const body: ErrorResponse = {
+    error: { code, message, requestId: res.locals.requestId },
+  };
+  res.status(status).json(body);
+};

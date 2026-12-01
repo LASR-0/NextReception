@@ -20,6 +20,7 @@ Run from the repo root, on Node 26.13.1+ and pnpm 11.29.0. Setup steps are in `R
 - `pnpm test`: Vitest across every package
 - `pnpm check:versions`: fails on any `^` or `~` in a `package.json`
 - `pnpm audit --audit-level high`: as CI runs it
+- `pnpm --filter @nextreception/api dev`: run the API with tsx, restarting on changes
 - `pnpm openapi`: regenerate `packages/contract/openapi.json` after changing a schema, and commit it (`pnpm test` fails until you do)
 
 Run the whole set before each commit: `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm check:versions`.
@@ -30,6 +31,9 @@ Gotchas:
 - pnpm 11 installs before running a script if a `package.json` changed (`verifyDepsBeforeRun`).
 - `pnpm add pkg@1` or `pkg@^1` saves a range; add without a version, or with an exact one.
 - A dependency under 7 days old fails with `ERR_PNPM_NO_MATURE_MATCHING_VERSION`; one with an install script fails with `ERR_PNPM_IGNORED_BUILDS` unless named in `allowBuilds`.
+- Workspace packages export their TypeScript source under a `development` condition, which `tsc`, Vitest and `pnpm dev` (tsx) use; plain `node` gets the built `dist/`, so it needs the package built first.
+- Vitest doesn't type-check: a green `pnpm test` can still hide a type error, so always run `pnpm typecheck` too.
+- esbuild (under tsx) is in `allowBuilds` as `false`: its install script is refused by name and it works without it.
 - The `prisma` CLI package's npm `latest` tag points at a Prisma 8 RC; always pin Prisma packages exactly.
 
 ## How work arrives
