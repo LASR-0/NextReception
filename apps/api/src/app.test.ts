@@ -13,6 +13,7 @@ import { createLogger } from "./logger.js";
 import { sendValid } from "./respond.js";
 import { apiRoutes } from "./routes/index.js";
 import { organisationRoutes } from "./routes/organisation.js";
+import { PROXY_SECRET_HEADER } from "./proxy-secret.js";
 
 const LIMIT = 1024;
 const config: Config = {
@@ -23,6 +24,7 @@ const config: Config = {
   authNameHeader: "x-user-name",
   adminEmails: new Set(["admin@example.org"]),
   publicOrigin: "https://reception.example.org",
+  proxySecret: "0123456789abcdef0123456789abcdef",
   organisationName: "Example Org",
   organisationLogoFile: null,
 };
@@ -80,6 +82,9 @@ api.get("/broken-me", (_req, res) => {
 api.post("/echo", (req, res) => {
   res.json({ received: req.body as unknown });
 });
+api.get("/headers", (req, res) => {
+  res.json(req.headers);
+});
 api.get("/whoami", (_req, res) => {
   res.json(staffOf(res));
 });
@@ -104,20 +109,29 @@ afterAll(() => {
   server.close();
 });
 
-// A signed-in staff member's request from the dashboard, as Caddy passes
-// it on. A test that sets one of these headers itself wins.
-const SIGNED_IN = {
+// Sends a request with these headers added, unless the test set its own.
+const fetchWith =
+  (defaults: Record<string, string>) =>
+  (path: string, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers);
+    for (const [name, value] of Object.entries(defaults)) {
+      if (!headers.has(name)) headers.set(name, value);
+    }
+    return fetch(`${base}${path}`, { ...init, headers });
+  };
+
+// A request as Caddy passes it on, carrying its secret, with no one signed
+// in unless the test says so.
+const VIA_PROXY = { [PROXY_SECRET_HEADER]: config.proxySecret };
+const viaProxy = fetchWith(VIA_PROXY);
+
+// A signed-in staff member's request from the dashboard, through Caddy.
+const send = fetchWith({
+  ...VIA_PROXY,
   "X-User-Email": "staff@example.org",
   "X-User-Name": "Staff Example",
   "Sec-Fetch-Site": "same-origin",
-};
-const send = (path: string, init: RequestInit = {}) => {
-  const headers = new Headers(init.headers);
-  for (const [name, value] of Object.entries(SIGNED_IN)) {
-    if (!headers.has(name)) headers.set(name, value);
-  }
-  return fetch(`${base}${path}`, { ...init, headers });
-};
+});
 
 const postJson = (path: string, body: RequestInit["body"], headers = {}) =>
   send(path, {
@@ -398,10 +412,60 @@ describe("security headers", () => {
   });
 });
 
+describe("requests that didn't come through Caddy", () => {
+  test.each([
+    ["no secret", {}],
+    ["the wrong secret", { [PROXY_SECRET_HEADER]: "f".repeat(32) }],
+    ["an empty secret", { [PROXY_SECRET_HEADER]: "" }],
+    [
+      "the secret with something added",
+      { [PROXY_SECRET_HEADER]: `${config.proxySecret}x` },
+    ],
+  ])("are refused with %s, even with identity headers", async (_case, h) => {
+    const response = await fetch(`${base}/api/me`, {
+      headers: { "X-User-Email": "admin@example.org", ...h },
+    });
+    expect(response.status).toBe(403);
+    expect(await errorCodeOf(response)).toBe("forbidden");
+    expect(
+      logsFor(response.headers.get("x-request-id")).map((line) => line.msg),
+    ).toContain("Refused a request that didn't come through the proxy");
+  });
+
+  test("are refused everywhere, kiosk routes and unknown paths included", async () => {
+    for (const path of ["/api/kiosk/visits", "/api/nothing-here", "/"]) {
+      expect((await fetch(`${base}${path}`)).status, path).toBe(403);
+    }
+  });
+
+  test("are refused before the body is read", async () => {
+    const response = await fetch(`${base}/api/echo`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Encoding": "gzip",
+      },
+      body: gzipSync(JSON.stringify({ a: 1 })),
+    });
+    expect(response.status).toBe(403);
+  });
+
+  test("never log the secret, or pass it to routes", async () => {
+    const response = await send("/api/headers");
+    const headers = (await response.json()) as Record<string, unknown>;
+    expect(headers).not.toHaveProperty(PROXY_SECRET_HEADER);
+    expect(JSON.stringify(logLines)).not.toContain(config.proxySecret);
+  });
+
+  test("still reach the health check, for Docker", async () => {
+    expect((await fetch(`${base}/health`)).status).toBe(200);
+  });
+});
+
 describe("signing in", () => {
   // Without the SIGNED_IN defaults: only the headers given.
   const asCaddySends = (headers: Record<string, string>) =>
-    fetch(`${base}/api/whoami`, { headers });
+    viaProxy(`/api/whoami`, { headers });
 
   test("knows the staff member from the email and name headers", async () => {
     const response = await asCaddySends({
@@ -461,7 +525,7 @@ describe("signing in", () => {
 describe("requests from other sites (CSRF)", () => {
   // A signed-in request with exactly these provenance headers.
   const post = (path: string, headers: Record<string, string>) =>
-    fetch(`${base}${path}`, {
+    viaProxy(path, {
       method: "POST",
       headers: {
         "X-User-Email": "staff@example.org",
@@ -520,7 +584,7 @@ describe("requests from other sites (CSRF)", () => {
   test.each(["PUT", "PATCH", "DELETE"])(
     "checks %s as well as POST",
     async (method) => {
-      const response = await fetch(`${base}/api/echo`, {
+      const response = await viaProxy(`/api/echo`, {
         method,
         headers: {
           "X-User-Email": "staff@example.org",
@@ -532,7 +596,7 @@ describe("requests from other sites (CSRF)", () => {
   );
 
   test("doesn't check reads", async () => {
-    const response = await fetch(`${base}/api/whoami`, {
+    const response = await viaProxy(`/api/whoami`, {
       headers: {
         "X-User-Email": "staff@example.org",
         "Sec-Fetch-Site": "cross-site",
@@ -542,7 +606,7 @@ describe("requests from other sites (CSRF)", () => {
   });
 
   test("leaves kiosk routes to their device tokens", async () => {
-    const response = await fetch(`${base}/api/kiosk/visits`, {
+    const response = await viaProxy(`/api/kiosk/visits`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}",
@@ -553,7 +617,7 @@ describe("requests from other sites (CSRF)", () => {
 
 describe("GET /api/me", () => {
   const me = (headers: Record<string, string>) =>
-    fetch(`${base}/api/me`, { headers });
+    viaProxy(`/api/me`, { headers });
 
   test("says who a staff member is", async () => {
     const response = await me({
@@ -603,7 +667,7 @@ describe("GET /api/organisation", () => {
   });
 
   test("refuses anyone not signed in", async () => {
-    const response = await fetch(`${base}/api/organisation`);
+    const response = await viaProxy(`/api/organisation`);
     expect(response.status).toBe(401);
   });
 });
@@ -634,7 +698,7 @@ describe("GET /api/organisation/logo", () => {
   });
 
   test("refuses anyone not signed in", async () => {
-    const response = await fetch(`${base}/api/organisation/logo`);
+    const response = await viaProxy(`/api/organisation/logo`);
     expect(response.status).toBe(401);
   });
 });
@@ -681,7 +745,7 @@ describe("admin routes", () => {
   );
 
   test("refuse anyone not signed in with a 401 first", async () => {
-    const response = await fetch(`${base}/api/admin-only`);
+    const response = await viaProxy(`/api/admin-only`);
     expect(response.status).toBe(401);
   });
 });

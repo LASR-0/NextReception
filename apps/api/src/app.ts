@@ -4,6 +4,7 @@ import helmet from "helmet";
 import type { Config } from "./config.js";
 import { HttpError, createErrorHandler } from "./errors.js";
 import { requireStaff } from "./identity.js";
+import { requireProxySecret } from "./proxy-secret.js";
 import { requireSameOrigin } from "./same-origin.js";
 import { type Logger, runWithRequestId } from "./logger.js";
 
@@ -82,6 +83,17 @@ export function createApp(
     runWithRequestId(requestId, next);
   });
 
+  // For Docker's healthcheck, which runs inside the container without
+  // Caddy's secret, so it comes before the check. It says only "ok". The
+  // Caddy block doesn't route it.
+  app.get("/health", (_req, res) => {
+    res.json({ status: "ok" });
+  });
+
+  // Everything else must come through Caddy (decision D24), checked before
+  // any body is read.
+  app.use(requireProxySecret(config, logger));
+
   // Request bodies are uncompressed JSON or nothing. Refusing any
   // Content-Encoding here, as well as `inflate: false` below, means no
   // request body is ever decompressed, whatever its type: that closes the
@@ -102,12 +114,6 @@ export function createApp(
   });
 
   app.use(express.json({ limit: config.bodyLimitBytes, inflate: false }));
-
-  // For Docker's healthcheck. Outside /api; the Caddy block (work package C)
-  // doesn't route it.
-  app.get("/health", (_req, res) => {
-    res.json({ status: "ok" });
-  });
 
   // Reserved for kiosk routes, which will authenticate with device tokens
   // (a later brief). Until then everything under it is refused, so nothing

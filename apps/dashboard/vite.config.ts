@@ -3,12 +3,15 @@ import { defineConfig, loadEnv } from "vite";
 
 // The dashboard's dev server and build. In development there's no Caddy and
 // no SSO, so the dev server's proxy forwards /api to the local API and adds
-// the identity header itself, for the person named in .env.local
-// (decision D23). Only the dev server does this: a production build has no
+// what Caddy would: the identity headers, for the person named in
+// .env.local (decision D23), and the API's proxy secret (D24). Only the dev server does this: a production build has no
 // proxy, and the API has no development-only sign-in of its own.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "DEV_");
   const headers: Record<string, string> = {};
+  if (env.DEV_PROXY_SECRET) {
+    headers["X-Proxy-Secret"] = env.DEV_PROXY_SECRET;
+  }
   if (env.DEV_SIGNED_IN_EMAIL) {
     headers[env.DEV_AUTH_EMAIL_HEADER ?? "X-User-Email"] =
       env.DEV_SIGNED_IN_EMAIL;

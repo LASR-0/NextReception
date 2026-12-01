@@ -10,7 +10,7 @@ Last updated: 1 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A and B done and pushed
-- **Next:** work package C, C1 to C7 done; C8 (the Caddy site block and Caddy's secret header) waits on NextReception's hostname (map below)
+- **Next:** work package C, C1 to C8a done; C8b next (the Caddy site block, tested against a real Caddy 2.11.4) (map below)
 
 ## Waiting on Luke
 
@@ -40,6 +40,7 @@ Last updated: 1 Dec 2026
 | D23 | How development gets a signed-in identity without Caddy | Decided 1 Dec: the Vite dev server's proxy adds the email header to `/api` requests, so the API has no development-only sign-in path at all | Done 1 Dec |
 | D24 | How Caddy (on the host) reaches the API, given the brief's "port never published on the host" | Decided 1 Dec: like the server's other apps, the API is reached on a published host port; the compose file (F) publishes it on 127.0.0.1, but the deployer may change that. So the guarantee is a secret header Caddy sends (from its environment file): a required setting, and every request without it is refused, however the port is published. The runbook explains both. This changes brief section 4 ("the Node port is never published on the host") and the acceptance check "not reachable from the host", which becomes "refused from the host without Caddy's secret" | Done 1 Dec |
 | D25 | KSB's theme and logo in the repo (brief section 4: "The KSB theme ships as an example theme") | Decided 1 Dec: neither ships. `main` stays plain Primer with nothing of KSB in it; the organisation name and logo are settings (C7). KSB's own configuration goes on a production branch at the end. This changes brief section 4. Still open: where that branch lives, since a branch of this public repo is public too | Done 1 Dec (branch location open) |
+| D26 | `pnpm audit` (and so CI) fails from 1 Dec on a critical cross-spawn advisory (GHSA-ghv9-86vm-4v8m: command injection on Windows when spawning batch files). Only ESLint uses it, in development; the fix (7.1.x, 28 to 29 Nov) is under the 7-day delay until about 6 Dec | Waiting on Luke | Open |
 | D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
 Needs live access (Luke): lead 4 (state values), lead 5 (the live Caddy block: Luke gathering Caddy version, config, networks, TLS and hostname from the server), lead 12 (sample of real emails).
@@ -97,8 +98,9 @@ Drafted 1 Dec. The API side (C1 to C5) doesn't depend on the server; C6 waits on
 | C4 | `GET /api/me`: email, name from the name header (null without one), `isAdmin` | Matches the contract; admin and non-admin both get 200 | done `d64360f` |
 | C5 | `requireAdmin` for admin routes | A non-admin gets 403 | done `e2b307d` |
 | C6 | Dashboard shell: Vite, React and Primer; a page showing who you're signed in as; how development gets an identity (D23) | Loads `/api/me` through the dev server | done `cc07cbe` |
-| C7 | Organisation name and logo from configuration in the dashboard header: `ORGANISATION_NAME` (required) and `ORGANISATION_LOGO_FILE` (optional), `GET /api/organisation` and `/api/organisation/logo` | Nothing deployment-specific in the code | done |
-| C8 | The Caddy site block file for the deployer to add by hand; the API requires Caddy's secret header, a required setting (D24) | A forged `X-User-*` header from a browser still shows the real user | waiting on server details |
+| C7 | Organisation name and logo from configuration in the dashboard header: `ORGANISATION_NAME` (required) and `ORGANISATION_LOGO_FILE` (optional), `GET /api/organisation` and `/api/organisation/logo` | Nothing deployment-specific in the code | done `e4dbf3f` |
+| C8a | The API requires Caddy's secret header (D24): `PROXY_SECRET` (required, 32 to 256 characters), checked on every request but `/health`, before any body is read; the dev proxy sends it too | A request without the secret is refused, identity headers or not | done |
+| C8b | The Caddy site block file for the deployer to add by hand (hostname a placeholder; the real one is in the local notes) | A forged `X-User-*` header from a browser still shows the real user, tested against Caddy 2.11.4 | planned |
 
 The content security policy is loosened for the dashboard where the API starts serving it (F), including `img-src 'self'` for the logo; in development Vite serves it.
 
@@ -137,3 +139,4 @@ Planned once C is done: D database, E HRT sync, F containers and runbook.
 - 1 Dec 2026: C4 committed. Routes now send through `sendValid`, which parses each response with its contract schema (extra fields dropped; a mismatch is a logged 500).
 - 1 Dec 2026: D23 decided (Vite proxy adds the dev identity) and D24 corrected (the deployer may publish the port more widely; the required secret header is the guarantee). C6 committed: React 19.3.1, Primer React 38.47.0 (no ThemeProvider; `data-color-mode` on `<html>`), Vite 8.3.8 to match Vitest. Checked end to end: `/api/me` through the dev proxy, CSRF through the proxy, and a production build with no dev identity in it. The dashboard's production build resolves the contract to `dist/`, so F's image build must build the contract first.
 - 1 Dec 2026: D25 decided (no KSB theme or logo in the repo; KSB's configuration on a production branch at the end). C7 committed: `ORGANISATION_NAME` (required) and `ORGANISATION_LOGO_FILE` (optional, an absolute path). The logo is read once at startup, its type taken from its bytes (PNG, JPEG, WebP or SVG, at most 512 KiB), and a bad file stops the API like a bad setting. It's served behind staff sign-in with a versioned URL and a long cache; the API's `default-src 'none'` policy stops an SVG running scripts. The header falls back to the name when there's no logo or it won't load. Checked end to end through the dev proxy.
+- 1 Dec 2026: NextReception's hostname chosen (kept in the local notes; the repo uses `reception.example.org`). C8 split in two. C8a committed: `PROXY_SECRET`, sent by Caddy as `X-Proxy-Secret`, compared as SHA-256 digests in constant time and removed from the request once checked. Only `/health` is exempt, for Docker's check inside the container. A new critical cross-spawn advisory fails the audit (D26).

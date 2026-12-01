@@ -11,6 +11,7 @@ const REQUIRED = {
   AUTH_EMAIL_HEADER: "X-User-Email",
   ADMIN_EMAILS: "admin@example.org",
   PUBLIC_ORIGIN: "https://reception.example.org",
+  PROXY_SECRET: "0123456789abcdef0123456789abcdef",
   ORGANISATION_NAME: "Example Org",
 };
 
@@ -34,6 +35,7 @@ describe("loadConfig", () => {
       authNameHeader: null,
       adminEmails: new Set(["admin@example.org"]),
       publicOrigin: "https://reception.example.org",
+      proxySecret: "0123456789abcdef0123456789abcdef",
       organisationName: "Example Org",
       organisationLogoFile: null,
     });
@@ -49,6 +51,7 @@ describe("loadConfig", () => {
         AUTH_NAME_HEADER: "Remote-Name",
         ADMIN_EMAILS: "a@example.org,b@example.org",
         PUBLIC_ORIGIN: "https://visitors.example.org",
+        PROXY_SECRET: "fedcba9876543210fedcba9876543210",
         ORGANISATION_NAME: "  Example Health  ",
         ORGANISATION_LOGO_FILE: "/data/branding/logo.svg",
       }),
@@ -60,6 +63,7 @@ describe("loadConfig", () => {
       authNameHeader: "remote-name",
       adminEmails: new Set(["a@example.org", "b@example.org"]),
       publicOrigin: "https://visitors.example.org",
+      proxySecret: "fedcba9876543210fedcba9876543210",
       organisationName: "Example Health",
       organisationLogoFile: "/data/branding/logo.svg",
     });
@@ -91,6 +95,7 @@ describe("loadConfig", () => {
       "AUTH_EMAIL_HEADER is required",
       "ADMIN_EMAILS is required",
       "PUBLIC_ORIGIN is required",
+      "PROXY_SECRET is required",
       "ORGANISATION_NAME is required",
     ]);
   });
@@ -99,6 +104,7 @@ describe("loadConfig", () => {
     "AUTH_EMAIL_HEADER",
     "ADMIN_EMAILS",
     "PUBLIC_ORIGIN",
+    "PROXY_SECRET",
     "ORGANISATION_NAME",
   ])("treats an empty %s as missing", (name) => {
     expect(problemsFor({ ...REQUIRED, [name]: "" })).toEqual([
@@ -146,6 +152,21 @@ describe("loadConfig", () => {
       "https://reception.example.org/dashboard",
       "PUBLIC_ORIGIN must be an origin like https://reception.example.org",
     ],
+    [
+      "PROXY_SECRET",
+      "x".repeat(31),
+      "PROXY_SECRET must be 32 to 256 characters, with no spaces",
+    ],
+    [
+      "PROXY_SECRET",
+      "x".repeat(257),
+      "PROXY_SECRET must be 32 to 256 characters, with no spaces",
+    ],
+    [
+      "PROXY_SECRET",
+      "0123456789abcdef 0123456789abcdef",
+      "PROXY_SECRET must be 32 to 256 characters, with no spaces",
+    ],
     ["ORGANISATION_NAME", "   ", "ORGANISATION_NAME is required"],
     [
       "ORGANISATION_NAME",
@@ -179,8 +200,9 @@ describe("loadConfig", () => {
       PORT: value,
       ADMIN_EMAILS: value,
       PUBLIC_ORIGIN: value,
+      PROXY_SECRET: value,
     });
-    expect(problems).toHaveLength(3);
+    expect(problems).toHaveLength(4);
     expect(problems.join("\n")).not.toContain(value);
   });
 

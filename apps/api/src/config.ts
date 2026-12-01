@@ -110,6 +110,14 @@ const displayText = (name: string, max: number) =>
         ),
     );
 
+// A shared secret sent in a header: visible ASCII only (no spaces), long
+// enough not to be guessed.
+const SECRET = /^[\x21-\x7e]{32,256}$/;
+const secret = (name: string) =>
+  z
+    .string()
+    .regex(SECRET, `${name} must be 32 to 256 characters, with no spaces`);
+
 const absolutePath = (name: string) =>
   z.string().refine(isAbsolute, `${name} must be an absolute path`);
 
@@ -157,6 +165,11 @@ const Environment = z.object({
   // Origin header against.
   PUBLIC_ORIGIN: z.preprocess(unsetIfEmpty, origin("PUBLIC_ORIGIN")),
 
+  // The secret Caddy sends with every request it passes on (decision D24);
+  // any request without it is refused. The same value goes in Caddy's
+  // environment file. Make one with `openssl rand -hex 32`.
+  PROXY_SECRET: z.preprocess(unsetIfEmpty, secret("PROXY_SECRET")),
+
   // The organisation's name: the logo's text alternative, and shown in the
   // dashboard header in its place when there is no logo.
   ORGANISATION_NAME: z.preprocess(
@@ -181,6 +194,7 @@ export interface Config {
   authNameHeader: string | null;
   adminEmails: ReadonlySet<string>;
   publicOrigin: string;
+  proxySecret: string;
   organisationName: string;
   organisationLogoFile: string | null;
 }
@@ -219,6 +233,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     authNameHeader: data.AUTH_NAME_HEADER ?? null,
     adminEmails: data.ADMIN_EMAILS,
     publicOrigin: data.PUBLIC_ORIGIN,
+    proxySecret: data.PROXY_SECRET,
     organisationName: data.ORGANISATION_NAME,
     organisationLogoFile: data.ORGANISATION_LOGO_FILE ?? null,
   };
