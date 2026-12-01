@@ -4,6 +4,7 @@ import helmet from "helmet";
 import type { Config } from "./config.js";
 import { HttpError, createErrorHandler } from "./errors.js";
 import { requireStaff } from "./identity.js";
+import { requireSameOrigin } from "./same-origin.js";
 import { type Logger, runWithRequestId } from "./logger.js";
 
 export interface AppDependencies {
@@ -88,8 +89,12 @@ export function createApp(
   app.use((req, _res, next) => {
     const encoding = req.headers["content-encoding"]?.trim().toLowerCase();
     const compressed = encoding !== undefined && encoding !== "identity";
-    // req.is() is false only when there is a body and it isn't JSON.
-    if (compressed || req.is("application/json") === false) {
+    // An empty body (Content-Length: 0, as a bodiless fetch POST sends) is
+    // no body. req.is() counts it as one, so it's checked here first.
+    const hasBody =
+      req.headers["transfer-encoding"] !== undefined ||
+      (req.headers["content-length"] ?? "0") !== "0";
+    if (compressed || (hasBody && !req.is("application/json"))) {
       next(new HttpError("unsupported_media_type"));
       return;
     }
@@ -111,8 +116,9 @@ export function createApp(
     next(new HttpError("unauthenticated", "Kiosk routes need a device token."));
   });
 
-  // Everything else under /api is for signed-in staff.
-  app.use("/api", requireStaff(config), api);
+  // Everything else under /api is the dashboard's: changes must come from
+  // its own pages, and every request from a signed-in staff member.
+  app.use("/api", requireSameOrigin(config), requireStaff(config), api);
 
   app.use((_req, _res, next) => {
     next(new HttpError("not_found"));

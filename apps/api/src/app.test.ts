@@ -72,11 +72,12 @@ afterAll(() => {
   server.close();
 });
 
-// A signed-in staff member's request, as Caddy passes it on. A test that
-// sets one of these headers itself (or removes it) wins.
+// A signed-in staff member's request from the dashboard, as Caddy passes
+// it on. A test that sets one of these headers itself wins.
 const SIGNED_IN = {
   "X-User-Email": "staff@example.org",
   "X-User-Name": "Staff Example",
+  "Sec-Fetch-Site": "same-origin",
 };
 const send = (path: string, init: RequestInit = {}) => {
   const headers = new Headers(init.headers);
@@ -158,6 +159,12 @@ describe("request bodies", () => {
       body: gzipSync("hello"),
     });
     expect(response.status).toBe(415);
+  });
+
+  test("accepts a request with an empty body and no content type", async () => {
+    const response = await send("/api/echo", { method: "POST" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({});
   });
 
   test("refuses a body that isn't JSON", async () => {
@@ -416,5 +423,98 @@ describe("signing in", () => {
   test("staffOf fails loudly on a route outside the sign-in check", () => {
     const res = { locals: {} } as unknown as ExpressResponse;
     expect(() => staffOf(res)).toThrow(/outside requireStaff/);
+  });
+});
+
+describe("requests from other sites (CSRF)", () => {
+  // A signed-in request with exactly these provenance headers.
+  const post = (path: string, headers: Record<string, string>) =>
+    fetch(`${base}${path}`, {
+      method: "POST",
+      headers: {
+        "X-User-Email": "staff@example.org",
+        "Content-Type": "application/json",
+        ...headers,
+      },
+      body: "{}",
+    });
+
+  test("accepts a change from the dashboard's own pages", async () => {
+    const response = await post("/api/echo", {
+      "Sec-Fetch-Site": "same-origin",
+    });
+    expect(response.status).toBe(200);
+  });
+
+  test.each([
+    ["another site", { "Sec-Fetch-Site": "cross-site" }],
+    ["a sibling subdomain", { "Sec-Fetch-Site": "same-site" }],
+    ["no site at all (typed or bookmarked)", { "Sec-Fetch-Site": "none" }],
+    [
+      "another site, even with our Origin",
+      {
+        "Sec-Fetch-Site": "cross-site",
+        Origin: "https://reception.example.org",
+      },
+    ],
+    ["an older browser on another origin", { Origin: "https://evil.example" }],
+    [
+      "an older browser on a sibling subdomain",
+      { Origin: "https://other.example.org" },
+    ],
+    [
+      "an older browser over plain http",
+      { Origin: "http://reception.example.org" },
+    ],
+    ["an opaque origin", { Origin: "null" }],
+    ["neither header", {}],
+  ])("refuses a change from %s", async (_case, headers) => {
+    const response = await post("/api/echo", headers);
+    expect(response.status).toBe(403);
+    const body = ErrorResponse.parse(await response.json());
+    expect(body.error.code).toBe("forbidden");
+    expect(body.error.message).toBe(
+      "Changes can only be made from the NextReception dashboard.",
+    );
+  });
+
+  test("accepts an older browser on the dashboard's own origin", async () => {
+    const response = await post("/api/echo", {
+      Origin: "https://reception.example.org",
+    });
+    expect(response.status).toBe(200);
+  });
+
+  test.each(["PUT", "PATCH", "DELETE"])(
+    "checks %s as well as POST",
+    async (method) => {
+      const response = await fetch(`${base}/api/echo`, {
+        method,
+        headers: {
+          "X-User-Email": "staff@example.org",
+          "Sec-Fetch-Site": "cross-site",
+        },
+      });
+      expect(response.status).toBe(403);
+    },
+  );
+
+  test("doesn't check reads", async () => {
+    const response = await fetch(`${base}/api/whoami`, {
+      headers: {
+        "X-User-Email": "staff@example.org",
+        "Sec-Fetch-Site": "cross-site",
+      },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  test("leaves kiosk routes to their device tokens", async () => {
+    const response = await fetch(`${base}/api/kiosk/visits`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    expect(response.status).toBe(401);
   });
 });

@@ -8,6 +8,7 @@ export const ErrorCode = z
   .enum([
     "bad_request",
     "unauthenticated",
+    "forbidden",
     "not_found",
     "payload_too_large",
     "unsupported_media_type",

@@ -9,6 +9,7 @@ import { type Logger, errorFields, runWithRequestId } from "./logger.js";
 const STATUS: Record<ErrorCode, number> = {
   bad_request: 400,
   unauthenticated: 401,
+  forbidden: 403,
   not_found: 404,
   payload_too_large: 413,
   unsupported_media_type: 415,
@@ -18,6 +19,7 @@ const STATUS: Record<ErrorCode, number> = {
 const MESSAGE: Record<ErrorCode, string> = {
   bad_request: "The request couldn't be read.",
   unauthenticated: "You need to be signed in.",
+  forbidden: "You don't have permission to do that.",
   not_found: "There's nothing here.",
   payload_too_large: "The request is too large.",
   unsupported_media_type: "Requests must send uncompressed JSON.",
