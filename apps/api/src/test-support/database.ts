@@ -83,6 +83,10 @@ export async function migratedDatabase(): Promise<TestDatabase> {
   };
 }
 
+// For tests that run the Prisma CLI themselves: it can take several
+// seconds when many test files start it at once.
+export const PRISMA_CLI_TIMEOUT_MS = 30_000;
+
 // A fresh empty folder for tests that want their own database files.
 export function emptyFolder(): string {
   return mkdtempSync(join(dir, "folder-"));

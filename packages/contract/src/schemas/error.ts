@@ -10,6 +10,7 @@ export const ErrorCode = z
     "unauthenticated",
     "forbidden",
     "not_found",
+    "conflict",
     "payload_too_large",
     "unsupported_media_type",
     "internal_error",

@@ -14,6 +14,8 @@ import {
   databaseAnswers,
   openDatabase,
 } from "./db.js";
+import { createHrtClient } from "./hrt/client.js";
+import { createSyncRunner } from "./hrt/runner.js";
 import { createLogger, errorFields } from "./logger.js";
 import { apiRoutes } from "./routes/index.js";
 import { seedSettings } from "./settings.js";
@@ -58,9 +60,15 @@ try {
   process.exit(1);
 }
 
+const hrtSync = createSyncRunner({
+  db,
+  client: createHrtClient({ baseUrl: config.hrtUrl, apiKey: config.hrtApiKey }),
+  logger,
+});
+
 const server = createApp(config, {
   logger,
-  api: apiRoutes({ branding }),
+  api: apiRoutes({ branding, hrtSync }),
   isHealthy: () => databaseAnswers(db),
 }).listen(config.port, (error) => {
   if (error) {
@@ -68,21 +76,28 @@ const server = createApp(config, {
     process.exit(1);
   }
   logger.info("API listening", { port: config.port });
+  hrtSync.startSchedule();
 });
 
-// Docker stops the container with SIGTERM: finish the requests in flight,
-// close the database, then exit.
+// Docker stops the container with SIGTERM: finish the requests in flight
+// and any running sync (which commits or rolls back), close the database,
+// then exit.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
     logger.info("Stopping", { signal });
-    server.close(() => {
-      db.$disconnect().then(
+    const requestsDone = new Promise<void>((resolve) => {
+      server.close(() => {
+        resolve();
+      });
+    });
+    Promise.all([requestsDone, hrtSync.stop()])
+      .then(() => db.$disconnect())
+      .then(
         () => process.exit(0),
         (error: unknown) => {
-          logger.error("Couldn't close the database", errorFields(error));
+          logger.error("Couldn't stop cleanly", errorFields(error));
           process.exit(1);
         },
       );
-    });
   });
 }

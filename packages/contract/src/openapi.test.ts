@@ -13,6 +13,7 @@ describe("the OpenAPI document", () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
       "ErrorCode",
       "ErrorResponse",
+      "HrtSyncStatus",
       "Me",
       "Organisation",
     ]);
@@ -53,8 +54,12 @@ describe("the OpenAPI document", () => {
   });
 
   test("gives every error response the ErrorResponse shape", () => {
-    for (const [path, item] of Object.entries(doc.paths ?? {})) {
-      const responses = item.get?.responses ?? {};
+    const operations = Object.entries(doc.paths ?? {}).flatMap(([path, item]) =>
+      [item.get, item.post]
+        .filter((op) => op !== undefined)
+        .map((op) => [path, op.responses ?? {}] as const),
+    );
+    for (const [path, responses] of operations) {
       const errors = Object.keys(responses).filter((s) => Number(s) >= 400);
       expect(errors, path).toContain("401");
       for (const status of errors) {

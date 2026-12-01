@@ -63,7 +63,19 @@ async function requestLineFor(response: Response) {
 // one that logs after the body is read, some that fail, and the
 // organisation routes again for a deployment with no logo.
 const api = express.Router();
-api.use(apiRoutes({ branding }));
+// The HRT sync has its own tests (hrt/, routes/hrt-sync.test.ts); here it
+// only needs to exist.
+const noSync = {
+  runNow: () => false,
+  status: () =>
+    Promise.resolve({
+      running: false,
+      runningSince: null,
+      lastSucceededAt: null,
+      lastRun: null,
+    }),
+};
+api.use(apiRoutes({ branding, hrtSync: noSync }));
 api.use("/no-logo", organisationRoutes({ name: "Example Org", logo: null }));
 api.get("/admin-only", requireAdmin(), (_req, res) => {
   res.json({ ok: true });

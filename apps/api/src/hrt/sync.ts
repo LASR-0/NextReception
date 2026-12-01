@@ -52,6 +52,8 @@ export interface SyncDependencies {
   client: HrtClient;
   logger: Logger;
   now?: () => Date;
+  // Who started it, for the audit log: a staff email, or "system".
+  actor?: string;
   // Tests only: runs inside the transaction just before it commits.
   beforeCommit?: () => void;
 }
@@ -64,6 +66,7 @@ export async function runHrtSync({
   client,
   logger,
   now = () => new Date(),
+  actor = SYSTEM_ACTOR,
   beforeCommit,
 }: SyncDependencies): Promise<SyncOutcome> {
   const started = now();
@@ -81,7 +84,7 @@ export async function runHrtSync({
       const counts = await apply(tx, plan, started);
       const result: SyncSummary = { ...counts, durationMs: elapsed() };
       await recordAudit(tx, {
-        actor: SYSTEM_ACTOR,
+        actor,
         action: "hrt.sync.succeeded",
         summary: describe(result),
         details: flatten(result),
@@ -100,14 +103,17 @@ export async function runHrtSync({
     return { ok: true, summary, finishedAt: now() };
   } catch (error) {
     const { reason, message } = explain(error);
+    // The alert job (see the runbook) watches for this marker: until email
+    // exists, a failed sync reaches the admins through it.
+    const alert = "hrt_sync_failed";
     if (reason === "internal") {
-      logger.error("HRT sync failed", { reason, ...errorFields(error) });
+      logger.error("HRT sync failed", { alert, reason, ...errorFields(error) });
     } else {
-      logger.error("HRT sync failed", { reason, message });
+      logger.error("HRT sync failed", { alert, reason, message });
     }
     try {
       await recordAudit(db, {
-        actor: SYSTEM_ACTOR,
+        actor,
         action: "hrt.sync.failed",
         summary:
           `The HRT sync failed, so nothing was changed. ${message}`.slice(

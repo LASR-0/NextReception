@@ -64,6 +64,7 @@
           "unauthenticated",
           "forbidden",
           "not_found",
+          "conflict",
           "payload_too_large",
           "unsupported_media_type",
           "internal_error"
@@ -87,6 +88,64 @@
         "required": [
           "name",
           "logoUrl"
+        ]
+      },
+      "HrtSyncStatus": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "runningSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastSucceededAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a sync last succeeded; null if none has"
+          },
+          "lastRun": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "succeeded": {
+                "type": "boolean"
+              },
+              "by": {
+                "type": "string",
+                "description": "Who started it: a staff email, or \"system\" for the schedule"
+              },
+              "summary": {
+                "type": "string",
+                "description": "What it did or why it failed, written for people"
+              }
+            },
+            "required": [
+              "at",
+              "succeeded",
+              "by",
+              "summary"
+            ]
+          }
+        },
+        "required": [
+          "running",
+          "runningSince",
+          "lastSucceededAt",
+          "lastRun"
         ]
       }
     },
@@ -215,6 +274,101 @@
           },
           "404": {
             "description": "No logo is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hrt-sync": {
+      "get": {
+        "operationId": "getHrtSync",
+        "summary": "Whether the HRT sync is running, and how its last run went",
+        "responses": {
+          "200": {
+            "description": "The sync's status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrtSyncStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "startHrtSync",
+        "summary": "Start an HRT sync now (admins only)",
+        "description": "Answers at once; the sync runs in the background. Follow it with GET.",
+        "responses": {
+          "202": {
+            "description": "The sync has started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrtSyncStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A sync is already running",
             "content": {
               "application/json": {
                 "schema": {

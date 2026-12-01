@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { Database } from "./db.js";
 import {
   type TestDatabase,
+  PRISMA_CLI_TIMEOUT_MS,
   emptyFolder,
   migratedDatabase,
   runPrisma,
@@ -93,15 +94,19 @@ describe("the migrations", () => {
     ]);
   });
 
-  test("apply once: a second run has nothing to do", () => {
-    const file = join(emptyFolder(), "twice.db");
-    expect(runPrisma(["migrate", "deploy"], file)).toContain(
-      "All migrations have been successfully applied",
-    );
-    expect(runPrisma(["migrate", "deploy"], file)).toContain(
-      "No pending migrations to apply",
-    );
-  });
+  test(
+    "apply once: a second run has nothing to do",
+    () => {
+      const file = join(emptyFolder(), "twice.db");
+      expect(runPrisma(["migrate", "deploy"], file)).toContain(
+        "All migrations have been successfully applied",
+      );
+      expect(runPrisma(["migrate", "deploy"], file)).toContain(
+        "No pending migrations to apply",
+      );
+    },
+    PRISMA_CLI_TIMEOUT_MS,
+  );
 });
 
 describe("HRT ids", () => {

@@ -3,6 +3,7 @@ import {
   OpenApiGeneratorV31,
 } from "@asteasolutions/zod-to-openapi";
 import { ErrorResponse } from "./schemas/error.js";
+import { HrtSyncStatus } from "./schemas/hrt-sync.js";
 import { Me } from "./schemas/me.js";
 import { Organisation } from "./schemas/organisation.js";
 
@@ -13,7 +14,11 @@ import { Organisation } from "./schemas/organisation.js";
 // only part of 3.2.
 
 const json = (
-  schema: typeof ErrorResponse | typeof Me | typeof Organisation,
+  schema:
+    | typeof ErrorResponse
+    | typeof HrtSyncStatus
+    | typeof Me
+    | typeof Organisation,
 ) => ({
   "application/json": { schema },
 });
@@ -80,6 +85,41 @@ export function buildOpenApiDocument(): OpenApiDocument {
       },
       404: {
         description: "No logo is set",
+        content: json(ErrorResponse),
+      },
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/hrt-sync",
+    operationId: "getHrtSync",
+    summary: "Whether the HRT sync is running, and how its last run went",
+    responses: {
+      200: { description: "The sync's status", content: json(HrtSyncStatus) },
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/hrt-sync",
+    operationId: "startHrtSync",
+    summary: "Start an HRT sync now (admins only)",
+    description:
+      "Answers at once; the sync runs in the background. Follow it with GET.",
+    responses: {
+      202: {
+        description: "The sync has started",
+        content: json(HrtSyncStatus),
+      },
+      403: {
+        description: "Not an admin, or not from the dashboard's own pages",
+        content: json(ErrorResponse),
+      },
+      409: {
+        description: "A sync is already running",
         content: json(ErrorResponse),
       },
       ...errorResponses,
