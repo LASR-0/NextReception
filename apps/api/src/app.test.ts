@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Response as ExpressResponse } from "express";
 import { createApp } from "./app.js";
 import type { Config } from "./config.js";
-import { staffOf } from "./identity.js";
+import { requireAdmin, staffOf } from "./identity.js";
 import { createLogger } from "./logger.js";
 import { sendValid } from "./respond.js";
 import { apiRoutes } from "./routes/index.js";
@@ -48,6 +48,12 @@ async function requestLineFor(response: Response) {
 // one that logs after the body is read, and some that fail.
 const api = express.Router();
 api.use(apiRoutes());
+api.get("/admin-only", requireAdmin(), (_req, res) => {
+  res.json({ ok: true });
+});
+api.post("/admin-only", requireAdmin(), (_req, res) => {
+  res.json({ ok: true });
+});
 api.get("/leaky-me", (_req, res) => {
   sendValid(res, Me, {
     email: "sam@example.org",
@@ -582,5 +588,33 @@ describe("responses through the contract", () => {
     expect(logsFor(requestId).map((line) => line.msg)).toContain(
       "Request failed",
     );
+  });
+});
+
+describe("admin routes", () => {
+  test.each(["GET", "POST"])("let an admin through (%s)", async (method) => {
+    const response = await send("/api/admin-only", {
+      method,
+      headers: { "X-User-Email": "Admin@Example.org" },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  test.each(["GET", "POST"])(
+    "refuse other staff with a 403 (%s)",
+    async (method) => {
+      const response = await send("/api/admin-only", { method });
+      expect(response.status).toBe(403);
+      const body = ErrorResponse.parse(await response.json());
+      expect(body.error).toMatchObject({
+        code: "forbidden",
+        message: "Only admins can do that.",
+      });
+    },
+  );
+
+  test("refuse anyone not signed in with a 401 first", async () => {
+    const response = await fetch(`${base}/api/admin-only`);
+    expect(response.status).toBe(401);
   });
 });

@@ -57,3 +57,15 @@ export function staffOf(res: Response): StaffMember {
   }
   return staff;
 }
+
+// For admin routes, after requireStaff: anyone not in ADMIN_EMAILS gets a
+// 403. Admin routes arrive with the HRT sync (work package E).
+export function requireAdmin(): RequestHandler {
+  return (_req, res, next) => {
+    if (!staffOf(res).isAdmin) {
+      next(new HttpError("forbidden", "Only admins can do that."));
+      return;
+    }
+    next();
+  };
+}

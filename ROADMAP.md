@@ -10,7 +10,7 @@ Last updated: 1 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A and B done and pushed
-- **Next:** work package C, C1 to C4 done, C5 next (map below); C needs lead 5 (the live Caddy block, Luke gathering it from the server)
+- **Next:** work package C, C1 to C5 done (the API side); C6 next, waiting on D23 (map below); C needs lead 5 (the live Caddy block, Luke gathering it from the server)
 
 ## Waiting on Luke
 
@@ -93,8 +93,8 @@ Drafted 1 Dec. The API side (C1 to C5) doesn't depend on the server; C6 waits on
 | C1 | Settings: `AUTH_EMAIL_HEADER` (required), `AUTH_NAME_HEADER` (optional), `ADMIN_EMAILS` (required, comma-separated), `PUBLIC_ORIGIN` (required, the dashboard's own `https://` origin) | A missing required setting exits at once, naming it | done `7416cf8` |
 | C2 | Identity: every `/api` route except `/api/kiosk` needs the email header (trimmed, lowercased, a valid email), or gets a 401 | No header, an empty one or a malformed one is refused | done `9356c08` |
 | C3 | CSRF check (D21) on every `/api` request except GET, HEAD and OPTIONS: `Sec-Fetch-Site: same-origin`, or with no such header an `Origin` equal to `PUBLIC_ORIGIN`; anything else gets 403 (the contract's new `forbidden` code) | A cross-site and a same-site (sibling subdomain) POST are refused | done `990d5c7` |
-| C4 | `GET /api/me`: email, name from the name header (null without one), `isAdmin` | Matches the contract; admin and non-admin both get 200 | done |
-| C5 | `requireAdmin` for admin routes | A non-admin gets 403 | planned |
+| C4 | `GET /api/me`: email, name from the name header (null without one), `isAdmin` | Matches the contract; admin and non-admin both get 200 | done `d64360f` |
+| C5 | `requireAdmin` for admin routes | A non-admin gets 403 | done |
 | C6 | Dashboard shell: Vite, React and Primer; a page showing who you're signed in as; how development gets an identity (D23) | Loads `/api/me` through the dev server | planned |
 | C7 | Organisation name and logo from configuration in the dashboard header | Nothing deployment-specific in the code | planned |
 | C8 | The Caddy site block file for Luke to add by hand; the API requires Caddy's secret header (D24) | A forged `X-User-*` header from a browser still shows the real user | waiting on server details |
