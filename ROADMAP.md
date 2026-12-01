@@ -10,7 +10,7 @@ Last updated: 1 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work package A done and pushed; CI green on `main`
-- **Next:** Luke pushes the D15 fix and `ci-proof` (local throwaway branch, one commit at a time, with a pull request); Socket and alert settings. Then plan the work package B commits with Luke
+- **Next:** Luke pushes `main` and `ci-proof` (local throwaway branch, one commit at a time, with a pull request). Plan the work package B commits with Luke (proposed below, waiting on B1 to B4)
 
 ## Waiting on Luke
 
@@ -29,7 +29,8 @@ Last updated: 1 Dec 2026
 | D11 | Use HRT's real User emails where known | Derived email plus overrides, as designed; real emails as a later option | Open |
 | D12 | Bad state on one location: fail that location or the whole sync? | Fail the whole sync (one transaction) | Open |
 | D13 | Sync frequency: decided 30 Nov, once a day plus "Sync now" (the brief said hourly). Remaining section 8 defaults: admin list from env, dashboard served by the API, nightly backups with 14 kept, one email domain | As in the brief | Open |
-| D15 | npm Dependabot can't run: its updater has Node 24.22.3 and refuses our `engines` floor `>=26.13.1` (`tool_version_not_supported`). Security updates will fail the same way | Decided 1 Dec: lower `engines.node` to `>=24.22.3`; `.nvmrc`, CI and containers stay on 26.13.1 | Done 1 Dec |
+| D15 | npm Dependabot can't run: its updater has Node 24.22.3 and refuses our `engines` floor `>=26.13.1` (`tool_version_not_supported`). Security updates will fail the same way | Decided 1 Dec: lower `engines.node` to `>=24.22.3`; `.nvmrc`, CI and containers stay on 26.13.1. This changes brief section 4 ("minimum pinned in `engines` and the base image"): the 26.13.1 minimum is now enforced by the base image only | Done 1 Dec |
+| D16 | Socket on pull requests (brief section 4 and the A acceptance criteria) | Decided 1 Dec: skip it. The 7-day delay, blocked install scripts, exact versions and reviewed updates cover malicious packages; `socket.yml` removed. Can be revisited when B adds real dependencies | Done 1 Dec |
 | D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
 Needs live access (Luke): lead 4 (state values), lead 5 (the live Caddy block), lead 12 (sample of real emails).
@@ -47,15 +48,15 @@ Small commits, each tested before it's pushed. Luke pushes. Status: planned, don
 | A3 | Shared TypeScript, lint and format config | `pnpm typecheck` and `pnpm lint` pass on an empty workspace | done `8fab605` |
 | A4 | Package stubs: `packages/contract`, `apps/api`, `apps/dashboard`, plus `apps/kiosk-ios/README.md` | Workspace scripts run across all packages | done `08c5eef` |
 | A5 | CI workflow: frozen install, typecheck, lint, format check, test, `pnpm audit --audit-level high`, and a check that every `package.json` uses exact versions (`saveExact` doesn't cover `pkg@range` adds) | A type error, failing test or `^` range fails CI | done `6e8aec6` |
-| A6 | Dependabot (npm, Actions; Docker and Compose join in F) and Socket config | Config validates | done `d0f3839` |
+| A6 | Dependabot (npm, Actions; Docker and Compose join in F) and Socket config | Config validates | done `d0f3839`; Socket config later removed (D16) |
 | A7 | Root README with WSL setup; build, test and run commands in CLAUDE.md; commit `CLAUDE.md` and `ROADMAP.md`. Luke then creates the GitHub repo and pushes | A fresh clone builds from the README alone | done `3c6d0ef`, README follow-up `621a004` |
 
 The OpenAPI drift check joins CI in B, and the image build and weekly Trivy job in F.
 
 After the first push (Luke):
 - [x] CI passes on GitHub (push runs on `3c6d0ef` and `621a004`, 30 Nov)
-- [ ] Install the Socket GitHub App on the repo
-- [ ] Turn on Dependabot alerts and security updates in the repo settings
+- [x] Socket GitHub App: skipped (D16)
+- [x] Turn on Dependabot alerts and security updates in the repo settings (1 Dec)
 - [ ] Check the next npm Dependabot run succeeds after the D15 fix (floor lowered to 24.22.3). It failed on 30 Nov because Dependabot's Node was below our `engines` floor
 - [x] Merge Dependabot PR #1 (merged 1 Dec). A5 had pinned `pnpm/action-setup` to the v6.1.1 annotated tag object (`9bbca1e`); the PR swapped in the commit it points to (`73e4699`), the same code. The other two actions were already pinned to commits
 - [ ] Prove CI fails on a type error, a failing test and a `^` range, with a throwaway pull request. Branch `ci-proof` is ready locally: three commits, in reverse step order (failing test, type error, `^` range), so pushing them one at a time makes a new, earlier step fail each time
@@ -83,4 +84,4 @@ Planned once A is done: B API skeleton and contract, C dashboard auth, D databas
 - 30 Nov 2026: A7 committed. Work package A complete locally.
 - 30 Nov 2026: GitHub repo created (public, Luke's call); README updated to match.
 - 1 Dec 2026: CI green on GitHub. github-actions Dependabot run fine (PR #1, tag-object pin fix); npm Dependabot run failed, log not yet read. No licence file yet (D14).
-- 1 Dec 2026: PR #1 merged. npm Dependabot failure traced to Node 24 in the updater versus our 26.13.1 floor (D15). `ci-proof` branch made. D15 decided: `engines` floor lowered to 24.22.3.
+- 1 Dec 2026: PR #1 merged. npm Dependabot failure traced to Node 24 in the updater versus our 26.13.1 floor (D15). `ci-proof` branch made. D15 decided: `engines` floor lowered to 24.22.3. Dependabot alerts on. D16: Socket skipped, config removed.

@@ -1,9 +1,0 @@
-# Socket GitHub App: flags malicious or risky packages on pull requests
-# before they reach the lockfile. The app itself is installed on the
-# repository from socket.dev; this file only configures it.
-version: 2
-
-githubApp:
-  enabled: true
-  pullRequestAlertsEnabled: true
-  dependencyOverviewEnabled: true
