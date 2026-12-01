@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { buildOpenApiDocument } from "./openapi.js";
+import { buildOpenApiDocument, serialiseOpenApiDocument } from "./openapi.js";
 
 describe("the OpenAPI document", () => {
   const doc = buildOpenApiDocument();
@@ -38,4 +39,18 @@ describe("the OpenAPI document", () => {
       });
     }
   });
+});
+
+// The drift check. The Swift client is generated from the committed file, so
+// it must always match the schemas. Fixing a failure: run `pnpm openapi` and
+// commit packages/contract/openapi.json.
+test("the committed openapi.json matches the schemas", () => {
+  const committed = readFileSync(
+    new URL("../openapi.json", import.meta.url),
+    "utf8",
+  );
+  expect(
+    committed,
+    "openapi.json is out of date: run `pnpm openapi` and commit it",
+  ).toBe(serialiseOpenApiDocument());
 });
