@@ -20,6 +20,7 @@ const config: Config = {
   port: 0,
   bodyLimitBytes: LIMIT,
   logLevel: "info",
+  databaseFile: "/unused/in/these/tests.db",
   authEmailHeader: "x-user-email",
   authNameHeader: "x-user-name",
   adminEmails: new Set(["admin@example.org"]),
@@ -152,6 +153,25 @@ describe("health", () => {
     const response = await send(`/health`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "ok" });
+  });
+
+  test("answers 503 when the database doesn't, and logs it", async () => {
+    const unhealthy = createApp(config, {
+      logger,
+      isHealthy: () => Promise.resolve(false),
+    }).listen(0, "127.0.0.1");
+    await once(unhealthy, "listening");
+    try {
+      const { port } = unhealthy.address() as AddressInfo;
+      const response = await fetch(`http://127.0.0.1:${String(port)}/health`);
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ status: "unavailable" });
+      expect(
+        logsFor(response.headers.get("x-request-id")).map((l) => l.msg),
+      ).toContain("Health check failed: the database didn't answer");
+    } finally {
+      unhealthy.close();
+    }
   });
 });
 

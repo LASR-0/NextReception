@@ -13,11 +13,18 @@ export interface AppDependencies {
   // The /api routes (routes/index.ts). Passed in, so tests can add their
   // own alongside.
   api?: Router;
+  // Whether the API can do its job: in main.ts, whether the database
+  // answers.
+  isHealthy?: () => Promise<boolean>;
 }
 
 export function createApp(
   config: Config,
-  { logger, api = express.Router() }: AppDependencies,
+  {
+    logger,
+    api = express.Router(),
+    isHealthy = () => Promise.resolve(true),
+  }: AppDependencies,
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -84,10 +91,16 @@ export function createApp(
   });
 
   // For Docker's healthcheck, which runs inside the container without
-  // Caddy's secret, so it comes before the check. It says only "ok". The
-  // Caddy block doesn't route it.
-  app.get("/health", (_req, res) => {
-    res.json({ status: "ok" });
+  // Caddy's secret, so it comes before the check. It says only "ok" or
+  // "unavailable" (503, so Docker marks the container unhealthy). The Caddy
+  // block doesn't route it.
+  app.get("/health", async (_req, res) => {
+    if (await isHealthy()) {
+      res.json({ status: "ok" });
+      return;
+    }
+    logger.warn("Health check failed: the database didn't answer");
+    res.status(503).json({ status: "unavailable" });
   });
 
   // Everything else must come through Caddy (decision D24), checked before

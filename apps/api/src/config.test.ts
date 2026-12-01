@@ -8,6 +8,7 @@ import {
 
 // The required settings, so each test only states what it's about.
 const REQUIRED = {
+  DATABASE_FILE: "/data/nextreception.db",
   AUTH_EMAIL_HEADER: "X-User-Email",
   ADMIN_EMAILS: "admin@example.org",
   PUBLIC_ORIGIN: "https://reception.example.org",
@@ -31,6 +32,7 @@ describe("loadConfig", () => {
       port: 3000,
       bodyLimitBytes: 102_400,
       logLevel: "info",
+      databaseFile: "/data/nextreception.db",
       authEmailHeader: "x-user-email",
       authNameHeader: null,
       adminEmails: new Set(["admin@example.org"]),
@@ -47,6 +49,7 @@ describe("loadConfig", () => {
         PORT: "8080",
         BODY_LIMIT_BYTES: "2048",
         LOG_LEVEL: "warn",
+        DATABASE_FILE: "/srv/reception/data.db",
         AUTH_EMAIL_HEADER: "Remote-Email",
         AUTH_NAME_HEADER: "Remote-Name",
         ADMIN_EMAILS: "a@example.org,b@example.org",
@@ -59,6 +62,7 @@ describe("loadConfig", () => {
       port: 8080,
       bodyLimitBytes: 2048,
       logLevel: "warn",
+      databaseFile: "/srv/reception/data.db",
       authEmailHeader: "remote-email",
       authNameHeader: "remote-name",
       adminEmails: new Set(["a@example.org", "b@example.org"]),
@@ -92,6 +96,7 @@ describe("loadConfig", () => {
 
   test("names every required setting that's missing", () => {
     expect(problemsFor({})).toEqual([
+      "DATABASE_FILE is required",
       "AUTH_EMAIL_HEADER is required",
       "ADMIN_EMAILS is required",
       "PUBLIC_ORIGIN is required",
@@ -101,6 +106,7 @@ describe("loadConfig", () => {
   });
 
   test.each([
+    "DATABASE_FILE",
     "AUTH_EMAIL_HEADER",
     "ADMIN_EMAILS",
     "PUBLIC_ORIGIN",
@@ -166,6 +172,11 @@ describe("loadConfig", () => {
       "PROXY_SECRET",
       "0123456789abcdef 0123456789abcdef",
       "PROXY_SECRET must be 32 to 256 characters, with no spaces",
+    ],
+    [
+      "DATABASE_FILE",
+      "data/nextreception.db",
+      "DATABASE_FILE must be an absolute path",
     ],
     ["ORGANISATION_NAME", "   ", "ORGANISATION_NAME is required"],
     [

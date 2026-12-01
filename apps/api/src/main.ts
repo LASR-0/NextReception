@@ -1,13 +1,22 @@
-// The API's entry point: check the settings, then serve.
+// The API's entry point: check the settings, open the database, then serve.
 import { createApp } from "./app.js";
 import { loadBranding } from "./branding.js";
 import { loadConfigOrExit, orExitOnConfigError } from "./config.js";
+import {
+  type Database,
+  checkDatabaseFile,
+  databaseAnswers,
+  openDatabase,
+} from "./db.js";
 import { createLogger, errorFields } from "./logger.js";
 import { apiRoutes } from "./routes/index.js";
 
 // Before the logger exists, so problems go to stderr as plain text.
 const config = loadConfigOrExit(process.env);
 const branding = orExitOnConfigError(() => loadBranding(config));
+orExitOnConfigError(() => {
+  checkDatabaseFile(config.databaseFile);
+});
 const logger = createLogger({ level: config.logLevel });
 
 // Anything that escapes every handler leaves the process in an unknown
@@ -21,9 +30,20 @@ process.on("unhandledRejection", (reason) => {
   process.exit(1);
 });
 
+// A file that isn't a database, or settings SQLite won't apply, stop the
+// API before it takes any request.
+let db: Database;
+try {
+  db = await openDatabase(config.databaseFile);
+} catch (error) {
+  logger.error("Couldn't open the database", errorFields(error));
+  process.exit(1);
+}
+
 const server = createApp(config, {
   logger,
   api: apiRoutes({ branding }),
+  isHealthy: () => databaseAnswers(db),
 }).listen(config.port, (error) => {
   if (error) {
     logger.error("Couldn't start the API", errorFields(error));
@@ -33,10 +53,18 @@ const server = createApp(config, {
 });
 
 // Docker stops the container with SIGTERM: finish the requests in flight,
-// then exit.
+// close the database, then exit.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
     logger.info("Stopping", { signal });
-    server.close(() => process.exit(0));
+    server.close(() => {
+      db.$disconnect().then(
+        () => process.exit(0),
+        (error: unknown) => {
+          logger.error("Couldn't close the database", errorFields(error));
+          process.exit(1);
+        },
+      );
+    });
   });
 }

@@ -6,8 +6,7 @@ import { LOG_LEVELS, type LogLevel } from "./logger.js";
 // with zod. A missing or malformed value stops the process with a message
 // naming the setting, never a half-working server.
 //
-// Settings join as the work packages that use them land: the database path
-// in D, HRT in E.
+// Settings join as the work packages that use them land: HRT in E.
 //
 // Error messages name the setting and the rule, never the value, because
 // later settings hold secrets.
@@ -136,6 +135,11 @@ const Environment = z.object({
     fallback: 102_400,
   }),
 
+  // The SQLite database file, on the data volume in a container. Its folder
+  // must exist and be writable (WAL keeps two files beside it). The Prisma
+  // CLI reads the same setting (prisma.config.ts).
+  DATABASE_FILE: z.preprocess(unsetIfEmpty, absolutePath("DATABASE_FILE")),
+
   LOG_LEVEL: z.preprocess(
     unsetIfEmpty,
     z
@@ -190,6 +194,7 @@ export interface Config {
   port: number;
   bodyLimitBytes: number;
   logLevel: LogLevel;
+  databaseFile: string;
   authEmailHeader: string;
   authNameHeader: string | null;
   adminEmails: ReadonlySet<string>;
@@ -229,6 +234,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     port: data.PORT,
     bodyLimitBytes: data.BODY_LIMIT_BYTES,
     logLevel: data.LOG_LEVEL,
+    databaseFile: data.DATABASE_FILE,
     authEmailHeader: data.AUTH_EMAIL_HEADER,
     authNameHeader: data.AUTH_NAME_HEADER ?? null,
     adminEmails: data.ADMIN_EMAILS,
