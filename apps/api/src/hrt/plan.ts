@@ -1,0 +1,197 @@
+import type { HrtSnapshot } from "./client.js";
+
+// Turns what HRT sent into the rows the sync writes, without touching the
+// database, so every rule here can be tested on its own:
+//
+// - HRT's placeholder rows (id -1, which HRT uses to mean "any") are
+//   skipped, for departments and locations alike (decision D30).
+// - Each location gets the time zone for its state. A state the map doesn't
+//   list fails the whole sync, naming the location (D12).
+// - Each person's shown names are their preferred ones, falling back to
+//   legal, and their email is built from those exactly as HRT builds it:
+//   whitespace removed, lowercased, at the email domain.
+// - A person is active only if HRT says so and their finish date, if any,
+//   hasn't passed.
+// - Managers come from HRT's users: a user who manages a department becomes
+//   a manager through the employee record they're linked to. Users with no
+//   link, or a link to someone not synced, are counted, not guessed.
+
+export const PLACEHOLDER_ID = -1;
+
+export class SyncProblem extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SyncProblem";
+  }
+}
+
+export interface PlannedLocation {
+  hrtId: number;
+  name: string;
+  state: string;
+  timezone: string;
+  isActive: boolean;
+}
+
+export interface PlannedDepartment {
+  hrtId: number;
+  name: string;
+  parentHrtId: number | null;
+  level: number;
+  isActive: boolean;
+}
+
+export interface PlannedPerson {
+  hrtId: number;
+  firstName: string;
+  lastName: string;
+  legalFirstName: string;
+  legalLastName: string;
+  title: string;
+  departmentHrtId: number;
+  locationHrtId: number;
+  mobile: string | null;
+  isActive: boolean;
+  derivedEmail: string;
+}
+
+export interface SyncPlan {
+  locations: PlannedLocation[];
+  departments: PlannedDepartment[];
+  people: PlannedPerson[];
+  // Pairs of department and person HRT ids.
+  managers: { departmentHrtId: number; personHrtId: number }[];
+  // Employees left out because their department or location isn't synced.
+  peopleSkipped: number;
+  // Users who manage a department but aren't linked to a synced employee.
+  managersUnlinked: number;
+}
+
+// HRT's own rule (NextHRT lib/employee-email.ts, emailNamePart).
+export const emailNamePart = (name: string) =>
+  name.replace(/\s+/g, "").toLowerCase();
+
+// An empty or all-space value counts as none.
+const blankToNull = (value: string | null) => {
+  const trimmed = value?.trim() ?? "";
+  return trimmed === "" ? null : trimmed;
+};
+
+const preferred = (preferredName: string | null, legal: string) => {
+  const trimmed = preferredName?.trim() ?? "";
+  return trimmed === "" ? legal.trim() : trimmed;
+};
+
+export function planSync(
+  snapshot: HrtSnapshot,
+  {
+    emailDomain,
+    stateTimeZones,
+    now,
+  }: {
+    emailDomain: string;
+    stateTimeZones: ReadonlyMap<string, string>;
+    now: Date;
+  },
+): SyncPlan {
+  const locations = snapshot.locations
+    .filter((location) => location.id !== PLACEHOLDER_ID)
+    .map((location) => {
+      const state = location.state.trim();
+      const timezone = stateTimeZones.get(state.toUpperCase());
+      if (timezone === undefined) {
+        throw new SyncProblem(
+          `HRT's location "${location.name}" has the state "${state}", which STATE_TIME_ZONES doesn't list.`,
+        );
+      }
+      return {
+        hrtId: location.id,
+        name: location.name.trim(),
+        state,
+        timezone,
+        isActive: location.isActive,
+      };
+    });
+
+  const departments = snapshot.departments
+    .filter((department) => department.id !== PLACEHOLDER_ID)
+    .map((department) => ({
+      hrtId: department.id,
+      name: department.name.trim(),
+      parentHrtId: department.parentDepartmentId,
+      level: department.level,
+      isActive: department.isActive,
+    }));
+  const departmentIds = new Set(departments.map((d) => d.hrtId));
+  for (const department of departments) {
+    if (
+      department.parentHrtId !== null &&
+      !departmentIds.has(department.parentHrtId)
+    ) {
+      throw new SyncProblem(
+        `HRT's department "${department.name}" has a parent department that isn't in HRT's list.`,
+      );
+    }
+  }
+
+  const locationIds = new Set(locations.map((l) => l.hrtId));
+  const placed = snapshot.employees.filter(
+    (e) => departmentIds.has(e.departmentId) && locationIds.has(e.locationId),
+  );
+  const people = placed.map((employee) => {
+    const firstName = preferred(
+      employee.preferredFirstName,
+      employee.legalFirstName,
+    );
+    const lastName = preferred(
+      employee.preferredLastName,
+      employee.legalLastName,
+    );
+    const finished = employee.finishDate !== null && employee.finishDate < now;
+    return {
+      hrtId: employee.id,
+      firstName,
+      lastName,
+      legalFirstName: employee.legalFirstName.trim(),
+      legalLastName: employee.legalLastName.trim(),
+      title: employee.title.trim(),
+      departmentHrtId: employee.departmentId,
+      locationHrtId: employee.locationId,
+      mobile: blankToNull(employee.mobile),
+      isActive: employee.isActive && !finished,
+      derivedEmail: `${emailNamePart(firstName)}.${emailNamePart(lastName)}@${emailDomain}`,
+    };
+  });
+
+  const personIds = new Set(people.map((p) => p.hrtId));
+  const managers = new Map<
+    string,
+    { departmentHrtId: number; personHrtId: number }
+  >();
+  let managersUnlinked = 0;
+  for (const user of snapshot.users) {
+    const departmentsManaged = user.managedDepartments
+      .map((d) => d.id)
+      .filter((d) => departmentIds.has(d));
+    if (departmentsManaged.length === 0) continue;
+    if (user.employeeId === null || !personIds.has(user.employeeId)) {
+      managersUnlinked += 1;
+      continue;
+    }
+    for (const departmentHrtId of departmentsManaged) {
+      managers.set(`${String(departmentHrtId)}:${String(user.employeeId)}`, {
+        departmentHrtId,
+        personHrtId: user.employeeId,
+      });
+    }
+  }
+
+  return {
+    locations,
+    departments,
+    people,
+    managers: [...managers.values()],
+    peopleSkipped: snapshot.employees.length - placed.length,
+    managersUnlinked,
+  };
+}

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ConfigError } from "./config.js";
 import type { Database } from "./db.js";
+import type { Prisma } from "./generated/prisma/client.js";
 import type { Logger } from "./logger.js";
 
 // Settings an admin can change while the API runs (in the dashboard, later),
@@ -20,6 +21,9 @@ interface SettingDefinition {
   // Stored when the environment doesn't set one; null when there's no
   // sensible default, so the deployment must.
   defaultValue: string | null;
+  // False for a setting the API writes itself (the last sync time), which
+  // the environment can't set.
+  fromEnvironment?: false;
 }
 
 // A domain name like example.org: lowercase letters, digits and hyphens in
@@ -107,6 +111,15 @@ const stateTimeZones = (key: string) =>
     return JSON.stringify(sorted);
   });
 
+// An instant as ISO 8601 text, or "" for never.
+const instantOrNever = (key: string) =>
+  z
+    .string()
+    .refine(
+      (value) => value === "" || z.iso.datetime().safeParse(value).success,
+      `${key} must be an ISO 8601 time or empty`,
+    );
+
 // Australia's states and territories, as HRT abbreviates them.
 const AUSTRALIAN_STATE_TIME_ZONES = JSON.stringify({
   ACT: "Australia/Sydney",
@@ -132,6 +145,13 @@ export const SETTINGS = {
     schema: stateTimeZones("STATE_TIME_ZONES"),
     defaultValue: AUSTRALIAN_STATE_TIME_ZONES,
   },
+  HRT_LAST_SYNC_SUCCEEDED_AT: {
+    description:
+      "When the HRT sync last succeeded (written by the sync; empty until then). The daily schedule runs a sync at startup when this is over 24 hours old.",
+    schema: instantOrNever("HRT_LAST_SYNC_SUCCEEDED_AT"),
+    defaultValue: "",
+    fromEnvironment: false,
+  },
 } as const satisfies Record<string, SettingDefinition>;
 
 export type SettingKey = keyof typeof SETTINGS;
@@ -140,6 +160,8 @@ const KEYS = Object.keys(SETTINGS) as SettingKey[];
 
 // An empty variable counts as unset, as in config.ts.
 const fromEnvironment = (env: NodeJS.ProcessEnv, key: SettingKey) => {
+  const definition: SettingDefinition = SETTINGS[key];
+  if (definition.fromEnvironment === false) return undefined;
   const raw = env[key];
   return raw === undefined || raw.trim() === "" ? undefined : raw;
 };
@@ -229,6 +251,23 @@ export async function readSetting(
   const checked = check(key, row.value);
   if (!checked.ok) throw new Error(checked.problem);
   return checked.value;
+}
+
+// Changes a setting, checked against its rule. Pass a transaction to change
+// it together with other writes. `updatedBy` is a staff member's email, or
+// "system".
+export async function writeSetting(
+  client: Database | Prisma.TransactionClient,
+  key: SettingKey,
+  value: string,
+  updatedBy: string,
+): Promise<void> {
+  const checked = check(key, value);
+  if (!checked.ok) throw new Error(checked.problem);
+  await client.setting.update({
+    where: { key },
+    data: { value: checked.value, updatedBy },
+  });
 }
 
 // The state-to-time-zone map, for the sync. A state is looked up in
