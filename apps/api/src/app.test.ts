@@ -280,3 +280,57 @@ describe("logging", () => {
     expect(logsFor(requestId).map((l) => l.level)).toEqual(["info"]);
   });
 });
+
+describe("security headers", () => {
+  const expected = {
+    "content-security-policy":
+      "default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'",
+    "strict-transport-security": "max-age=31536000; includeSubDomains",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "cross-origin-resource-policy": "same-origin",
+    "cross-origin-opener-policy": "same-origin",
+    "cache-control": "no-store",
+  };
+
+  test.each([
+    ["a 200", () => fetch(`${base}/health`), 200],
+    ["a 404", () => fetch(`${base}/api/nothing-here`), 404],
+    ["a 500", () => fetch(`${base}/api/boom`), 500],
+    [
+      "a 413 from the body parser",
+      () => postJson("/api/echo", "x".repeat(LIMIT + 1)),
+      413,
+    ],
+    [
+      "a 415",
+      () =>
+        postJson("/api/echo", gzipSync("{}"), { "Content-Encoding": "gzip" }),
+      415,
+    ],
+  ])("are on %s", async (_name, send, status) => {
+    const response = await send();
+    expect(response.status).toBe(status);
+    for (const [name, value] of Object.entries(expected)) {
+      expect(response.headers.get(name), name).toBe(value);
+    }
+  });
+
+  test("let no other origin read a response", async () => {
+    const response = await fetch(`${base}/health`, {
+      headers: { Origin: "https://elsewhere.example" },
+    });
+    expect(response.headers.get("access-control-allow-origin")).toBeNull();
+
+    const preflight = await fetch(`${base}/api/echo`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://elsewhere.example",
+        "Access-Control-Request-Method": "POST",
+      },
+    });
+    expect(preflight.headers.get("access-control-allow-origin")).toBeNull();
+    expect(preflight.headers.get("access-control-allow-methods")).toBeNull();
+  });
+});

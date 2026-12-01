@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import express, { type Router } from "express";
+import helmet from "helmet";
 import type { Config } from "./config.js";
 import { HttpError, createErrorHandler } from "./errors.js";
 import { type Logger, runWithRequestId } from "./logger.js";
@@ -17,6 +18,38 @@ export function createApp(
 ) {
   const app = express();
   app.disable("x-powered-by");
+
+  // Security headers on every response, errors included, so this runs
+  // first. The policy suits a JSON API: nothing loads, frames or is framed,
+  // and no other origin may read a response (no CORS headers are ever
+  // sent). Work package C loosens the content security policy for the
+  // dashboard, which this server will also serve.
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          "default-src": ["'none'"],
+          "base-uri": ["'none'"],
+          "form-action": ["'none'"],
+          "frame-ancestors": ["'none'"],
+        },
+      },
+      // Caddy serves HTTPS; browsers must never fall back to plain HTTP.
+      strictTransportSecurity: { maxAge: 31_536_000, includeSubDomains: true },
+      crossOriginResourcePolicy: { policy: "same-origin" },
+      crossOriginOpenerPolicy: { policy: "same-origin" },
+      referrerPolicy: { policy: "no-referrer" },
+      xFrameOptions: { action: "deny" },
+    }),
+  );
+
+  // Responses carry people's names and emails: no browser or proxy keeps a
+  // copy. Static dashboard files get their own caching rules later (F).
+  app.use((_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
 
   // A request id on every response, and on every log line the request
   // causes, so a person reporting an error and the server's lines for it
