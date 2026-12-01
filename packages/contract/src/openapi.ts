@@ -26,7 +26,11 @@ const errorResponses = {
   },
 };
 
-export function buildOpenApiDocument() {
+// Typed through the generator, since the document type lives in a package
+// this one doesn't depend on directly.
+type OpenApiDocument = ReturnType<OpenApiGeneratorV31["generateDocument"]>;
+
+export function buildOpenApiDocument(): OpenApiDocument {
   const registry = new OpenAPIRegistry();
 
   registry.registerPath({
