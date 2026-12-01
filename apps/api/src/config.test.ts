@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import {
   ConfigError,
+  exitIfConfigError,
   loadConfig,
   loadConfigOrExit,
   orExitOnConfigError,
@@ -293,6 +294,16 @@ describe("orExitOnConfigError", () => {
         },
         { writeError: vi.fn(), exit },
       ),
+    ).toThrow("a bug");
+    expect(exit).not.toHaveBeenCalled();
+  });
+});
+
+describe("exitIfConfigError", () => {
+  test("rethrows anything that isn't a configuration problem", () => {
+    const exit = vi.fn<(code: number) => never>();
+    expect(() =>
+      exitIfConfigError(new TypeError("a bug"), { writeError: vi.fn(), exit }),
     ).toThrow("a bug");
     expect(exit).not.toHaveBeenCalled();
   });

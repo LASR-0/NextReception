@@ -1,7 +1,13 @@
-// The API's entry point: check the settings, open the database, then serve.
+// The API's entry point: check the settings, open the database, check the
+// settings stored there, then serve.
 import { createApp } from "./app.js";
 import { loadBranding } from "./branding.js";
-import { loadConfigOrExit, orExitOnConfigError } from "./config.js";
+import {
+  ConfigError,
+  exitIfConfigError,
+  loadConfigOrExit,
+  orExitOnConfigError,
+} from "./config.js";
 import {
   type Database,
   checkDatabaseFile,
@@ -10,6 +16,7 @@ import {
 } from "./db.js";
 import { createLogger, errorFields } from "./logger.js";
 import { apiRoutes } from "./routes/index.js";
+import { seedSettings } from "./settings.js";
 
 // Before the logger exists, so problems go to stderr as plain text.
 const config = loadConfigOrExit(process.env);
@@ -37,6 +44,17 @@ try {
   db = await openDatabase(config.databaseFile);
 } catch (error) {
   logger.error("Couldn't open the database", errorFields(error));
+  process.exit(1);
+}
+
+// The admin-changeable settings: each must have a valid value, from the
+// database or, the first time, the environment.
+try {
+  await seedSettings(db, process.env, logger);
+} catch (error) {
+  await db.$disconnect();
+  if (error instanceof ConfigError) exitIfConfigError(error);
+  logger.error("Couldn't load the settings", errorFields(error));
   process.exit(1);
 }
 

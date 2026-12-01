@@ -77,7 +77,7 @@ async function addPerson(
 }
 
 describe("the migrations", () => {
-  test("build the four HRT tables on an empty file", async () => {
+  test("build the tables on an empty file", async () => {
     const tables = await db.$queryRaw<{ name: string }[]>`
       SELECT name FROM sqlite_master
       WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\'
@@ -88,6 +88,7 @@ describe("the migrations", () => {
       "DepartmentManager",
       "Location",
       "Person",
+      "Setting",
     ]);
   });
 

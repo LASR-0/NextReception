@@ -255,18 +255,24 @@ const processIo: ExitIo = {
   exit: (code) => process.exit(code),
 };
 
-// For the entry point: run a startup step that checks settings (loading the
-// config, reading the logo), or write its problems to stderr and exit with
-// status 1 before anything else starts.
+// For the entry point: a configuration problem is written to stderr as plain
+// text, and the API exits with status 1 before anything else starts.
+// Anything else is rethrown.
+export function exitIfConfigError(error: unknown, io = processIo): never {
+  if (error instanceof ConfigError) {
+    io.writeError(`${error.message}\n`);
+    return io.exit(1);
+  }
+  throw error;
+}
+
+// Runs a startup step that checks settings (loading the config, reading the
+// logo), exiting on a configuration problem.
 export function orExitOnConfigError<T>(load: () => T, io = processIo): T {
   try {
     return load();
   } catch (error) {
-    if (error instanceof ConfigError) {
-      io.writeError(`${error.message}\n`);
-      return io.exit(1);
-    }
-    throw error;
+    return exitIfConfigError(error, io);
   }
 }
 
