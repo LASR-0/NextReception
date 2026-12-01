@@ -180,7 +180,7 @@ describe("a first sync", () => {
       actor: "system",
       action: "hrt.sync.succeeded",
       summary:
-        "Synced from HRT: people 3 added, 0 updated, 0 made inactive; departments 2 added, 0 updated, 0 made inactive; locations 2 added, 0 updated, 0 made inactive.",
+        "Synced from HRT: people 3 added, 0 updated, 0 made inactive; departments 2 added, 0 updated, 0 made inactive; locations 2 added, 0 updated, 0 made inactive. Derived emails match HRT logins for 1 of 1 people.",
       details: expect.objectContaining({
         peopleAdded: 3,
         managersAdded: 1,
@@ -189,6 +189,45 @@ describe("a first sync", () => {
     expect(await readSetting(db, "HRT_LAST_SYNC_SUCCEEDED_AT")).toBe(
       NOW.toISOString(),
     );
+  });
+});
+
+describe("derived emails against HRT logins (D11)", () => {
+  test("counts people with a login, and those whose derived email differs", async () => {
+    const [alexUser, robin] = standInData()["/api/users"];
+    hrt.answer("/api/users", {
+      body: [
+        // Alex's login is the legal name, not the preferred one.
+        { ...alexUser, email: "Alexandra.Example@example.org" },
+        // Robin's login now links to Samuel, and matches.
+        { ...robin, employeeId: 102, email: "SAMUEL.SAMPLE@example.org " },
+        // A login for someone who isn't synced isn't compared.
+        { ...robin, id: "user-3", employeeId: 999, email: "x@example.org" },
+      ],
+    });
+    const outcome = await sync();
+    expect(outcome).toMatchObject({
+      summary: { emailsCompared: 2, emailsDiffering: 1 },
+    });
+    expect((await events())[0]?.summary).toContain(
+      "Derived emails match HRT logins for 1 of 2 people.",
+    );
+  });
+
+  test("leaves the sentence out when nobody has a login", async () => {
+    hrt.answer("/api/users", { body: [] });
+    await sync();
+    expect((await events())[0]?.summary).not.toContain("Derived emails");
+  });
+
+  test("never logs or records a login's address", async () => {
+    const [alexUser] = standInData()["/api/users"];
+    hrt.answer("/api/users", {
+      body: [{ ...alexUser, email: "login-only.address@example.org" }],
+    });
+    await sync();
+    const everything = JSON.stringify([logLines, await events()]);
+    expect(everything).not.toContain("login-only");
   });
 });
 

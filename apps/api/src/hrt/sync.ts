@@ -31,6 +31,8 @@ export interface SyncSummary {
   managersRemoved: number;
   peopleSkipped: number;
   managersUnlinked: number;
+  emailsCompared: number;
+  emailsDiffering: number;
   durationMs: number;
 }
 
@@ -320,6 +322,8 @@ async function apply(
     managersRemoved: stale.length,
     peopleSkipped: plan.peopleSkipped,
     managersUnlinked: plan.managersUnlinked,
+    emailsCompared: plan.emailsCompared,
+    emailsDiffering: plan.emailsDiffering,
   };
 }
 
@@ -341,7 +345,10 @@ async function deactivateMissing(
 function describe(summary: SyncSummary): string {
   const part = (name: string, c: SyncCounts) =>
     `${name} ${String(c.added)} added, ${String(c.updated)} updated, ${String(c.deactivated)} made inactive`;
-  return `Synced from HRT: ${part("people", summary.people)}; ${part("departments", summary.departments)}; ${part("locations", summary.locations)}.`;
+  const counts = `Synced from HRT: ${part("people", summary.people)}; ${part("departments", summary.departments)}; ${part("locations", summary.locations)}.`;
+  if (summary.emailsCompared === 0) return counts;
+  const matching = summary.emailsCompared - summary.emailsDiffering;
+  return `${counts} Derived emails match HRT logins for ${String(matching)} of ${String(summary.emailsCompared)} people.`;
 }
 
 // The counts as plain named numbers, for the audit event and the log.
@@ -357,6 +364,8 @@ function flatten(summary: SyncSummary): Record<string, number> {
   out.managersRemoved = summary.managersRemoved;
   out.peopleSkipped = summary.peopleSkipped;
   out.managersUnlinked = summary.managersUnlinked;
+  out.emailsCompared = summary.emailsCompared;
+  out.emailsDiffering = summary.emailsDiffering;
   out.durationMs = summary.durationMs;
   return out;
 }

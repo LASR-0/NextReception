@@ -15,6 +15,10 @@ import type { HrtSnapshot } from "./client.js";
 // - Managers come from HRT's users: a user who manages a department becomes
 //   a manager through the employee record they're linked to. Users with no
 //   link, or a link to someone not synced, are counted, not guessed.
+// - For everyone with an HRT login, the derived email is compared with the
+//   login's (decision D11). Only the counts leave this function: they show
+//   how well the rule matches real addresses, without storing or logging
+//   any address twice.
 
 export const PLACEHOLDER_ID = -1;
 
@@ -65,6 +69,10 @@ export interface SyncPlan {
   peopleSkipped: number;
   // Users who manage a department but aren't linked to a synced employee.
   managersUnlinked: number;
+  // People with an HRT login, and how many of their derived emails differ
+  // from it (D11).
+  emailsCompared: number;
+  emailsDiffering: number;
 }
 
 // HRT's own rule (NextHRT lib/employee-email.ts, emailNamePart).
@@ -186,11 +194,24 @@ export function planSync(
     }
   }
 
+  const derivedEmail = new Map(people.map((p) => [p.hrtId, p.derivedEmail]));
+  let emailsCompared = 0;
+  let emailsDiffering = 0;
+  for (const user of snapshot.users) {
+    if (user.employeeId === null) continue;
+    const derived = derivedEmail.get(user.employeeId);
+    if (derived === undefined) continue;
+    emailsCompared += 1;
+    if (user.email.trim().toLowerCase() !== derived) emailsDiffering += 1;
+  }
+
   return {
     locations,
     departments,
     people,
     managers: [...managers.values()],
+    emailsCompared,
+    emailsDiffering,
     peopleSkipped: snapshot.employees.length - placed.length,
     managersUnlinked,
   };
