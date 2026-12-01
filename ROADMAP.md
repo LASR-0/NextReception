@@ -10,7 +10,7 @@ Last updated: 1 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work package A done and pushed; work package B under way
-- **Next:** Luke pushes `main` and `ci-proof` (local throwaway branch, one commit at a time, with a pull request). Plan the work package B commits with Luke (D17 to D19 settled 1 Dec); B1 and B2 done, B3 next
+- **Next:** Luke pushes `main` and `ci-proof` (local throwaway branch, one commit at a time, with a pull request). Plan the work package B commits with Luke (D17 to D19 settled 1 Dec); B1 to B3 done, B4 next
 
 ## Waiting on Luke
 
@@ -71,8 +71,8 @@ Agreed 1 Dec. `GET /api/me` gets its schema in B1 and its route in C (it needs a
 | # | Commit | Proves | Status |
 | --- | --- | --- | --- |
 | B1 | Contract: zod 4.6.7 and `@asteasolutions/zod-to-openapi` 9.1.0; the error schema and the `/api/me` response schema; `pnpm openapi` writes `packages/contract/openapi.json` (OpenAPI 3.1.0) | Lead 11: a valid spec for `/api/me` | done `dc1b82e` |
-| B2 | OpenAPI drift check, as a contract test (so `pnpm test` catches it locally and in CI) | A stale `openapi.json` fails CI | done |
-| B3 | API config: environment read and validated with zod at startup | A missing or malformed value exits at once, naming it | planned |
+| B2 | OpenAPI drift check, as a contract test (so `pnpm test` catches it locally and in CI) | A stale `openapi.json` fails CI | done `298146b` |
+| B3 | API config: environment read and validated with zod at startup | A missing or malformed value exits at once, naming it | done |
 | B4 | Express 5.3.0 app: body parsers with `inflate: false` and a size limit, request ids, one error shape (`code`, `message`, `requestId`), 404s, the Docker health check, `/api/kiosk/*` refused; drop `passWithNoTests` | Lead 10: a gzip or Brotli body is refused, an oversized body is refused, no error has a stack trace | planned |
 | B5 | Structured JSON logs with the request id on every line (D18) | Secrets and personal data never reach the log | planned |
 | B6 | Security headers on every response, errors included (D19) | Headers present on a 200, a 404 and a 500 | planned |
@@ -103,3 +103,4 @@ Planned once B is done: C dashboard auth, D database, E HRT sync, F containers a
 - 1 Dec 2026: PR #1 merged. npm Dependabot failure traced to Node 24 in the updater versus our 26.13.1 floor (D15). `ci-proof` branch made. D15 decided: `engines` floor lowered to 24.22.3. Dependabot alerts on. D16: Socket skipped, config removed.
 - 1 Dec 2026: D17 to D19 settled. B1 committed: schemas named with zod's own `.meta({ id })`, so the API needs only zod; zod-to-openapi is a dev dependency of the contract, used only to write `openapi.json`.
 - 1 Dec 2026: B2 committed. The drift check is a Vitest test comparing the committed `openapi.json` with the generated text; proven to fail on a changed schema and on a hand-edited file.
+- 1 Dec 2026: B3 committed. Settings so far: `PORT`, `BODY_LIMIT_BYTES` (whole bytes, capped at 1 MiB, so an invalid limit string can't reach Express) and `LOG_LEVEL`, all with defaults. The "is required" path gets its first real test in C, with the first required setting.
