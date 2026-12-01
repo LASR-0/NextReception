@@ -10,7 +10,7 @@ Last updated: 1 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A and B done and pushed
-- **Next:** work package C, C1 to C3 done, C4 next (map below); C needs lead 5 (the live Caddy block, Luke gathering it from the server)
+- **Next:** work package C, C1 to C4 done, C5 next (map below); C needs lead 5 (the live Caddy block, Luke gathering it from the server)
 
 ## Waiting on Luke
 
@@ -92,8 +92,8 @@ Drafted 1 Dec. The API side (C1 to C5) doesn't depend on the server; C6 waits on
 | --- | --- | --- | --- |
 | C1 | Settings: `AUTH_EMAIL_HEADER` (required), `AUTH_NAME_HEADER` (optional), `ADMIN_EMAILS` (required, comma-separated), `PUBLIC_ORIGIN` (required, the dashboard's own `https://` origin) | A missing required setting exits at once, naming it | done `7416cf8` |
 | C2 | Identity: every `/api` route except `/api/kiosk` needs the email header (trimmed, lowercased, a valid email), or gets a 401 | No header, an empty one or a malformed one is refused | done `9356c08` |
-| C3 | CSRF check (D21) on every `/api` request except GET, HEAD and OPTIONS: `Sec-Fetch-Site: same-origin`, or with no such header an `Origin` equal to `PUBLIC_ORIGIN`; anything else gets 403 (the contract's new `forbidden` code) | A cross-site and a same-site (sibling subdomain) POST are refused | done |
-| C4 | `GET /api/me`: email, name from the name header (null without one), `isAdmin` | Matches the contract; admin and non-admin both get 200 | planned |
+| C3 | CSRF check (D21) on every `/api` request except GET, HEAD and OPTIONS: `Sec-Fetch-Site: same-origin`, or with no such header an `Origin` equal to `PUBLIC_ORIGIN`; anything else gets 403 (the contract's new `forbidden` code) | A cross-site and a same-site (sibling subdomain) POST are refused | done `990d5c7` |
+| C4 | `GET /api/me`: email, name from the name header (null without one), `isAdmin` | Matches the contract; admin and non-admin both get 200 | done |
 | C5 | `requireAdmin` for admin routes | A non-admin gets 403 | planned |
 | C6 | Dashboard shell: Vite, React and Primer; a page showing who you're signed in as; how development gets an identity (D23) | Loads `/api/me` through the dev server | planned |
 | C7 | Organisation name and logo from configuration in the dashboard header | Nothing deployment-specific in the code | planned |
@@ -133,3 +133,4 @@ Planned once C is done: D database, E HRT sync, F containers and runbook.
 - 1 Dec 2026: B6 committed; work package B done. helmet 8.3.0 (no dependencies): CSP `default-src 'none'` for now (C loosens it for the dashboard), HSTS one year with subdomains, no framing, no referrer, same-origin resource and opener policies, `Cache-Control: no-store`. Tested on 200, 404, 500, 413 and 415, and no CORS headers are ever sent.
 - 1 Dec 2026: Server item 1: Caddy 2.11.4 (has the forged-header fix) runs on the host under systemd, not in Docker, so C8 must settle how it reaches the API. D21 (CSRF: Sec-Fetch-Site, then Origin) and D22 (HRT's maintainer adds our origin at deploy) decided. C drafted; C1 committed: the first required settings, and a start with none set names all three and exits 1.
 - 1 Dec 2026: D24 decided (127.0.0.1 port plus Caddy's secret header). C2 and C3 committed. Two B4 bugs found and fixed on the way: the contract build had been broken since declarations were turned on (CI never built it; now `pnpm typecheck` does), and the body guard refused an empty-bodied POST with no content type, which "Sync now" (E) would send.
+- 1 Dec 2026: C4 committed. Routes now send through `sendValid`, which parses each response with its contract schema (extra fields dropped; a mismatch is a logged 500).

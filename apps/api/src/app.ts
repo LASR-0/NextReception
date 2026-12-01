@@ -9,8 +9,8 @@ import { type Logger, runWithRequestId } from "./logger.js";
 
 export interface AppDependencies {
   logger: Logger;
-  // The /api routes. Passed in, so tests can mount their own and each work
-  // package adds its routes in one place.
+  // The /api routes (routes/index.ts). Passed in, so tests can add their
+  // own alongside.
   api?: Router;
 }
 

@@ -2,6 +2,7 @@
 import { createApp } from "./app.js";
 import { loadConfigOrExit } from "./config.js";
 import { createLogger, errorFields } from "./logger.js";
+import { apiRoutes } from "./routes/index.js";
 
 // Before the logger exists, so problems go to stderr as plain text.
 const config = loadConfigOrExit(process.env);
@@ -18,13 +19,16 @@ process.on("unhandledRejection", (reason) => {
   process.exit(1);
 });
 
-const server = createApp(config, { logger }).listen(config.port, (error) => {
-  if (error) {
-    logger.error("Couldn't start the API", errorFields(error));
-    process.exit(1);
-  }
-  logger.info("API listening", { port: config.port });
-});
+const server = createApp(config, { logger, api: apiRoutes() }).listen(
+  config.port,
+  (error) => {
+    if (error) {
+      logger.error("Couldn't start the API", errorFields(error));
+      process.exit(1);
+    }
+    logger.info("API listening", { port: config.port });
+  },
+);
 
 // Docker stops the container with SIGTERM: finish the requests in flight,
 // then exit.

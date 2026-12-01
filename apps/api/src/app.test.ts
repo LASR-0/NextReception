@@ -2,7 +2,7 @@ import { once } from "node:events";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { brotliCompressSync, gzipSync } from "node:zlib";
-import { ErrorResponse } from "@nextreception/contract";
+import { ErrorResponse, Me } from "@nextreception/contract";
 import express from "express";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Response as ExpressResponse } from "express";
@@ -10,6 +10,8 @@ import { createApp } from "./app.js";
 import type { Config } from "./config.js";
 import { staffOf } from "./identity.js";
 import { createLogger } from "./logger.js";
+import { sendValid } from "./respond.js";
+import { apiRoutes } from "./routes/index.js";
 
 const LIMIT = 1024;
 const config: Config = {
@@ -42,9 +44,21 @@ async function requestLineFor(response: Response) {
   });
 }
 
-// Test-only routes: one that echoes the parsed body, one that logs after
-// the body is read, and one that fails.
+// The real routes, plus test-only ones: one that echoes the parsed body,
+// one that logs after the body is read, and some that fail.
 const api = express.Router();
+api.use(apiRoutes());
+api.get("/leaky-me", (_req, res) => {
+  sendValid(res, Me, {
+    email: "sam@example.org",
+    name: null,
+    isAdmin: false,
+    internalNote: "not in the contract",
+  } as Me);
+});
+api.get("/broken-me", (_req, res) => {
+  sendValid(res, Me, { email: "not-an-email", name: null, isAdmin: false });
+});
 api.post("/echo", (req, res) => {
   res.json({ received: req.body as unknown });
 });
@@ -516,5 +530,57 @@ describe("requests from other sites (CSRF)", () => {
       body: "{}",
     });
     expect(response.status).toBe(401);
+  });
+});
+
+describe("GET /api/me", () => {
+  const me = (headers: Record<string, string>) =>
+    fetch(`${base}/api/me`, { headers });
+
+  test("says who a staff member is", async () => {
+    const response = await me({
+      "X-User-Email": "Sam.Example@example.org",
+      "X-User-Name": "Sam Example",
+    });
+    expect(response.status).toBe(200);
+    expect(Me.parse(await response.json())).toEqual({
+      email: "sam.example@example.org",
+      name: "Sam Example",
+      isAdmin: false,
+    });
+  });
+
+  test("says when they're an admin", async () => {
+    const response = await me({ "X-User-Email": "admin@example.org" });
+    expect(await response.json()).toEqual({
+      email: "admin@example.org",
+      name: null,
+      isAdmin: true,
+    });
+  });
+
+  test("refuses anyone not signed in", async () => {
+    const response = await me({});
+    expect(response.status).toBe(401);
+    expect(await errorCodeOf(response)).toBe("unauthenticated");
+  });
+});
+
+describe("responses through the contract", () => {
+  test("drop any field the contract doesn't list", async () => {
+    const response = await send("/api/leaky-me");
+    expect(response.status).toBe(200);
+    expect(await response.json()).not.toHaveProperty("internalNote");
+  });
+
+  test("turn a body that doesn't match into a logged 500", async () => {
+    const response = await send("/api/broken-me");
+    expect(response.status).toBe(500);
+    const text = await response.text();
+    expect(text).not.toContain("not-an-email");
+    const requestId = response.headers.get("x-request-id");
+    expect(logsFor(requestId).map((line) => line.msg)).toContain(
+      "Request failed",
+    );
   });
 });
