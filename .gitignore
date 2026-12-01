@@ -13,6 +13,8 @@ node_modules/
 
 # Build and test output
 dist/
+# Prisma's generated client (prisma generate)
+apps/api/src/generated/
 build/
 coverage/
 *.tsbuildinfo

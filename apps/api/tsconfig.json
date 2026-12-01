@@ -7,5 +7,5 @@
     // "development" export), so the contract needn't be built first.
     "customConditions": ["development"]
   },
-  "include": ["src"]
+  "include": ["src", "prisma.config.ts"]
 }

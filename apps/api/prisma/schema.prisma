@@ -1,0 +1,18 @@
+// NextReception's database: SQLite through Prisma, with the tables from the
+// data model (handover brief 1, work package D). Models arrive in D3.
+
+// The client is generated as TypeScript into src/generated/prisma (not
+// committed): `pnpm install` and the API's typecheck and dev scripts run
+// `prisma generate`.
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}

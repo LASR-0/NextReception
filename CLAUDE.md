@@ -37,6 +37,8 @@ Gotchas:
 - esbuild (under tsx) is in `allowBuilds` as `false`: its install script is refused by name and it works without it.
 - Log through the API's `logger.ts`, never `console`: plain named values only (no objects, bodies or headers), and never the HRT key, mobile numbers or anything a visitor types.
 - The `prisma` CLI package's npm `latest` tag points at a Prisma 8 RC; always pin Prisma packages exactly.
+- Prisma's client is generated into `apps/api/src/generated/` (gitignored). `pnpm install`, `pnpm typecheck` and the API's `dev` regenerate it; after editing `schema.prisma`, run `pnpm --filter @nextreception/api db:generate` before lint or tests. Run the CLI with `CHECKPOINT_DISABLE=1` (the scripts do), or it phones Prisma's update check.
+- `prisma@7.10.1` is let through the trust policy by exact version (D28), and `better-sqlite3` and `effect` are forced by `overrides` in `pnpm-workspace.yaml`. Read the comments there before changing any Prisma version.
 
 ## How work arrives
 

@@ -10,22 +10,22 @@ Last updated: 1 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A and B done and pushed
-- **Next:** work package C done (C1 to C8b); D (database) next, its commit map to draft
+- **Next:** work package D (database): D1 done; D2 next (the database file setting and connection)
 
 ## Waiting on Luke
 
 | # | Decision or input | Proposed default | Status |
 | --- | --- | --- | --- |
-| D1 | Toolchain in WSL | Node 26.13.1 via nvm (now the nvm default), pnpm 11.29.0 global on it | Done 30 Nov |
+| D1 | Prisma 7.10.1 (`prisma`, `@prisma/client`, `@prisma/adapter-better-sqlite3`) with better-sqlite3 13.2.0 forced (D27) and the CLI let through by exact version (D28); `prisma.config.ts`; the `prisma-client` generator writing to a gitignored folder, run by `pnpm install`, typecheck and dev; both Prisma install scripts denied by name | Leads 6 and 7: a frozen install with scripts blocked, `prisma generate`, and a query on Node 26.13.1 | done |
 | D2 | pnpm 11 (brief) or 12 (now current) | pnpm 11.29.0, as the brief says; revisit in a later brief | Done 30 Nov (default) |
-| D3 | Prisma 7.10.1 stable or 8 RC | 7.10.1 | Done 30 Nov (default) |
+| D3 | Schema: Location (with `timezone`, D9), Department, DepartmentManager, Person (with `mobile`, D10), as the data model says; the first migration committed; a test helper that migrates a fresh temporary database | `hrtId` is unique; a foreign key that points nowhere is refused; migrations apply to an empty file | planned |
 | D4 | TypeScript 6.0.x (matches AssetCheckout) or 7.0.x | 6.0.3 unless lint tooling is confirmed on 7 | Done 30 Nov (default) |
 | D5 | OpenAPI generator | `@asteasolutions/zod-to-openapi` 9.1.0, output 3.1.0 | Done 30 Nov (default) |
 | D6 | Test runner and linter | Vitest, ESLint with typescript-eslint | Done 30 Nov (default) |
 | D7 | HRT access | Decided 30 Nov: a key from Luke's admin account, HRT's existing endpoints, no HRT changes. Four calls per sync: `/api/locations`, `/api/departments`, `/api/employees?activeOnly=true`, `/api/users` (managers come from each user's `managedDepartments` and `employeeId`) | Done 30 Nov |
 | D8 | HRT key rate limit (better-auth default 10 a day) | Four calls per sync fits one daily sync plus one "Sync now". Lifting the limit on the key's row is optional | Open |
-| D9 | Time zone: brief E.4 puts it on Location, the data model on Site | Validate the state at sync, store the zone on Site in a later brief | Open |
-| D10 | Person has no mobile; the Evacuation screen needs one | Add `mobile String?` to Person | Open |
+| D9 | Time zone: brief E.4 puts it on Location, the data model on Site | Decided 1 Dec: a `timezone` column on Location, set by the sync from the state (an unknown state fails the sync); a Site's time zone later starts from its Location's and stays editable | Done 1 Dec |
+| D10 | Person has no mobile; the Evacuation screen needs one | Decided 1 Dec: add `mobile String?` to Person, from HRT's `Employee.mobile`; never logged | Done 1 Dec |
 | D11 | Use HRT's real User emails where known | Derived email plus overrides, as designed; real emails as a later option | Open |
 | D12 | Bad state on one location: fail that location or the whole sync? | Fail the whole sync (one transaction) | Open |
 | D13 | Sync frequency: decided 30 Nov, once a day plus "Sync now" (the brief said hourly). Remaining section 8 defaults: admin list from env, dashboard served by the API, nightly backups with 14 kept, one email domain | As in the brief | Open |
@@ -41,6 +41,8 @@ Last updated: 1 Dec 2026
 | D24 | How Caddy (on the host) reaches the API, given the brief's "port never published on the host" | Decided 1 Dec: like the server's other apps, the API is reached on a published host port; the compose file (F) publishes it on 127.0.0.1, but the deployer may change that. So the guarantee is a secret header Caddy sends (from its environment file): a required setting, and every request without it is refused, however the port is published. The runbook explains both. This changes brief section 4 ("the Node port is never published on the host") and the acceptance check "not reachable from the host", which becomes "refused from the host without Caddy's secret" | Done 1 Dec |
 | D25 | KSB's theme and logo in the repo (brief section 4: "The KSB theme ships as an example theme") | Decided 1 Dec: neither ships. `main` stays plain Primer with nothing of KSB in it; the organisation name and logo are settings (C7). KSB's own configuration goes on a production branch at the end. This changes brief section 4. Still open: where that branch lives, since a branch of this public repo is public too | Done 1 Dec (branch location open) |
 | D26 | `pnpm audit` (and so CI) fails from 1 Dec on a critical cross-spawn advisory (GHSA-ghv9-86vm-4v8m: command injection on Windows when spawning batch files). Only ESLint uses it, in development; the fix (7.1.x, 28 to 29 Nov) is under the 7-day delay until about 6 Dec | Decided 1 Dec: ignore that one advisory by its ID in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) until the fix matures. **On or after 6 Dec: update cross-spawn to 7.1.2 or later, and remove the entry** | Done 1 Dec (removal due 6 Dec) |
+| D27 | Prisma's SQLite adapter 7.10.1 depends on better-sqlite3 12.x (12.11.1), whose install script downloads a prebuilt binary from GitHub or compiles one with node-gyp. 13.2.0 ships its binaries in the package and has no script, but is outside the adapter's declared range | Decided 1 Dec: override to 13.2.0. D1 proved the adapter works with it (query, write, transaction, rollback), and a test keeps proving it | Done 1 Dec |
+| D28 | Our trust policy refuses `prisma@7.10.1`: Prisma publishes the CLI with a bot token since August (prisma/orm#30035), so it has no provenance (issue #30850, open, no fix). The rest of the release is attested; 7.9.1 fails our audit on three high advisories | Decided 1 Dec: exempt exactly `prisma@7.10.1` (`trustPolicyExclude`). **Remove it once a CLI release has provenance again**; never exempt Prisma without a version | Done 1 Dec |
 | D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
 Needs live access (Luke): lead 4 (state values), lead 5 (the live Caddy block: Luke gathering Caddy version, config, networks, TLS and hostname from the server), lead 12 (sample of real emails).
@@ -104,9 +106,26 @@ Drafted 1 Dec. The API side (C1 to C5) doesn't depend on the server; C6 waits on
 
 The content security policy is loosened for the dashboard where the API starts serving it (F), including `img-src 'self'` for the logo; in development Vite serves it.
 
-### D to F
+### D. Database
 
-Planned once C is done: D database, E HRT sync, F containers and runbook.
+Drafted 1 Dec; D9, D10 and D27 decided the same day. Prisma 7.10.1 (8 is still a release candidate; lead 6). HRT's schema checked against the data model's four synced tables: they match, and HRT holds `Employee.mobile` (D10).
+
+| # | Commit | Proves | Status |
+| --- | --- | --- | --- |
+| D1 | Prisma 7.10.1 (`prisma`, `@prisma/client`, `@prisma/adapter-better-sqlite3`) and better-sqlite3 (D27); `prisma.config.ts`; the `prisma-client` generator writing to a gitignored folder, run before typecheck, test and dev; install scripts allowed by name only where something fails without them (`prisma` has a preinstall, `@prisma/engines` a postinstall that downloads the migration engine) | Leads 6 and 7: a frozen install with scripts blocked, `prisma generate`, and a query on Node 26.13.1 | planned |
+| D2 | `DATABASE_FILE` setting (required, absolute path); the client with foreign keys on, WAL and a busy timeout, checked at startup; a missing or read-only folder stops the API; closed on shutdown; `/health` checks the database | The PRAGMAs read back as set; a bad path exits naming the setting | planned |
+| D3 | Schema: Location, Department, DepartmentManager, Person, as the data model says (plus D9 and D10); the first migration committed; a test helper that migrates a fresh temporary database | `hrtId` is unique; a foreign key that points nowhere is refused; migrations apply to an empty file | planned |
+| D4 | Setting table and a typed settings list, seeded from the environment with the same names at startup without overwriting an admin's value (AssetCheckout's pattern); first key `EMAIL_DOMAIN` for E | A restart keeps a changed value | planned |
+| D5 | AuditEvent (`at`, `actor`, `action`, `entity`, `entityId`, `summary`, `details`) and one way to record it, inside the same transaction as the change | A change and its event commit or roll back together | planned |
+| D6 | `db:migrate` and `db:new-migration` scripts; a schema drift check in `pnpm test` (the committed migrations must produce `schema.prisma`) | An unmigrated schema change fails the tests | planned |
+
+Migrations run with `migrate deploy` before the server starts; F puts that in the container's start command and moves the `prisma` CLI into the image. Backups (nightly, 14 kept, D13) go in F's runbook.
+
+For F, from D1: the Prisma CLI downloads its migration engine (checksummed, from Prisma's binary host) the first time a command needs it, so the image build must fetch it (run `prisma generate` there) and keep it, since the container's filesystem is read-only. Set `CHECKPOINT_DISABLE=1` in the container too, or `migrate deploy` contacts Prisma's update check on every start.
+
+### E and F
+
+Planned once D is done: E HRT sync, F containers and runbook.
 
 ## Later briefs
 
@@ -121,7 +140,7 @@ Planned once C is done: D database, E HRT sync, F containers and runbook.
 
 - 30 Nov 2026: handover moved to the repo root, `git init` done, brief 1 leads checked.
 - 30 Nov 2026: toolchain updated (Node 26.13.1, pnpm 11.29.0); D1 to D7 settled; HRT sync to use Luke's admin key, daily; A1 committed.
-- 30 Nov 2026: A2 committed. better-sqlite3 13.2.0 ships prebuilt binaries and has no install script, so `allowBuilds` may stay empty (confirm in D, and in the container in F).
+- 30 Nov 2026: A2 committed. better-sqlite3 13.2.0 ships prebuilt binaries and has no install script, so `allowBuilds` may stay empty (confirm in D, and in the container in F). Corrected 1 Dec: Prisma's adapter wants better-sqlite3 12.x, which has an install script (D27).
 - 30 Nov 2026: A3 committed. TypeScript stays on 6.0.3 because typescript-eslint supports below 6.1 only. Markdown is excluded from Prettier.
 - 30 Nov 2026: A4 to A6 committed. Vitest 5.1.1. CI actions pinned by SHA. pnpm 11 runs `verifyDepsBeforeRun: install` by default, so `pnpm <script>` installs first if a manifest changed.
 - 30 Nov 2026: A7 committed. Work package A complete locally.
@@ -142,3 +161,5 @@ Planned once C is done: D database, E HRT sync, F containers and runbook.
 - 1 Dec 2026: NextReception's hostname chosen (kept in the local notes; the repo uses `reception.example.org`). C8 split in two. C8a committed: `PROXY_SECRET`, sent by Caddy as `X-Proxy-Secret`, compared as SHA-256 digests in constant time and removed from the request once checked. Only `/health` is exempt, for Docker's check inside the container. A new critical cross-spawn advisory fails the audit (D26).
 - 1 Dec 2026: D26 decided: the cross-spawn advisory is ignored by ID until its fix is 7 days old (6 Dec), when the ignore comes out.
 - 1 Dec 2026: C8b committed; work package C done. The site block strips all four `X-User-*` headers itself inside a `route` (so before forward auth), hides `/health`, copies only email and name, and sets `X-Proxy-Secret` from Caddy's environment. `check.sh` runs it in caddy:2.11.4 (pinned by digest) with a Caddy stand-in for the SSO check: 12 checks pass, and a block without the strip lines fails 3 (a forged name gets through). Found on the way: forward auth sends the browser's Host header, and Caddy answers an unmatched host with an empty 200, which forward auth takes as signed in; the real SSO service must answer whatever the Host (worth confirming in the runbook, F).
+- 1 Dec 2026: D commit map drafted. Found: Prisma's SQLite adapter depends on better-sqlite3 12.x, not the 13.2.0 tested for lead 7 (D27); `@prisma/engines` has a postinstall that downloads the migration engine. The brief's AuditEvent has a short summary that the data model lacks; the map follows the brief (the newer document).
+- 1 Dec 2026: D9, D10 and D27 decided as recommended; D28 decided (exempt exactly `prisma@7.10.1` from the trust policy). D1 committed: Prisma 7.10.1 on better-sqlite3 13.2.0, proven by a test (query, write, rollback). Both Prisma install scripts denied: the CLI fetches its migration engine on first use, with a checksum. `@prisma/config` pins effect 3.20.0 (a high ReDoS advisory), so effect is forced to 3.22.5 (same major, attested, 12 days old). Prisma's update check is turned off in our scripts. A clean copy with an empty cache installs, typechecks, lints and passes all 189 tests.

@@ -84,6 +84,7 @@ Run these from the repository root.
 | `pnpm --filter @nextreception/api dev` | Runs the API on port 3000 (or `PORT`), restarting on changes. Settings are in `apps/api/.env.example` |
 | `pnpm --filter @nextreception/dashboard dev` | Runs the dashboard on http://localhost:5173, forwarding `/api` to the local API and signing you in as the person in `apps/dashboard/.env.local` (see its `.env.example`). Set the API's `PUBLIC_ORIGIN` to `http://localhost:5173`, and `DEV_PROXY_SECRET` to the API's `PROXY_SECRET`. The header shows the API's `ORGANISATION_NAME`, or its logo if `ORGANISATION_LOGO_FILE` is set |
 | `deploy/caddy/test/check.sh` | Checks the Caddy site block (`deploy/caddy/nextreception.caddy`) against a real Caddy in Docker and the real API: forged identity headers never reach the API, and the API refuses requests that skip Caddy. Needs Docker; not part of CI |
+| `pnpm --filter @nextreception/api db:generate` | Regenerates the Prisma client (in `apps/api/src/generated/`, not committed) after a change to `apps/api/prisma/schema.prisma`. `pnpm install` and the API's `typecheck` and `dev` scripts run it too |
 | `pnpm openapi` | Regenerates `packages/contract/openapi.json` from the zod schemas; commit the result. `pnpm test` fails while the committed file is out of date |
 
 CI runs the checks on every pull request, plus `pnpm audit`.

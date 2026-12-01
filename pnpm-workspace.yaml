@@ -19,6 +19,22 @@ allowBuilds:
   # the platform binary, which esbuild already gets from its
   # @esbuild/<platform> optional dependency, so it works without the script.
   esbuild: false
+  # Denied: the Prisma CLI's preinstall only checks the environment, and
+  # @prisma/engines' postinstall downloads the migration engine, which the
+  # CLI also fetches (with a checksum) when a command first needs it.
+  prisma: false
+  "@prisma/engines": false
+
+# Versions forced across the whole tree, each with the reason.
+overrides:
+  # Prisma's SQLite adapter asks for better-sqlite3 12.x, whose install
+  # script downloads a binary or compiles one. 13.2.0 ships its binaries in
+  # the package and has no script (decision D27).
+  better-sqlite3: 13.2.0
+  # @prisma/config 7.10.1 pins effect 3.20.0, which has a ReDoS advisory
+  # (GHSA-7589-6fvf-x4pw, fixed in 3.22.1). Same major version; Prisma only
+  # uses it to read prisma.config.ts. Drop this once Prisma moves past it.
+  effect: 3.22.5
 
 # Only direct dependencies may come from git or tarball URLs.
 blockExoticSubdeps: true
@@ -26,6 +42,15 @@ blockExoticSubdeps: true
 # Fail if a package version was published with weaker trust evidence
 # (provenance, trusted publishing) than an earlier version of it.
 trustPolicy: no-downgrade
+# Exact versions let through anyway, each with the reason and when it comes
+# out. Never a package without a version.
+trustPolicyExclude:
+  # Prisma's CLI 7.10.x is published with their bot account's token instead
+  # of GitHub's trusted publishing, so it has no provenance (Prisma's change,
+  # github.com/prisma/orm/pull/30035; issue #30850, open since 23 Oct 2026).
+  # The rest of the release (client, engines, adapter) is attested. Remove
+  # this once a CLI release has provenance again (decision D28).
+  - prisma@7.10.1
 
 # Save exact versions, never ^ or ~ ranges.
 saveExact: true
