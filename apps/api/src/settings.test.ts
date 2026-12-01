@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { ConfigError } from "./config.js";
 import type { Database } from "./db.js";
 import { createLogger } from "./logger.js";
-import { readSetting, seedSettings } from "./settings.js";
+import { readSetting, readStateTimeZones, seedSettings } from "./settings.js";
 import {
   type TestDatabase,
   migratedDatabase,
@@ -69,6 +69,12 @@ describe("seedSettings", () => {
     );
   });
 
+  test("writes nothing when any setting has a problem", async () => {
+    // STATE_TIME_ZONES has a default, but EMAIL_DOMAIN is missing.
+    await problemsSeeding({});
+    expect(await db.setting.count()).toBe(0);
+  });
+
   test("says nothing when the environment matches the database", async () => {
     await seedSettings(db, { EMAIL_DOMAIN: "example.org" }, logger);
     logLines.length = 0;
@@ -123,5 +129,79 @@ describe("readSetting", () => {
     await expect(readSetting(db, "EMAIL_DOMAIN")).rejects.toThrow(
       "Setting EMAIL_DOMAIN has no value",
     );
+  });
+});
+
+describe("STATE_TIME_ZONES", () => {
+  const seedWith = (zones?: string) =>
+    seedSettings(
+      db,
+      {
+        EMAIL_DOMAIN: "example.org",
+        ...(zones === undefined ? {} : { STATE_TIME_ZONES: zones }),
+      },
+      logger,
+    );
+
+  test("defaults to Australia's states and territories", async () => {
+    await seedWith();
+    expect(await row("STATE_TIME_ZONES")).toMatchObject({
+      updatedBy: "default",
+    });
+    expect(Object.fromEntries(await readStateTimeZones(db))).toEqual({
+      ACT: "Australia/Sydney",
+      NSW: "Australia/Sydney",
+      NT: "Australia/Darwin",
+      QLD: "Australia/Brisbane",
+      SA: "Australia/Adelaide",
+      TAS: "Australia/Hobart",
+      VIC: "Australia/Melbourne",
+      WA: "Australia/Perth",
+    });
+  });
+
+  test("takes another map from the environment, tidied", async () => {
+    await seedWith(
+      '{ "wa": " australia/perth ", "Auckland": "Pacific/Auckland" }',
+    );
+    expect((await row("STATE_TIME_ZONES")).value).toBe(
+      '{"AUCKLAND":"Pacific/Auckland","WA":"Australia/Perth"}',
+    );
+  });
+
+  test.each([
+    [
+      "not JSON",
+      "QLD=Australia/Brisbane",
+      "must be a JSON object from each state to a time zone",
+    ],
+    [
+      "a list",
+      '["Australia/Brisbane"]',
+      "must be a JSON object from each state to a time zone",
+    ],
+    ["an empty map", "{}", "STATE_TIME_ZONES must list at least one state"],
+    [
+      "a zone that doesn't exist",
+      '{"QLD":"Australia/Atlantis"}',
+      "STATE_TIME_ZONES gives QLD a time zone that doesn't exist",
+    ],
+    [
+      "a zone that isn't text",
+      '{"QLD":10}',
+      "STATE_TIME_ZONES gives QLD a time zone that doesn't exist",
+    ],
+    [
+      "a state twice",
+      '{"qld":"Australia/Brisbane","QLD":"Australia/Brisbane"}',
+      "STATE_TIME_ZONES lists QLD twice",
+    ],
+  ])("refuses %s", async (_case, zones, message) => {
+    const problems = await problemsSeeding({
+      EMAIL_DOMAIN: "example.org",
+      STATE_TIME_ZONES: zones,
+    });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(message);
   });
 });

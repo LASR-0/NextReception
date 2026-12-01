@@ -15,6 +15,8 @@ const REQUIRED = {
   PUBLIC_ORIGIN: "https://reception.example.org",
   PROXY_SECRET: "0123456789abcdef0123456789abcdef",
   ORGANISATION_NAME: "Example Org",
+  HRT_URL: "http://127.0.0.1:5844",
+  HRT_API_KEY: "hrt_test_0123456789abcdef0123456789abcdef",
 };
 
 function problemsFor(env: NodeJS.ProcessEnv): string[] {
@@ -41,6 +43,8 @@ describe("loadConfig", () => {
       proxySecret: "0123456789abcdef0123456789abcdef",
       organisationName: "Example Org",
       organisationLogoFile: null,
+      hrtUrl: "http://127.0.0.1:5844",
+      hrtApiKey: "hrt_test_0123456789abcdef0123456789abcdef",
     });
   });
 
@@ -58,6 +62,8 @@ describe("loadConfig", () => {
         PROXY_SECRET: "fedcba9876543210fedcba9876543210",
         ORGANISATION_NAME: "  Example Health  ",
         ORGANISATION_LOGO_FILE: "/data/branding/logo.svg",
+        HRT_URL: "https://hrt.example.org/",
+        HRT_API_KEY: "another_key_fedcba9876543210fedcba9876543210",
       }),
     ).toEqual({
       port: 8080,
@@ -71,6 +77,8 @@ describe("loadConfig", () => {
       proxySecret: "fedcba9876543210fedcba9876543210",
       organisationName: "Example Health",
       organisationLogoFile: "/data/branding/logo.svg",
+      hrtUrl: "https://hrt.example.org",
+      hrtApiKey: "another_key_fedcba9876543210fedcba9876543210",
     });
   });
 
@@ -103,6 +111,8 @@ describe("loadConfig", () => {
       "PUBLIC_ORIGIN is required",
       "PROXY_SECRET is required",
       "ORGANISATION_NAME is required",
+      "HRT_URL is required",
+      "HRT_API_KEY is required",
     ]);
   });
 
@@ -113,6 +123,8 @@ describe("loadConfig", () => {
     "PUBLIC_ORIGIN",
     "PROXY_SECRET",
     "ORGANISATION_NAME",
+    "HRT_URL",
+    "HRT_API_KEY",
   ])("treats an empty %s as missing", (name) => {
     expect(problemsFor({ ...REQUIRED, [name]: "" })).toEqual([
       `${name} is required`,
@@ -179,6 +191,31 @@ describe("loadConfig", () => {
       "data/nextreception.db",
       "DATABASE_FILE must be an absolute path",
     ],
+    [
+      "HRT_URL",
+      "hrt.example.org",
+      "HRT_URL must be a URL like http://127.0.0.1:5844",
+    ],
+    [
+      "HRT_URL",
+      "ftp://hrt.example.org",
+      "HRT_URL must be a URL like http://127.0.0.1:5844",
+    ],
+    [
+      "HRT_URL",
+      "https://user:pass@hrt.example.org",
+      "HRT_URL must be a URL like http://127.0.0.1:5844",
+    ],
+    [
+      "HRT_URL",
+      "https://hrt.example.org/?a=1",
+      "HRT_URL must be a URL like http://127.0.0.1:5844",
+    ],
+    [
+      "HRT_API_KEY",
+      "short",
+      "HRT_API_KEY must be 32 to 256 characters, with no spaces",
+    ],
     ["ORGANISATION_NAME", "   ", "ORGANISATION_NAME is required"],
     [
       "ORGANISATION_NAME",
@@ -213,8 +250,10 @@ describe("loadConfig", () => {
       ADMIN_EMAILS: value,
       PUBLIC_ORIGIN: value,
       PROXY_SECRET: value,
+      HRT_URL: value,
+      HRT_API_KEY: value,
     });
-    expect(problems).toHaveLength(4);
+    expect(problems).toHaveLength(6);
     expect(problems.join("\n")).not.toContain(value);
   });
 
@@ -225,6 +264,14 @@ describe("loadConfig", () => {
         ADMIN_EMAILS: " Sam.Example@Example.org , ,alex@example.org,",
       }).adminEmails,
     ).toEqual(new Set(["sam.example@example.org", "alex@example.org"]));
+  });
+
+  test.each([
+    ["http://127.0.0.1:5844", "http://127.0.0.1:5844"],
+    ["https://hrt.example.org/", "https://hrt.example.org"],
+    ["https://example.org/hrt/", "https://example.org/hrt"],
+  ])("accepts HRT_URL=%s", (value, expected) => {
+    expect(loadConfig({ ...REQUIRED, HRT_URL: value }).hrtUrl).toBe(expected);
   });
 
   test.each([

@@ -6,7 +6,6 @@ import { LOG_LEVELS, type LogLevel } from "./logger.js";
 // with zod. A missing or malformed value stops the process with a message
 // naming the setting, never a half-working server.
 //
-// Settings join as the work packages that use them land: HRT in E.
 //
 // Error messages name the setting and the rule, never the value, because
 // later settings hold secrets.
@@ -117,6 +116,32 @@ const secret = (name: string) =>
     .string()
     .regex(SECRET, `${name} must be 32 to 256 characters, with no spaces`);
 
+// A service's base URL: http or https (HRT is reached on the server's own
+// network, so plain http is allowed), no credentials, query or fragment. A
+// trailing slash is dropped, so paths can be added with "/api/...".
+const serviceUrl = (name: string) =>
+  z.string().transform((value, ctx) => {
+    const problem = `${name} must be a URL like http://127.0.0.1:5844`;
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      ctx.addIssue({ code: "custom", message: problem });
+      return z.NEVER;
+    }
+    const ok =
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      url.username === "" &&
+      url.password === "" &&
+      url.search === "" &&
+      url.hash === "";
+    if (!ok) {
+      ctx.addIssue({ code: "custom", message: problem });
+      return z.NEVER;
+    }
+    return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+  });
+
 const absolutePath = (name: string) =>
   z.string().refine(isAbsolute, `${name} must be an absolute path`);
 
@@ -188,6 +213,12 @@ const Environment = z.object({
     unsetIfEmpty,
     absolutePath("ORGANISATION_LOGO_FILE").optional(),
   ),
+
+  // HRT, the source of people, departments and locations: its base URL, and
+  // the API key the sync sends as a Bearer token. The key acts as its owner,
+  // who must be an HRT admin (decision D7). It is never logged or echoed.
+  HRT_URL: z.preprocess(unsetIfEmpty, serviceUrl("HRT_URL")),
+  HRT_API_KEY: z.preprocess(unsetIfEmpty, secret("HRT_API_KEY")),
 });
 
 export interface Config {
@@ -202,6 +233,8 @@ export interface Config {
   proxySecret: string;
   organisationName: string;
   organisationLogoFile: string | null;
+  hrtUrl: string;
+  hrtApiKey: string;
 }
 
 export class ConfigError extends Error {
@@ -242,6 +275,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     proxySecret: data.PROXY_SECRET,
     organisationName: data.ORGANISATION_NAME,
     organisationLogoFile: data.ORGANISATION_LOGO_FILE ?? null,
+    hrtUrl: data.HRT_URL,
+    hrtApiKey: data.HRT_API_KEY,
   };
 }
 

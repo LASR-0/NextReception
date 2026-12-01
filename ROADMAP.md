@@ -10,7 +10,7 @@ Last updated: 1 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A and B done and pushed
-- **Next:** work package D done (D1 to D6); E (HRT sync) next, its commit map to draft. E needs the HRT key (Luke) and decisions D8, D11 and D12
+- **Next:** work package E (HRT sync): E1 done; E2 next (the HRT client, tested against a stand-in HRT)
 
 ## Waiting on Luke
 
@@ -21,13 +21,13 @@ Last updated: 1 Dec 2026
 | D3 | Schema: Location (with `timezone`, D9), Department, DepartmentManager, Person (with `mobile`, D10), as the data model says, every relation refusing a delete that would leave a row pointing at nothing; the first migration committed; a test helper giving each test file databases built by `prisma migrate deploy` | `hrtId` is unique; a foreign key that points nowhere is refused; migrations apply to an empty file, and a second run has nothing to do | done `f134d6d` |
 | D4 | Setting table (key, value, when and by whom) and a typed list of settings in code, filled at startup from the environment variable of the same name without overwriting an admin's value (AssetCheckout's pattern); first key `EMAIL_DOMAIN` for E | A restart keeps a changed value; a setting with no value anywhere stops the API | done `cb2e938` |
 | D5 | AuditEvent (`at`, `actor`, `action`, `entity`, `entityId`, `summary`, `details`) and `recordAudit`, which takes the change's own transaction; a typed list of actions (the sync's two so far) | A change and its event commit or roll back together; a failure's event, recorded after the rollback, is kept | done `83d2731` |
-| D6 | `db:migrate` and `db:new-migration` scripts (the second writes the diff into a new migration without opening any database); a schema drift check in `pnpm test` | An unmigrated schema change fails the tests | done |
+| D6 | `db:migrate` and `db:new-migration` scripts (the second writes the diff into a new migration without opening any database); a schema drift check in `pnpm test` | An unmigrated schema change fails the tests | done `b7d9416` |
 | D7 | HRT access | Decided 30 Nov: a key from Luke's admin account, HRT's existing endpoints, no HRT changes. Four calls per sync: `/api/locations`, `/api/departments`, `/api/employees?activeOnly=true`, `/api/users` (managers come from each user's `managedDepartments` and `employeeId`) | Done 30 Nov |
-| D8 | HRT key rate limit (better-auth default 10 a day) | Four calls per sync fits one daily sync plus one "Sync now". Lifting the limit on the key's row is optional | Open |
+| D8 | HRT key rate limit: better-auth keys default to 10 requests a day; a sync makes 4, so 10 allows the daily run and one "Sync now" | Decided 1 Dec: ask HRT's maintainer to raise this key's limit (e.g. 100 a day; a change to the key's row, not HRT's code); the sync reports HRT's 429 as "HRT's daily limit for this key is used up" either way | Done 1 Dec (limit change with HRT's maintainer) |
 | D9 | Time zone: brief E.4 puts it on Location, the data model on Site | Decided 1 Dec: a `timezone` column on Location, set by the sync from the state (an unknown state fails the sync); a Site's time zone later starts from its Location's and stays editable | Done 1 Dec |
 | D10 | Person has no mobile; the Evacuation screen needs one | Decided 1 Dec: add `mobile String?` to Person, from HRT's `Employee.mobile`; never logged | Done 1 Dec |
-| D11 | Use HRT's real User emails where known | Derived email plus overrides, as designed; real emails as a later option | Open |
-| D12 | Bad state on one location: fail that location or the whole sync? | Fail the whole sync (one transaction) | Open |
+| D11 | Use HRT's real User emails where known | Decided 1 Dec: keep the derived rule; each sync counts (counts only, in its audit event) how many derived addresses differ from the person's HRT login email | Done 1 Dec |
+| D12 | Bad state on one location: fail that location or the whole sync? | Decided 1 Dec: fail the whole sync, the audit event naming the location and state | Done 1 Dec |
 | D13 | Sync frequency: decided 30 Nov, once a day plus "Sync now" (the brief said hourly). Remaining section 8 defaults: admin list from env, dashboard served by the API, nightly backups with 14 kept, one email domain | As in the brief | Open |
 | D15 | npm Dependabot can't run: its updater has Node 24.22.3 and refuses our `engines` floor `>=26.13.1` (`tool_version_not_supported`). Security updates will fail the same way | Decided 1 Dec: lower `engines.node` to `>=24.22.3`; `.nvmrc`, CI and containers stay on 26.13.1. This changes brief section 4 ("minimum pinned in `engines` and the base image"): the 26.13.1 minimum is now enforced by the base image only | Done 1 Dec |
 | D16 | Socket on pull requests (brief section 4 and the A acceptance criteria) | Decided 1 Dec: skip it. The 7-day delay, blocked install scripts, exact versions and reviewed updates cover malicious packages; `socket.yml` removed. Can be revisited when B adds real dependencies | Done 1 Dec |
@@ -43,6 +43,8 @@ Last updated: 1 Dec 2026
 | D26 | `pnpm audit` (and so CI) fails from 1 Dec on a critical cross-spawn advisory (GHSA-ghv9-86vm-4v8m: command injection on Windows when spawning batch files). Only ESLint uses it, in development; the fix (7.1.x, 28 to 29 Nov) is under the 7-day delay until about 6 Dec | Decided 1 Dec: ignore that one advisory by its ID in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas`) until the fix matures. **On or after 6 Dec: update cross-spawn to 7.1.2 or later, and remove the entry** | Done 1 Dec (removal due 6 Dec) |
 | D27 | Prisma's SQLite adapter 7.10.1 depends on better-sqlite3 12.x (12.11.1), whose install script downloads a prebuilt binary from GitHub or compiles one with node-gyp. 13.2.0 ships its binaries in the package and has no script, but is outside the adapter's declared range | Decided 1 Dec: override to 13.2.0. D1 proved the adapter works with it (query, write, transaction, rollback), and a test keeps proving it | Done 1 Dec |
 | D28 | Our trust policy refuses `prisma@7.10.1`: Prisma publishes the CLI with a bot token since August (prisma/orm#30035), so it has no provenance (issue #30850, open, no fix). The rest of the release is attested; 7.9.1 fails our audit on three high advisories | Decided 1 Dec: exempt exactly `prisma@7.10.1` (`trustPolicyExclude`). **Remove it once a CLI release has provenance again**; never exempt Prisma without a version | Done 1 Dec |
+| D29 | When "once a day" (D13) runs | Decided 1 Dec: at startup if the last successful sync is over 24 hours old, then every 24 hours | Done 1 Dec |
+| D30 | HRT's location -1: HRT stores -1 in `TrainingRequirement.locationId` to mean "any", with a foreign key, so a location -1 row almost certainly exists, and `/api/locations` (unlike departments) doesn't filter it out. The brief only says to skip department -1 | Decided 1 Dec: skip location -1 as well as department -1; confirm with lead 4 | Done 1 Dec |
 | D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
 Needs live access (Luke): lead 4 (state values; also whether HRT has a location -1, see the 1 Dec log), lead 5 (the live Caddy block: Luke gathering Caddy version, config, networks, TLS and hostname from the server), lead 12 (sample of real emails).
@@ -123,9 +125,24 @@ Migrations run with `migrate deploy` before the server starts; F puts that in th
 
 For F, from D1: the Prisma CLI downloads its migration engine (checksummed, from Prisma's binary host) the first time a command needs it, so the image build must fetch it (run `prisma generate` there) and keep it, since the container's filesystem is read-only. Set `CHECKPOINT_DISABLE=1` in the container too, or `migrate deploy` contacts Prisma's update check on every start.
 
-### E and F
+### E. HRT sync
 
-Planned once D is done: E HRT sync, F containers and runbook.
+Drafted 1 Dec; D8, D11, D12, D29 and D30 decided the same day. E1 to E5 can be built and tested against a stand-in HRT before the key exists. Checked against HRT `main` (`0eea941`, unchanged since the leads): all four routes accept `Authorization: Bearer <key>`. With an Admin key, `/api/employees` returns whole rows (with `notes`, `usi` and the like, which the client drops), `/api/departments` leaves out -1 and gives managers without their employee link, and `/api/users` gives each user's `employeeId` and `managedDepartments`. A key whose owner isn't an Admin gets a quietly partial employee list (their reporting line) and a cut-down user list, so the client must refuse those shapes.
+
+| # | Commit | Proves | Status |
+| --- | --- | --- | --- |
+| E1 | Settings: `HRT_URL` and `HRT_API_KEY` (required; the key never logged or echoed); `STATE_TIME_ZONES`, a database setting whose default is the Australian states and territories, each zone checked as a real IANA zone; settings now fill all or nothing | A missing key exits naming it; an unknown zone in the map is refused | done |
+| E2 | HRT client: the four calls with the Bearer key and a timeout; zod schemas that keep only the fields we use; clear reasons for a bad key (401), the daily limit (429), HRT down, and a shape that means the key isn't an Admin's | Against a stand-in HRT: each failure gives its reason, and dropped fields (`notes`, `usi`) never reach our code | planned |
+| E3 | The sync, in one transaction: locations (skipping -1, D30; time zone from state, unknown fails, D12), departments (skipping -1, parents and levels), people (preferred names falling back to legal, the derived email, inactive when not returned or past `finishDate`), managers from users (those with no employee link counted, not guessed); never writes `emailOverride` or `backupPersonId`; an AuditEvent either way, a failure's after the rollback; the last success time as a Setting | The acceptance criteria for database and sync: first load, an idempotent second run, inactive not deleted, local fields survive, a failure mid-sync leaves the data intact with a failed event | planned |
+| E4 | The derived-versus-HRT-login email counts in the sync's audit event (D11) | Counts only; no address is logged or stored twice | planned |
+| E5 | Running it: one at a time (a second request is told one is running), the daily schedule (D29), `POST /api/hrt-sync` (admins only) and `GET /api/hrt-sync` (status) in the contract; a failed sync logs an alert line for the alert job | Two quick presses run one sync; a non-admin gets 403; a cross-origin POST is refused | planned |
+| E6 | Dashboard: the People page's sync panel: last sync, its counts, and "Sync now" for admins | Works through the dev proxy against the stand-in HRT | planned |
+
+Then with the real key (Luke): a first sync against HRT, lead 4 (states, location -1), and the 10-person email check (acceptance, lead 12).
+
+### F. Containers and deployment
+
+Planned once E is done.
 
 ## Later briefs
 
@@ -169,3 +186,5 @@ Planned once D is done: E HRT sync, F containers and runbook.
 - 1 Dec 2026: D4 committed. Unlike AssetCheckout, a bad or missing setting stops the API (listing every problem) instead of falling back with a warning, and descriptions live in code, not in a column. When the environment and the database disagree, the database wins and the API logs which setting it kept. Checked by running it: an unmigrated database, no `EMAIL_DOMAIN`, a first start and a restart with another value.
 - 1 Dec 2026: D5 committed. `entityId` is text, so it holds a setting's key as well as a row id. Actions are a typed list, so a typo can't start a new kind; E's two (sync succeeded, sync failed) are the first. An event holds plain values only, like the logs.
 - 1 Dec 2026: D6 committed; work package D done. Found: without `DATABASE_FILE`, Prisma 7's `migrate diff` prints nothing and exits 0, even from an empty schema, so a naive drift check always passes; ours sets it (Prisma then uses a shadow database in memory) and a second test proves the comparison really runs. Checked the whole loop with a throwaway column: the drift test failed giving the missing SQL, `db:new-migration` wrote it, the test passed, `db:migrate` applied it; then undone.
+- 1 Dec 2026: E commit map drafted. HRT unchanged since the leads (`0eea941`). Found: a non-Admin key gets a quietly partial employee list, so the client must check the shapes; and location -1 almost certainly exists and isn't filtered by `/api/locations` (D30).
+- 1 Dec 2026: D8, D11, D12, D29 and D30 decided as recommended. E1 committed. `STATE_TIME_ZONES` stores states in capitals and zones as Node's `Intl` spells them, so the same map is always the same text. `seedSettings` now writes nothing unless every setting is fine, so a failed start can't leave some filled in.

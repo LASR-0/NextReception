@@ -32,12 +32,105 @@ const domain = (key: string) =>
     .transform((value) => value.trim().toLowerCase())
     .pipe(z.string().regex(DOMAIN, `${key} must be a domain like example.org`));
 
+// The IANA time zone Node knows by this name, spelt as Node spells it, or
+// null for one it doesn't know.
+function timeZoneNamed(name: string): string | null {
+  try {
+    return new Intl.DateTimeFormat("en-AU", {
+      timeZone: name,
+    }).resolvedOptions().timeZone;
+  } catch {
+    return null;
+  }
+}
+
+// A JSON object from each state, as HRT writes it, to its IANA time zone,
+// e.g. {"QLD":"Australia/Brisbane"}. Stored with the states in capitals and
+// in order, so the same map is always the same text.
+const stateTimeZones = (key: string) =>
+  z.string().transform((value, ctx) => {
+    const problem = `${key} must be a JSON object from each state to a time zone, like {"QLD":"Australia/Brisbane"}`;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      ctx.addIssue({ code: "custom", message: problem });
+      return z.NEVER;
+    }
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
+      ctx.addIssue({ code: "custom", message: problem });
+      return z.NEVER;
+    }
+    const entries = Object.entries(parsed);
+    if (entries.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${key} must list at least one state`,
+      });
+      return z.NEVER;
+    }
+    const map: Record<string, string> = {};
+    for (const [rawState, rawZone] of entries) {
+      const state = rawState.trim().toUpperCase();
+      const zone =
+        typeof rawZone === "string" ? timeZoneNamed(rawZone.trim()) : null;
+      if (state === "" || state.length > 50) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${key} has a state name that's empty or too long`,
+        });
+        return z.NEVER;
+      }
+      if (zone === null) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${key} gives ${state} a time zone that doesn't exist`,
+        });
+        return z.NEVER;
+      }
+      if (state in map) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${key} lists ${state} twice`,
+        });
+        return z.NEVER;
+      }
+      map[state] = zone;
+    }
+    const sorted = Object.fromEntries(
+      Object.entries(map).sort(([a], [b]) => a.localeCompare(b)),
+    );
+    return JSON.stringify(sorted);
+  });
+
+// Australia's states and territories, as HRT abbreviates them.
+const AUSTRALIAN_STATE_TIME_ZONES = JSON.stringify({
+  ACT: "Australia/Sydney",
+  NSW: "Australia/Sydney",
+  NT: "Australia/Darwin",
+  QLD: "Australia/Brisbane",
+  SA: "Australia/Adelaide",
+  TAS: "Australia/Hobart",
+  VIC: "Australia/Melbourne",
+  WA: "Australia/Perth",
+});
+
 export const SETTINGS = {
   EMAIL_DOMAIN: {
     description:
       "The domain of staff email addresses. The HRT sync gives each person firstname.lastname@ this domain, unless their email is overridden.",
     schema: domain("EMAIL_DOMAIN"),
     defaultValue: null,
+  },
+  STATE_TIME_ZONES: {
+    description:
+      "Each HRT state's time zone. The HRT sync gives every location the zone for its state, and fails if a location's state isn't listed.",
+    schema: stateTimeZones("STATE_TIME_ZONES"),
+    defaultValue: AUSTRALIAN_STATE_TIME_ZONES,
   },
 } as const satisfies Record<string, SettingDefinition>;
 
@@ -73,7 +166,7 @@ function matches(key: SettingKey, given: string, stored: string): boolean {
 
 // At startup, before the API serves: checks every stored setting, and fills
 // any missing one from the environment or its default. Every problem is
-// listed at once, as a ConfigError.
+// listed at once, as a ConfigError, and then nothing is written.
 export async function seedSettings(
   db: Database,
   env: NodeJS.ProcessEnv,
@@ -83,6 +176,7 @@ export async function seedSettings(
     (await db.setting.findMany()).map((row) => [row.key, row.value]),
   );
   const problems: string[] = [];
+  const toFill: { key: SettingKey; value: string; updatedBy: string }[] = [];
 
   for (const key of KEYS) {
     const current = stored.get(key);
@@ -110,14 +204,18 @@ export async function seedSettings(
       problems.push(checked.problem);
       continue;
     }
-    const updatedBy = given === undefined ? "default" : "environment";
-    await db.setting.create({
-      data: { key, value: checked.value, updatedBy },
+    toFill.push({
+      key,
+      value: checked.value,
+      updatedBy: given === undefined ? "default" : "environment",
     });
-    logger.info("Setting filled in", { setting: key, from: updatedBy });
   }
 
   if (problems.length > 0) throw new ConfigError(problems);
+  await db.$transaction(toFill.map((data) => db.setting.create({ data })));
+  for (const { key, updatedBy } of toFill) {
+    logger.info("Setting filled in", { setting: key, from: updatedBy });
+  }
 }
 
 // A setting's current value. seedSettings has checked every one, so a
@@ -131,4 +229,13 @@ export async function readSetting(
   const checked = check(key, row.value);
   if (!checked.ok) throw new Error(checked.problem);
   return checked.value;
+}
+
+// The state-to-time-zone map, for the sync. A state is looked up in
+// capitals, as the map stores it.
+export async function readStateTimeZones(
+  db: Database,
+): Promise<ReadonlyMap<string, string>> {
+  const json = await readSetting(db, "STATE_TIME_ZONES");
+  return new Map(Object.entries(JSON.parse(json) as Record<string, string>));
 }
