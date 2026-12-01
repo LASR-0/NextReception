@@ -3,6 +3,7 @@ import express, { type Router } from "express";
 import helmet from "helmet";
 import type { Config } from "./config.js";
 import { HttpError, createErrorHandler } from "./errors.js";
+import { requireStaff } from "./identity.js";
 import { type Logger, runWithRequestId } from "./logger.js";
 
 export interface AppDependencies {
@@ -110,7 +111,8 @@ export function createApp(
     next(new HttpError("unauthenticated", "Kiosk routes need a device token."));
   });
 
-  app.use("/api", api);
+  // Everything else under /api is for signed-in staff.
+  app.use("/api", requireStaff(config), api);
 
   app.use((_req, _res, next) => {
     next(new HttpError("not_found"));

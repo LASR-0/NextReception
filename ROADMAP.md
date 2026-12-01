@@ -10,7 +10,7 @@ Last updated: 1 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A and B done and pushed
-- **Next:** work package C, C1 done, C2 next (map below); C needs lead 5 (the live Caddy block, Luke gathering it from the server)
+- **Next:** work package C, C1 and C2 done, C3 next (map below); C needs lead 5 (the live Caddy block, Luke gathering it from the server)
 
 ## Waiting on Luke
 
@@ -89,8 +89,8 @@ Drafted 1 Dec. The API side (C1 to C5) doesn't depend on the server; C6 waits on
 
 | # | Commit | Proves | Status |
 | --- | --- | --- | --- |
-| C1 | Settings: `AUTH_EMAIL_HEADER` (required), `AUTH_NAME_HEADER` (optional), `ADMIN_EMAILS` (required, comma-separated), `PUBLIC_ORIGIN` (required, the dashboard's own `https://` origin) | A missing required setting exits at once, naming it | done |
-| C2 | Identity: every `/api` route except `/api/kiosk` needs the email header (trimmed, lowercased, a valid email), or gets a 401 | No header, an empty one or a malformed one is refused | planned |
+| C1 | Settings: `AUTH_EMAIL_HEADER` (required), `AUTH_NAME_HEADER` (optional), `ADMIN_EMAILS` (required, comma-separated), `PUBLIC_ORIGIN` (required, the dashboard's own `https://` origin) | A missing required setting exits at once, naming it | done `7416cf8` |
+| C2 | Identity: every `/api` route except `/api/kiosk` needs the email header (trimmed, lowercased, a valid email), or gets a 401 | No header, an empty one or a malformed one is refused | done |
 | C3 | CSRF check (D21) on POST, PUT, PATCH and DELETE: `Sec-Fetch-Site: same-origin`, or with no such header an `Origin` equal to `PUBLIC_ORIGIN`; anything else is refused | A cross-site and a same-site (sibling subdomain) POST are refused | planned |
 | C4 | `GET /api/me`: email, name from the name header (null without one), `isAdmin` | Matches the contract; admin and non-admin both get 200 | planned |
 | C5 | `requireAdmin` for admin routes, and the `forbidden` error code in the contract | A non-admin gets 403 | planned |

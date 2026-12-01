@@ -5,8 +5,10 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 import { ErrorResponse } from "@nextreception/contract";
 import express from "express";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import type { Response as ExpressResponse } from "express";
 import { createApp } from "./app.js";
 import type { Config } from "./config.js";
+import { staffOf } from "./identity.js";
 import { createLogger } from "./logger.js";
 
 const LIMIT = 1024;
@@ -46,6 +48,9 @@ const api = express.Router();
 api.post("/echo", (req, res) => {
   res.json({ received: req.body as unknown });
 });
+api.get("/whoami", (_req, res) => {
+  res.json(staffOf(res));
+});
 api.post("/log-after-body", (_req, res) => {
   logger.info("Inside the route");
   res.json({});
@@ -67,8 +72,22 @@ afterAll(() => {
   server.close();
 });
 
+// A signed-in staff member's request, as Caddy passes it on. A test that
+// sets one of these headers itself (or removes it) wins.
+const SIGNED_IN = {
+  "X-User-Email": "staff@example.org",
+  "X-User-Name": "Staff Example",
+};
+const send = (path: string, init: RequestInit = {}) => {
+  const headers = new Headers(init.headers);
+  for (const [name, value] of Object.entries(SIGNED_IN)) {
+    if (!headers.has(name)) headers.set(name, value);
+  }
+  return fetch(`${base}${path}`, { ...init, headers });
+};
+
 const postJson = (path: string, body: RequestInit["body"], headers = {}) =>
-  fetch(`${base}${path}`, {
+  send(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body,
@@ -83,7 +102,7 @@ async function errorCodeOf(response: Response) {
 
 describe("health", () => {
   test("answers ok", async () => {
-    const response = await fetch(`${base}/health`);
+    const response = await send(`/health`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "ok" });
   });
@@ -91,10 +110,7 @@ describe("health", () => {
 
 describe("request ids", () => {
   test("every response gets a different one", async () => {
-    const [a, b] = await Promise.all([
-      fetch(`${base}/health`),
-      fetch(`${base}/health`),
-    ]);
+    const [a, b] = await Promise.all([send(`/health`), send(`/health`)]);
     expect(a.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/);
     expect(a.headers.get("x-request-id")).not.toBe(
       b.headers.get("x-request-id"),
@@ -136,7 +152,7 @@ describe("request bodies", () => {
   });
 
   test("refuses a compressed body that isn't labelled JSON", async () => {
-    const response = await fetch(`${base}/api/echo`, {
+    const response = await send(`/api/echo`, {
       method: "POST",
       headers: { "Content-Type": "text/plain", "Content-Encoding": "gzip" },
       body: gzipSync("hello"),
@@ -145,7 +161,7 @@ describe("request bodies", () => {
   });
 
   test("refuses a body that isn't JSON", async () => {
-    const response = await fetch(`${base}/api/echo`, {
+    const response = await send(`/api/echo`, {
       method: "POST",
       headers: { "Content-Type": "text/plain" },
       body: "hello",
@@ -167,13 +183,13 @@ describe("request bodies", () => {
 
 describe("errors", () => {
   test("an unknown route is a not_found error", async () => {
-    const response = await fetch(`${base}/api/nothing-here`);
+    const response = await send(`/api/nothing-here`);
     expect(response.status).toBe(404);
     expect(await errorCodeOf(response)).toBe("not_found");
   });
 
   test("a failing route gives a 500 with nothing internal in it", async () => {
-    const response = await fetch(`${base}/api/boom`);
+    const response = await send(`/api/boom`);
     expect(response.status).toBe(500);
     const text = await response.text();
     expect(ErrorResponse.parse(JSON.parse(text)).error.code).toBe(
@@ -185,21 +201,21 @@ describe("errors", () => {
   test.each(["/api/kiosk", "/api/kiosk/visits", "/api/kiosk/anything/else"])(
     "refuses %s until kiosk device tokens exist",
     async (path) => {
-      const response = await fetch(`${base}${path}`);
+      const response = await send(path);
       expect(response.status).toBe(401);
       expect(await errorCodeOf(response)).toBe("unauthenticated");
     },
   );
 
   test("doesn't say which framework it runs", async () => {
-    const response = await fetch(`${base}/health`);
+    const response = await send(`/health`);
     expect(response.headers.get("x-powered-by")).toBeNull();
   });
 });
 
 describe("logging", () => {
   test("logs one line per request, with its request id", async () => {
-    const response = await fetch(`${base}/api/nothing-here?token=abc123`);
+    const response = await send(`/api/nothing-here?token=abc123`);
     expect(await requestLineFor(response)).toMatchObject({
       level: "info",
       method: "GET",
@@ -211,7 +227,7 @@ describe("logging", () => {
   });
 
   test("never logs the query string", async () => {
-    const response = await fetch(`${base}/api/nothing-here?token=abc123`);
+    const response = await send(`/api/nothing-here?token=abc123`);
     await requestLineFor(response);
     expect(JSON.stringify(logLines)).not.toContain("abc123");
   });
@@ -226,7 +242,7 @@ describe("logging", () => {
   });
 
   test("logs health checks at debug, not info", async () => {
-    const response = await fetch(`${base}/health`);
+    const response = await send(`/health`);
     expect((await requestLineFor(response)).level).toBe("debug");
   });
 
@@ -256,7 +272,7 @@ describe("logging", () => {
         controller.enqueue(new TextEncoder().encode(chunk));
       },
     });
-    const response = await fetch(`${base}/api/log-after-body`, {
+    const response = await send(`/api/log-after-body`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,
@@ -270,7 +286,7 @@ describe("logging", () => {
   });
 
   test("logs a server fault's real cause, which the client never sees", async () => {
-    const response = await fetch(`${base}/api/boom`);
+    const response = await send(`/api/boom`);
     expect(response.status).toBe(500);
     const requestId = response.headers.get("x-request-id");
     const failure = logsFor(requestId).find((l) => l.msg === "Request failed");
@@ -303,9 +319,9 @@ describe("security headers", () => {
   };
 
   test.each([
-    ["a 200", () => fetch(`${base}/health`), 200],
-    ["a 404", () => fetch(`${base}/api/nothing-here`), 404],
-    ["a 500", () => fetch(`${base}/api/boom`), 500],
+    ["a 200", () => send(`/health`), 200],
+    ["a 404", () => send(`/api/nothing-here`), 404],
+    ["a 500", () => send(`/api/boom`), 500],
     [
       "a 413 from the body parser",
       () => postJson("/api/echo", "x".repeat(LIMIT + 1)),
@@ -326,12 +342,12 @@ describe("security headers", () => {
   });
 
   test("let no other origin read a response", async () => {
-    const response = await fetch(`${base}/health`, {
+    const response = await send(`/health`, {
       headers: { Origin: "https://elsewhere.example" },
     });
     expect(response.headers.get("access-control-allow-origin")).toBeNull();
 
-    const preflight = await fetch(`${base}/api/echo`, {
+    const preflight = await send(`/api/echo`, {
       method: "OPTIONS",
       headers: {
         Origin: "https://elsewhere.example",
@@ -340,5 +356,65 @@ describe("security headers", () => {
     });
     expect(preflight.headers.get("access-control-allow-origin")).toBeNull();
     expect(preflight.headers.get("access-control-allow-methods")).toBeNull();
+  });
+});
+
+describe("signing in", () => {
+  // Without the SIGNED_IN defaults: only the headers given.
+  const asCaddySends = (headers: Record<string, string>) =>
+    fetch(`${base}/api/whoami`, { headers });
+
+  test("knows the staff member from the email and name headers", async () => {
+    const response = await asCaddySends({
+      "X-User-Email": "  Sam.Example@Example.org ",
+      "X-User-Name": "Sam Example",
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      email: "sam.example@example.org",
+      name: "Sam Example",
+      isAdmin: false,
+    });
+  });
+
+  test("marks an admin, whatever the email's case", async () => {
+    const response = await asCaddySends({
+      "X-User-Email": "Admin@Example.org",
+    });
+    expect(await response.json()).toMatchObject({ isAdmin: true });
+  });
+
+  test("gives a null name when there's no name header", async () => {
+    const response = await asCaddySends({ "X-User-Email": "sam@example.org" });
+    expect(await response.json()).toMatchObject({ name: null });
+  });
+
+  test.each([
+    ["no email header", {}],
+    ["a blank email header", { "X-User-Email": "   " }],
+    ["a value that isn't an email", { "X-User-Email": "sam" }],
+    ["two emails", { "X-User-Email": "sam@example.org, admin@example.org" }],
+    ["only a name", { "X-User-Name": "Sam Example" }],
+  ])("refuses %s with a 401", async (_case, headers) => {
+    const response = await asCaddySends(headers);
+    expect(response.status).toBe(401);
+    expect(await errorCodeOf(response)).toBe("unauthenticated");
+  });
+
+  test("doesn't need a sign-in for the health check", async () => {
+    expect((await fetch(`${base}/health`)).status).toBe(200);
+  });
+
+  test("doesn't let a staff sign-in into kiosk routes", async () => {
+    const response = await send("/api/kiosk/visits");
+    expect(response.status).toBe(401);
+    expect(ErrorResponse.parse(await response.json()).error.message).toBe(
+      "Kiosk routes need a device token.",
+    );
+  });
+
+  test("staffOf fails loudly on a route outside the sign-in check", () => {
+    const res = { locals: {} } as unknown as ExpressResponse;
+    expect(() => staffOf(res)).toThrow(/outside requireStaff/);
   });
 });
