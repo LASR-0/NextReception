@@ -1,0 +1,14 @@
+{
+  // Compiles src/ to dist/ for the image. Tests and their helpers stay out.
+  // The contract resolves to its built dist/ here (no "development"
+  // condition), as it will at runtime, so build the contract first.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    "customConditions": []
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts", "src/test-support"]
+}
