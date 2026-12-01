@@ -1,11 +1,17 @@
 import { describe, expect, test, vi } from "vitest";
-import { ConfigError, loadConfig, loadConfigOrExit } from "./config.js";
+import {
+  ConfigError,
+  loadConfig,
+  loadConfigOrExit,
+  orExitOnConfigError,
+} from "./config.js";
 
 // The required settings, so each test only states what it's about.
 const REQUIRED = {
   AUTH_EMAIL_HEADER: "X-User-Email",
   ADMIN_EMAILS: "admin@example.org",
   PUBLIC_ORIGIN: "https://reception.example.org",
+  ORGANISATION_NAME: "Example Org",
 };
 
 function problemsFor(env: NodeJS.ProcessEnv): string[] {
@@ -28,6 +34,8 @@ describe("loadConfig", () => {
       authNameHeader: null,
       adminEmails: new Set(["admin@example.org"]),
       publicOrigin: "https://reception.example.org",
+      organisationName: "Example Org",
+      organisationLogoFile: null,
     });
   });
 
@@ -41,6 +49,8 @@ describe("loadConfig", () => {
         AUTH_NAME_HEADER: "Remote-Name",
         ADMIN_EMAILS: "a@example.org,b@example.org",
         PUBLIC_ORIGIN: "https://visitors.example.org",
+        ORGANISATION_NAME: "  Example Health  ",
+        ORGANISATION_LOGO_FILE: "/data/branding/logo.svg",
       }),
     ).toEqual({
       port: 8080,
@@ -50,6 +60,8 @@ describe("loadConfig", () => {
       authNameHeader: "remote-name",
       adminEmails: new Set(["a@example.org", "b@example.org"]),
       publicOrigin: "https://visitors.example.org",
+      organisationName: "Example Health",
+      organisationLogoFile: "/data/branding/logo.svg",
     });
   });
 
@@ -60,8 +72,14 @@ describe("loadConfig", () => {
         PORT: "",
         LOG_LEVEL: "",
         AUTH_NAME_HEADER: "",
+        ORGANISATION_LOGO_FILE: "",
       }),
-    ).toMatchObject({ port: 3000, logLevel: "info", authNameHeader: null });
+    ).toMatchObject({
+      port: 3000,
+      logLevel: "info",
+      authNameHeader: null,
+      organisationLogoFile: null,
+    });
   });
 
   test("ignores variables it doesn't know", () => {
@@ -73,17 +91,20 @@ describe("loadConfig", () => {
       "AUTH_EMAIL_HEADER is required",
       "ADMIN_EMAILS is required",
       "PUBLIC_ORIGIN is required",
+      "ORGANISATION_NAME is required",
     ]);
   });
 
-  test.each(["AUTH_EMAIL_HEADER", "ADMIN_EMAILS", "PUBLIC_ORIGIN"])(
-    "treats an empty %s as missing",
-    (name) => {
-      expect(problemsFor({ ...REQUIRED, [name]: "" })).toEqual([
-        `${name} is required`,
-      ]);
-    },
-  );
+  test.each([
+    "AUTH_EMAIL_HEADER",
+    "ADMIN_EMAILS",
+    "PUBLIC_ORIGIN",
+    "ORGANISATION_NAME",
+  ])("treats an empty %s as missing", (name) => {
+    expect(problemsFor({ ...REQUIRED, [name]: "" })).toEqual([
+      `${name} is required`,
+    ]);
+  });
 
   test.each([
     ["PORT", "abc", "PORT must be a whole number"],
@@ -124,6 +145,22 @@ describe("loadConfig", () => {
       "PUBLIC_ORIGIN",
       "https://reception.example.org/dashboard",
       "PUBLIC_ORIGIN must be an origin like https://reception.example.org",
+    ],
+    ["ORGANISATION_NAME", "   ", "ORGANISATION_NAME is required"],
+    [
+      "ORGANISATION_NAME",
+      "x".repeat(101),
+      "ORGANISATION_NAME must be at most 100 characters",
+    ],
+    [
+      "ORGANISATION_NAME",
+      "Example\nOrg",
+      "ORGANISATION_NAME can't contain control characters",
+    ],
+    [
+      "ORGANISATION_LOGO_FILE",
+      "logo.png",
+      "ORGANISATION_LOGO_FILE must be an absolute path",
     ],
   ])("rejects %s=%s, naming the setting", (name, value, message) => {
     expect(problemsFor({ ...REQUIRED, [name]: value })).toEqual([message]);
@@ -191,6 +228,39 @@ describe("loadConfigOrExit", () => {
     expect(loadConfigOrExit(REQUIRED, { writeError: vi.fn(), exit }).port).toBe(
       3000,
     );
+    expect(exit).not.toHaveBeenCalled();
+  });
+});
+
+describe("orExitOnConfigError", () => {
+  test("exits on a configuration problem from any startup step", () => {
+    const writeError = vi.fn<(text: string) => void>();
+    const exit = vi.fn<(code: number) => never>(() => {
+      throw new Error("exited");
+    });
+    expect(() =>
+      orExitOnConfigError(
+        () => {
+          throw new ConfigError(["ORGANISATION_LOGO_FILE can't be read"]);
+        },
+        { writeError, exit },
+      ),
+    ).toThrow("exited");
+    expect(writeError).toHaveBeenCalledWith(
+      "Configuration error:\n  ORGANISATION_LOGO_FILE can't be read\n",
+    );
+  });
+
+  test("lets any other error through", () => {
+    const exit = vi.fn<(code: number) => never>();
+    expect(() =>
+      orExitOnConfigError(
+        () => {
+          throw new TypeError("a bug");
+        },
+        { writeError: vi.fn(), exit },
+      ),
+    ).toThrow("a bug");
     expect(exit).not.toHaveBeenCalled();
   });
 });

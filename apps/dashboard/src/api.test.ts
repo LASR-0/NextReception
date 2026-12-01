@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { fetchMe } from "./api.js";
+import { fetchMe, fetchOrganisation } from "./api.js";
 
 // fetch answering with this response, recording how it was called.
 function serverAnswers(response: Response | Error) {
@@ -26,7 +26,7 @@ describe("fetchMe", () => {
   test("returns who is signed in", async () => {
     const me = { email: "sam@example.org", name: "Sam Example", isAdmin: true };
     serverAnswers(json(me));
-    expect(await fetchMe()).toEqual({ state: "signed-in", me });
+    expect(await fetchMe()).toEqual({ state: "ok", data: me });
   });
 
   test("asks without following redirects", async () => {
@@ -72,5 +72,30 @@ describe("fetchMe", () => {
     controller.abort();
     serverAnswers(new DOMException("Aborted", "AbortError"));
     await expect(fetchMe(controller.signal)).rejects.toThrow("Aborted");
+  });
+});
+
+describe("fetchOrganisation", () => {
+  test("returns the name and logo URL", async () => {
+    const organisation = {
+      name: "Example Org",
+      logoUrl: "/api/organisation/logo?v=abc123",
+    };
+    const fetchMock = serverAnswers(json(organisation));
+    expect(await fetchOrganisation()).toEqual({
+      state: "ok",
+      data: organisation,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/organisation",
+      expect.objectContaining({ redirect: "manual" }),
+    );
+  });
+
+  test("reports a logo on another server as unavailable", async () => {
+    serverAnswers(
+      json({ name: "Example Org", logoUrl: "https://elsewhere.example/x.png" }),
+    );
+    expect(await fetchOrganisation()).toEqual({ state: "unavailable" });
   });
 });

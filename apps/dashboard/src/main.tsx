@@ -15,7 +15,7 @@ if (!root) throw new Error("index.html has no #root element");
 
 // Primer's light and dark themes, picked by the person's system setting
 // through the data-color-mode attributes on <html> (index.html).
-// Organisation themes (KSB's is the first) come with Site settings later.
+// Organisation colour themes, if any, come with Site settings later.
 createRoot(root).render(
   <StrictMode>
     <BaseStyles>

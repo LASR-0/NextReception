@@ -1,0 +1,19 @@
+/* The header: the organisation's logo (or name), then the product name. */
+.masthead {
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-12);
+}
+
+.logo {
+  display: block;
+  height: var(--base-size-32);
+  width: auto;
+  max-width: 15rem;
+  object-fit: contain;
+}
+
+.product {
+  color: var(--fgColor-muted);
+  font-weight: var(--base-text-weight-normal);
+}

@@ -1,11 +1,13 @@
 // The API's entry point: check the settings, then serve.
 import { createApp } from "./app.js";
-import { loadConfigOrExit } from "./config.js";
+import { loadBranding } from "./branding.js";
+import { loadConfigOrExit, orExitOnConfigError } from "./config.js";
 import { createLogger, errorFields } from "./logger.js";
 import { apiRoutes } from "./routes/index.js";
 
 // Before the logger exists, so problems go to stderr as plain text.
 const config = loadConfigOrExit(process.env);
+const branding = orExitOnConfigError(() => loadBranding(config));
 const logger = createLogger({ level: config.logLevel });
 
 // Anything that escapes every handler leaves the process in an unknown
@@ -19,16 +21,16 @@ process.on("unhandledRejection", (reason) => {
   process.exit(1);
 });
 
-const server = createApp(config, { logger, api: apiRoutes() }).listen(
-  config.port,
-  (error) => {
-    if (error) {
-      logger.error("Couldn't start the API", errorFields(error));
-      process.exit(1);
-    }
-    logger.info("API listening", { port: config.port });
-  },
-);
+const server = createApp(config, {
+  logger,
+  api: apiRoutes({ branding }),
+}).listen(config.port, (error) => {
+  if (error) {
+    logger.error("Couldn't start the API", errorFields(error));
+    process.exit(1);
+  }
+  logger.info("API listening", { port: config.port });
+});
 
 // Docker stops the container with SIGTERM: finish the requests in flight,
 // then exit.

@@ -2,7 +2,7 @@ import { once } from "node:events";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { brotliCompressSync, gzipSync } from "node:zlib";
-import { ErrorResponse, Me } from "@nextreception/contract";
+import { ErrorResponse, Me, Organisation } from "@nextreception/contract";
 import express from "express";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Response as ExpressResponse } from "express";
@@ -12,6 +12,7 @@ import { requireAdmin, staffOf } from "./identity.js";
 import { createLogger } from "./logger.js";
 import { sendValid } from "./respond.js";
 import { apiRoutes } from "./routes/index.js";
+import { organisationRoutes } from "./routes/organisation.js";
 
 const LIMIT = 1024;
 const config: Config = {
@@ -22,6 +23,15 @@ const config: Config = {
   authNameHeader: "x-user-name",
   adminEmails: new Set(["admin@example.org"]),
   publicOrigin: "https://reception.example.org",
+  organisationName: "Example Org",
+  organisationLogoFile: null,
+};
+
+// A logo as branding.ts would load it: the PNG signature is enough here.
+const LOGO = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+const branding = {
+  name: "Example Org",
+  logo: { bytes: LOGO, contentType: "image/png" as const, version: "abc123" },
 };
 
 // Every line the app logs, parsed.
@@ -45,9 +55,11 @@ async function requestLineFor(response: Response) {
 }
 
 // The real routes, plus test-only ones: one that echoes the parsed body,
-// one that logs after the body is read, and some that fail.
+// one that logs after the body is read, some that fail, and the
+// organisation routes again for a deployment with no logo.
 const api = express.Router();
-api.use(apiRoutes());
+api.use(apiRoutes({ branding }));
+api.use("/no-logo", organisationRoutes({ name: "Example Org", logo: null }));
 api.get("/admin-only", requireAdmin(), (_req, res) => {
   res.json({ ok: true });
 });
@@ -569,6 +581,61 @@ describe("GET /api/me", () => {
     const response = await me({});
     expect(response.status).toBe(401);
     expect(await errorCodeOf(response)).toBe("unauthenticated");
+  });
+});
+
+describe("GET /api/organisation", () => {
+  test("gives the name and a versioned logo URL", async () => {
+    const response = await send("/api/organisation");
+    expect(response.status).toBe(200);
+    expect(Organisation.parse(await response.json())).toEqual({
+      name: "Example Org",
+      logoUrl: "/api/organisation/logo?v=abc123",
+    });
+  });
+
+  test("gives a null logo URL when no logo is set", async () => {
+    const response = await send("/api/no-logo/organisation");
+    expect(await response.json()).toEqual({
+      name: "Example Org",
+      logoUrl: null,
+    });
+  });
+
+  test("refuses anyone not signed in", async () => {
+    const response = await fetch(`${base}/api/organisation`);
+    expect(response.status).toBe(401);
+  });
+});
+
+describe("GET /api/organisation/logo", () => {
+  test("serves the logo with its type, cached", async () => {
+    const response = await send("/api/organisation/logo?v=abc123");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(response.headers.get("cache-control")).toBe(
+      "private, max-age=31536000, immutable",
+    );
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(LOGO);
+  });
+
+  test("keeps the security headers, so an SVG can't run scripts", async () => {
+    const response = await send("/api/organisation/logo");
+    expect(response.headers.get("content-security-policy")).toContain(
+      "default-src 'none'",
+    );
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  test("answers 404 when no logo is set", async () => {
+    const response = await send("/api/no-logo/organisation/logo");
+    expect(response.status).toBe(404);
+    expect(await errorCodeOf(response)).toBe("not_found");
+  });
+
+  test("refuses anyone not signed in", async () => {
+    const response = await fetch(`${base}/api/organisation/logo`);
+    expect(response.status).toBe(401);
   });
 });
 

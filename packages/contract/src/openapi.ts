@@ -4,6 +4,7 @@ import {
 } from "@asteasolutions/zod-to-openapi";
 import { ErrorResponse } from "./schemas/error.js";
 import { Me } from "./schemas/me.js";
+import { Organisation } from "./schemas/organisation.js";
 
 // Builds the OpenAPI document from the schemas. Only the generator and the
 // tests import this module, so the API never loads zod-to-openapi.
@@ -11,7 +12,9 @@ import { Me } from "./schemas/me.js";
 // OpenAPI 3.1.0, because swift-openapi-generator supports 3.0 and 3.1 but
 // only part of 3.2.
 
-const json = (schema: typeof ErrorResponse | typeof Me) => ({
+const json = (
+  schema: typeof ErrorResponse | typeof Me | typeof Organisation,
+) => ({
   "application/json": { schema },
 });
 
@@ -40,6 +43,45 @@ export function buildOpenApiDocument(): OpenApiDocument {
     summary: "The signed-in staff member",
     responses: {
       200: { description: "Who you are signed in as", content: json(Me) },
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/organisation",
+    operationId: "getOrganisation",
+    summary: "The organisation's name and logo",
+    responses: {
+      200: {
+        description: "The name, and where to fetch the logo",
+        content: json(Organisation),
+      },
+      ...errorResponses,
+    },
+  });
+
+  // The image itself, in whichever of the four types the file is.
+  const image = { schema: { type: "string" as const, format: "binary" } };
+  registry.registerPath({
+    method: "get",
+    path: "/api/organisation/logo",
+    operationId: "getOrganisationLogo",
+    summary: "The organisation's logo",
+    responses: {
+      200: {
+        description: "The logo image",
+        content: {
+          "image/png": image,
+          "image/jpeg": image,
+          "image/webp": image,
+          "image/svg+xml": image,
+        },
+      },
+      404: {
+        description: "No logo is set",
+        content: json(ErrorResponse),
+      },
       ...errorResponses,
     },
   });

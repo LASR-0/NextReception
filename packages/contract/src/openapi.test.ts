@@ -14,6 +14,7 @@ describe("the OpenAPI document", () => {
       "ErrorCode",
       "ErrorResponse",
       "Me",
+      "Organisation",
     ]);
   });
 
@@ -27,16 +28,44 @@ describe("the OpenAPI document", () => {
     });
   });
 
-  test("gives every error response the ErrorResponse shape", () => {
-    const responses = doc.paths?.["/api/me"]?.get?.responses ?? {};
-    for (const status of ["401", "500"]) {
-      expect(responses[status]).toMatchObject({
-        content: {
-          "application/json": {
-            schema: { $ref: "#/components/schemas/ErrorResponse" },
-          },
+  test("describes GET /api/organisation by reference to its schema", () => {
+    expect(
+      doc.paths?.["/api/organisation"]?.get?.responses?.["200"],
+    ).toMatchObject({
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/Organisation" },
         },
-      });
+      },
+    });
+  });
+
+  test("describes the logo as an image in one of four types", () => {
+    const ok = doc.paths?.["/api/organisation/logo"]?.get?.responses?.[
+      "200"
+    ] as { content?: Record<string, unknown> } | undefined;
+    expect(Object.keys(ok?.content ?? {}).sort()).toEqual([
+      "image/jpeg",
+      "image/png",
+      "image/svg+xml",
+      "image/webp",
+    ]);
+  });
+
+  test("gives every error response the ErrorResponse shape", () => {
+    for (const [path, item] of Object.entries(doc.paths ?? {})) {
+      const responses = item.get?.responses ?? {};
+      const errors = Object.keys(responses).filter((s) => Number(s) >= 400);
+      expect(errors, path).toContain("401");
+      for (const status of errors) {
+        expect(responses[status], `${path} ${status}`).toMatchObject({
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ErrorResponse" },
+            },
+          },
+        });
+      }
     }
   });
 });

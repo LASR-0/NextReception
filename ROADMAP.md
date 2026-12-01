@@ -10,7 +10,7 @@ Last updated: 1 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A and B done and pushed
-- **Next:** work package C, C1 to C6 done; C7 next (organisation name and logo) (map below); C needs lead 5 (the live Caddy block, Luke gathering it from the server)
+- **Next:** work package C, C1 to C7 done; C8 (the Caddy site block and Caddy's secret header) waits on NextReception's hostname (map below)
 
 ## Waiting on Luke
 
@@ -39,6 +39,7 @@ Last updated: 1 Dec 2026
 | D22 | HRT lists each app origin in `trustedOrigins` (no wildcard), so the post-login redirect back to NextReception likely needs NextReception's origin added: a one-line HRT change, against D7's "no HRT changes" | Decided 1 Dec: HRT's maintainer adds the origin when NextReception is deployed. Listed as a deploy prerequisite in the runbook (F); until then, sign-in works but people land on HRT afterwards | Done 1 Dec |
 | D23 | How development gets a signed-in identity without Caddy | Decided 1 Dec: the Vite dev server's proxy adds the email header to `/api` requests, so the API has no development-only sign-in path at all | Done 1 Dec |
 | D24 | How Caddy (on the host) reaches the API, given the brief's "port never published on the host" | Decided 1 Dec: like the server's other apps, the API is reached on a published host port; the compose file (F) publishes it on 127.0.0.1, but the deployer may change that. So the guarantee is a secret header Caddy sends (from its environment file): a required setting, and every request without it is refused, however the port is published. The runbook explains both. This changes brief section 4 ("the Node port is never published on the host") and the acceptance check "not reachable from the host", which becomes "refused from the host without Caddy's secret" | Done 1 Dec |
+| D25 | KSB's theme and logo in the repo (brief section 4: "The KSB theme ships as an example theme") | Decided 1 Dec: neither ships. `main` stays plain Primer with nothing of KSB in it; the organisation name and logo are settings (C7). KSB's own configuration goes on a production branch at the end. This changes brief section 4. Still open: where that branch lives, since a branch of this public repo is public too | Done 1 Dec (branch location open) |
 | D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
 Needs live access (Luke): lead 4 (state values), lead 5 (the live Caddy block: Luke gathering Caddy version, config, networks, TLS and hostname from the server), lead 12 (sample of real emails).
@@ -95,11 +96,11 @@ Drafted 1 Dec. The API side (C1 to C5) doesn't depend on the server; C6 waits on
 | C3 | CSRF check (D21) on every `/api` request except GET, HEAD and OPTIONS: `Sec-Fetch-Site: same-origin`, or with no such header an `Origin` equal to `PUBLIC_ORIGIN`; anything else gets 403 (the contract's new `forbidden` code) | A cross-site and a same-site (sibling subdomain) POST are refused | done `990d5c7` |
 | C4 | `GET /api/me`: email, name from the name header (null without one), `isAdmin` | Matches the contract; admin and non-admin both get 200 | done `d64360f` |
 | C5 | `requireAdmin` for admin routes | A non-admin gets 403 | done `e2b307d` |
-| C6 | Dashboard shell: Vite, React and Primer; a page showing who you're signed in as; how development gets an identity (D23) | Loads `/api/me` through the dev server | done |
-| C7 | Organisation name and logo from configuration in the dashboard header | Nothing deployment-specific in the code | planned |
+| C6 | Dashboard shell: Vite, React and Primer; a page showing who you're signed in as; how development gets an identity (D23) | Loads `/api/me` through the dev server | done `cc07cbe` |
+| C7 | Organisation name and logo from configuration in the dashboard header: `ORGANISATION_NAME` (required) and `ORGANISATION_LOGO_FILE` (optional), `GET /api/organisation` and `/api/organisation/logo` | Nothing deployment-specific in the code | done |
 | C8 | The Caddy site block file for the deployer to add by hand; the API requires Caddy's secret header, a required setting (D24) | A forged `X-User-*` header from a browser still shows the real user | waiting on server details |
 
-The content security policy is loosened for the dashboard where the API starts serving it (F); in development Vite serves it.
+The content security policy is loosened for the dashboard where the API starts serving it (F), including `img-src 'self'` for the logo; in development Vite serves it.
 
 ### D to F
 
@@ -135,3 +136,4 @@ Planned once C is done: D database, E HRT sync, F containers and runbook.
 - 1 Dec 2026: D24 decided (127.0.0.1 port plus Caddy's secret header). C2 and C3 committed. Two B4 bugs found and fixed on the way: the contract build had been broken since declarations were turned on (CI never built it; now `pnpm typecheck` does), and the body guard refused an empty-bodied POST with no content type, which "Sync now" (E) would send.
 - 1 Dec 2026: C4 committed. Routes now send through `sendValid`, which parses each response with its contract schema (extra fields dropped; a mismatch is a logged 500).
 - 1 Dec 2026: D23 decided (Vite proxy adds the dev identity) and D24 corrected (the deployer may publish the port more widely; the required secret header is the guarantee). C6 committed: React 19.3.1, Primer React 38.47.0 (no ThemeProvider; `data-color-mode` on `<html>`), Vite 8.3.8 to match Vitest. Checked end to end: `/api/me` through the dev proxy, CSRF through the proxy, and a production build with no dev identity in it. The dashboard's production build resolves the contract to `dist/`, so F's image build must build the contract first.
+- 1 Dec 2026: D25 decided (no KSB theme or logo in the repo; KSB's configuration on a production branch at the end). C7 committed: `ORGANISATION_NAME` (required) and `ORGANISATION_LOGO_FILE` (optional, an absolute path). The logo is read once at startup, its type taken from its bytes (PNG, JPEG, WebP or SVG, at most 512 KiB), and a bad file stops the API like a bad setting. It's served behind staff sign-in with a versioned URL and a long cache; the API's `default-src 'none'` policy stops an SVG running scripts. The header falls back to the name when there's no logo or it won't load. Checked end to end through the dev proxy.

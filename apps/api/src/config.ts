@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { z } from "zod";
 import { LOG_LEVELS, type LogLevel } from "./logger.js";
 
@@ -91,6 +92,27 @@ const origin = (name: string) =>
     return url.origin;
   });
 
+// Text shown to people, such as the organisation's name: trimmed, not
+// blank, of a sensible length, with no control characters.
+const CONTROL_CHARACTER = /\p{Cc}/u;
+const displayText = (name: string, max: number) =>
+  z
+    .string()
+    .transform((value) => value.trim())
+    .pipe(
+      z
+        .string()
+        .min(1, `${name} is required`)
+        .max(max, `${name} must be at most ${String(max)} characters`)
+        .refine(
+          (value) => !CONTROL_CHARACTER.test(value),
+          `${name} can't contain control characters`,
+        ),
+    );
+
+const absolutePath = (name: string) =>
+  z.string().refine(isAbsolute, `${name} must be an absolute path`);
+
 const Environment = z.object({
   // The port Node listens on inside the container. Only Caddy may reach it;
   // how, with Caddy running on the host, is settled in work package C8.
@@ -134,6 +156,21 @@ const Environment = z.object({
   // The dashboard's own origin, which the CSRF check compares a request's
   // Origin header against.
   PUBLIC_ORIGIN: z.preprocess(unsetIfEmpty, origin("PUBLIC_ORIGIN")),
+
+  // The organisation's name: the logo's text alternative, and shown in the
+  // dashboard header in its place when there is no logo.
+  ORGANISATION_NAME: z.preprocess(
+    unsetIfEmpty,
+    displayText("ORGANISATION_NAME", 100),
+  ),
+
+  // Optional: the organisation's logo, a PNG, JPEG, WebP or SVG file of at
+  // most 512 KiB, read once at startup (branding.ts). In a container, a file
+  // on a mounted volume. Without it, the header shows the name.
+  ORGANISATION_LOGO_FILE: z.preprocess(
+    unsetIfEmpty,
+    absolutePath("ORGANISATION_LOGO_FILE").optional(),
+  ),
 });
 
 export interface Config {
@@ -144,6 +181,8 @@ export interface Config {
   authNameHeader: string | null;
   adminEmails: ReadonlySet<string>;
   publicOrigin: string;
+  organisationName: string;
+  organisationLogoFile: string | null;
 }
 
 export class ConfigError extends Error {
@@ -180,23 +219,27 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     authNameHeader: data.AUTH_NAME_HEADER ?? null,
     adminEmails: data.ADMIN_EMAILS,
     publicOrigin: data.PUBLIC_ORIGIN,
+    organisationName: data.ORGANISATION_NAME,
+    organisationLogoFile: data.ORGANISATION_LOGO_FILE ?? null,
   };
 }
 
-// For the entry point: load the config, or write the problems to stderr and
-// exit with status 1 before anything else starts.
-export function loadConfigOrExit(
-  env: NodeJS.ProcessEnv,
-  io: {
-    writeError: (text: string) => void;
-    exit: (code: number) => never;
-  } = {
-    writeError: (text) => process.stderr.write(text),
-    exit: (code) => process.exit(code),
-  },
-): Config {
+export interface ExitIo {
+  writeError: (text: string) => void;
+  exit: (code: number) => never;
+}
+
+const processIo: ExitIo = {
+  writeError: (text) => process.stderr.write(text),
+  exit: (code) => process.exit(code),
+};
+
+// For the entry point: run a startup step that checks settings (loading the
+// config, reading the logo), or write its problems to stderr and exit with
+// status 1 before anything else starts.
+export function orExitOnConfigError<T>(load: () => T, io = processIo): T {
   try {
-    return loadConfig(env);
+    return load();
   } catch (error) {
     if (error instanceof ConfigError) {
       io.writeError(`${error.message}\n`);
@@ -204,4 +247,11 @@ export function loadConfigOrExit(
     }
     throw error;
   }
+}
+
+export function loadConfigOrExit(
+  env: NodeJS.ProcessEnv,
+  io = processIo,
+): Config {
+  return orExitOnConfigError(() => loadConfig(env), io);
 }
