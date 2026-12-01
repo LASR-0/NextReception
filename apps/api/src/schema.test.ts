@@ -84,6 +84,7 @@ describe("the migrations", () => {
         AND name NOT LIKE 'sqlite%'
       ORDER BY name`;
     expect(tables.map((t) => t.name)).toEqual([
+      "AuditEvent",
       "Department",
       "DepartmentManager",
       "Location",

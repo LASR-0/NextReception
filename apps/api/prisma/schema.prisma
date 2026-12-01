@@ -130,3 +130,27 @@ model Setting {
   // startup, or "default".
   updatedBy String
 }
+
+// The audit log: one row for every change made through the API or by the
+// sync, written in the same transaction as the change, so the two are saved
+// or undone together. Rows are only ever added.
+model AuditEvent {
+  id       Int      @id @default(autoincrement())
+  at       DateTime @default(now())
+  // Who or what: a staff member's email, or "system" for the sync. Devices
+  // join in a later brief.
+  actor    String
+  // What kind of change, from the list in src/audit.ts.
+  action   String
+  // The table and row it's about, if it's about one. The id is text, so it
+  // can hold a setting's key as well as a number.
+  entity   String?
+  entityId String?
+  // One line for people, e.g. "Synced from HRT: 3 people added".
+  summary  String
+  // The specifics, e.g. the counts or the error, as plain JSON values.
+  details  Json?
+
+  @@index([at])
+  @@index([entity, entityId])
+}
