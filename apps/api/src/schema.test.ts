@@ -1,0 +1,208 @@
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import type { Database } from "./db.js";
+import {
+  type TestDatabase,
+  emptyFolder,
+  migratedDatabase,
+  runPrisma,
+} from "./test-support/database.js";
+
+// The HRT tables (work package D3), on a database built from the committed
+// migrations. Every name and place here is invented.
+
+let testDb: TestDatabase;
+let db: Database;
+
+beforeAll(async () => {
+  testDb = await migratedDatabase();
+  db = testDb.db;
+});
+afterAll(async () => {
+  await testDb.close();
+});
+
+const syncedAt = new Date("2026-12-01T00:00:00Z");
+let nextHrtId = 1000;
+const hrtId = () => (nextHrtId += 1);
+
+const addLocation = (hrt = hrtId()) =>
+  db.location.create({
+    data: {
+      hrtId: hrt,
+      name: "Example North",
+      state: "QLD",
+      timezone: "Australia/Brisbane",
+      isActive: true,
+      syncedAt,
+    },
+  });
+
+const addDepartment = (parentId: number | null = null, hrt = hrtId()) =>
+  db.department.create({
+    data: {
+      hrtId: hrt,
+      name: "Workshop",
+      parentId,
+      level: parentId === null ? 0 : 1,
+      isActive: true,
+      syncedAt,
+    },
+  });
+
+async function addPerson(
+  overrides: {
+    hrtId?: number;
+    departmentId?: number;
+    locationId?: number;
+  } = {},
+) {
+  const departmentId = overrides.departmentId ?? (await addDepartment()).id;
+  const locationId = overrides.locationId ?? (await addLocation()).id;
+  return db.person.create({
+    data: {
+      hrtId: overrides.hrtId ?? hrtId(),
+      firstName: "Sam",
+      lastName: "Example",
+      legalFirstName: "Samantha",
+      legalLastName: "Example",
+      title: "Technician",
+      departmentId,
+      locationId,
+      isActive: true,
+      derivedEmail: "sam.example@example.org",
+      syncedAt,
+    },
+  });
+}
+
+describe("the migrations", () => {
+  test("build the four HRT tables on an empty file", async () => {
+    const tables = await db.$queryRaw<{ name: string }[]>`
+      SELECT name FROM sqlite_master
+      WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\'
+        AND name NOT LIKE 'sqlite%'
+      ORDER BY name`;
+    expect(tables.map((t) => t.name)).toEqual([
+      "Department",
+      "DepartmentManager",
+      "Location",
+      "Person",
+    ]);
+  });
+
+  test("apply once: a second run has nothing to do", () => {
+    const file = join(emptyFolder(), "twice.db");
+    expect(runPrisma(["migrate", "deploy"], file)).toContain(
+      "All migrations have been successfully applied",
+    );
+    expect(runPrisma(["migrate", "deploy"], file)).toContain(
+      "No pending migrations to apply",
+    );
+  });
+});
+
+describe("HRT ids", () => {
+  test.each([
+    ["Location", () => addLocation(7)],
+    ["Department", () => addDepartment(null, 7)],
+    ["Person", () => addPerson({ hrtId: 7 })],
+  ])("are unique in %s", async (_table, add) => {
+    await add();
+    await expect(add()).rejects.toMatchObject({ code: "P2002" });
+  });
+});
+
+describe("relations", () => {
+  test("refuse a person in a department that doesn't exist", async () => {
+    const location = await addLocation();
+    await expect(
+      addPerson({ departmentId: 999_999, locationId: location.id }),
+    ).rejects.toMatchObject({ code: "P2003" });
+  });
+
+  test("refuse a person at a location that doesn't exist", async () => {
+    const department = await addDepartment();
+    await expect(
+      addPerson({ departmentId: department.id, locationId: 999_999 }),
+    ).rejects.toMatchObject({ code: "P2003" });
+  });
+
+  test("nest departments", async () => {
+    const parent = await addDepartment();
+    const child = await addDepartment(parent.id);
+    const found = await db.department.findUniqueOrThrow({
+      where: { id: parent.id },
+      include: { children: true },
+    });
+    expect(found.children.map((c) => c.id)).toEqual([child.id]);
+  });
+
+  test("list a department's managers once each", async () => {
+    const department = await addDepartment();
+    const manager = await addPerson();
+    const link = {
+      departmentId: department.id,
+      personId: manager.id,
+      syncedAt,
+    };
+    await db.departmentManager.create({ data: link });
+    await expect(
+      db.departmentManager.create({ data: link }),
+    ).rejects.toMatchObject({ code: "P2002" });
+  });
+
+  test("give a person one backup, and leave the local fields empty", async () => {
+    const backup = await addPerson();
+    const person = await addPerson();
+    expect(person).toMatchObject({ emailOverride: null, backupPersonId: null });
+    await db.person.update({
+      where: { id: person.id },
+      data: {
+        backupPersonId: backup.id,
+        emailOverride: "s.example@example.org",
+      },
+    });
+    const found = await db.person.findUniqueOrThrow({
+      where: { id: backup.id },
+      include: { backupFor: true },
+    });
+    expect(found.backupFor.map((p) => p.id)).toEqual([person.id]);
+  });
+});
+
+describe("nothing copied from HRT can be deleted out from under", () => {
+  test("a department with people in it", async () => {
+    const person = await addPerson();
+    await expect(
+      db.department.delete({ where: { id: person.departmentId } }),
+    ).rejects.toThrow();
+  });
+
+  test("a location with people at it", async () => {
+    const person = await addPerson();
+    await expect(
+      db.location.delete({ where: { id: person.locationId } }),
+    ).rejects.toThrow();
+  });
+
+  test("a department with sub-departments", async () => {
+    const parent = await addDepartment();
+    await addDepartment(parent.id);
+    await expect(
+      db.department.delete({ where: { id: parent.id } }),
+    ).rejects.toThrow();
+  });
+
+  test("someone who is another person's backup", async () => {
+    const backup = await addPerson();
+    const person = await addPerson();
+    await db.person.update({
+      where: { id: person.id },
+      data: { backupPersonId: backup.id },
+    });
+    await expect(
+      db.person.delete({ where: { id: backup.id } }),
+    ).rejects.toThrow();
+  });
+});

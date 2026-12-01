@@ -10,7 +10,7 @@ Last updated: 1 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A and B done and pushed
-- **Next:** work package D (database): D1, D2 and the `.env` fix done; D3 next (the four HRT tables)
+- **Next:** work package D (database): D1 to D3 done; D4 next (Setting, seeded from the environment)
 
 ## Waiting on Luke
 
@@ -18,7 +18,7 @@ Last updated: 1 Dec 2026
 | --- | --- | --- | --- |
 | D1 | Prisma 7.10.1 (`prisma`, `@prisma/client`, `@prisma/adapter-better-sqlite3`) with better-sqlite3 13.2.0 forced (D27) and the CLI let through by exact version (D28); `prisma.config.ts`; the `prisma-client` generator writing to a gitignored folder, run by `pnpm install`, typecheck and dev; both Prisma install scripts denied by name | Leads 6 and 7: a frozen install with scripts blocked, `prisma generate`, and a query on Node 26.13.1 | done `f23711d` |
 | D2 | `DATABASE_FILE` setting (required, absolute path); the client with foreign keys on, WAL and a 5-second busy timeout, read back at startup; a missing or read-only folder stops the API naming the setting; closed on shutdown; `/health` answers 503 when the database doesn't | The settings read back as set, and foreign keys are enforced; a bad path or a file that isn't a database stops the API | done `4582699` |
-| D3 | Schema: Location (with `timezone`, D9), Department, DepartmentManager, Person (with `mobile`, D10), as the data model says; the first migration committed; a test helper that migrates a fresh temporary database | `hrtId` is unique; a foreign key that points nowhere is refused; migrations apply to an empty file | planned |
+| D3 | Schema: Location (with `timezone`, D9), Department, DepartmentManager, Person (with `mobile`, D10), as the data model says, every relation refusing a delete that would leave a row pointing at nothing; the first migration committed; a test helper giving each test file databases built by `prisma migrate deploy` | `hrtId` is unique; a foreign key that points nowhere is refused; migrations apply to an empty file, and a second run has nothing to do | done |
 | D4 | TypeScript 6.0.x (matches AssetCheckout) or 7.0.x | 6.0.3 unless lint tooling is confirmed on 7 | Done 30 Nov (default) |
 | D5 | OpenAPI generator | `@asteasolutions/zod-to-openapi` 9.1.0, output 3.1.0 | Done 30 Nov (default) |
 | D6 | Test runner and linter | Vitest, ESLint with typescript-eslint | Done 30 Nov (default) |
@@ -45,7 +45,7 @@ Last updated: 1 Dec 2026
 | D28 | Our trust policy refuses `prisma@7.10.1`: Prisma publishes the CLI with a bot token since August (prisma/orm#30035), so it has no provenance (issue #30850, open, no fix). The rest of the release is attested; 7.9.1 fails our audit on three high advisories | Decided 1 Dec: exempt exactly `prisma@7.10.1` (`trustPolicyExclude`). **Remove it once a CLI release has provenance again**; never exempt Prisma without a version | Done 1 Dec |
 | D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
-Needs live access (Luke): lead 4 (state values), lead 5 (the live Caddy block: Luke gathering Caddy version, config, networks, TLS and hostname from the server), lead 12 (sample of real emails).
+Needs live access (Luke): lead 4 (state values; also whether HRT has a location -1, see the 1 Dec log), lead 5 (the live Caddy block: Luke gathering Caddy version, config, networks, TLS and hostname from the server), lead 12 (sample of real emails).
 
 Deploy prerequisites outside this repo (for the F runbook): NextReception's origin added to HRT's `trustedOrigins` (D22).
 
@@ -165,3 +165,4 @@ Planned once D is done: E HRT sync, F containers and runbook.
 - 1 Dec 2026: D9, D10 and D27 decided as recommended; D28 decided (exempt exactly `prisma@7.10.1` from the trust policy). D1 committed: Prisma 7.10.1 on better-sqlite3 13.2.0, proven by a test (query, write, rollback). Both Prisma install scripts denied: the CLI fetches its migration engine on first use, with a checksum. `@prisma/config` pins effect 3.20.0 (a high ReDoS advisory), so effect is forced to 3.22.5 (same major, attested, 12 days old). Prisma's update check is turned off in our scripts. A clean copy with an empty cache installs, typechecks, lints and passes all 189 tests.
 - 1 Dec 2026: D2 committed. Prisma's adapter opens one plain better-sqlite3 connection and sets nothing, so the API sets foreign keys and WAL itself, passes the busy timeout as a driver option, and refuses to start unless all three read back. Checked by running it: a missing folder exits naming the setting, a file that isn't a database exits with a logged error, and SIGTERM closes the database before exiting. Found: nothing loads `apps/api/.env`, though `.env.example` says to copy it (a gap since B3; fix next).
 - 1 Dec 2026: `.env` fix committed: `pnpm dev` starts tsx with Node's `--env-file-if-exists=.env`, and `prisma.config.ts` loads the same file with `process.loadEnvFile`. Both let a shell variable win; neither needs a dependency. Checked by running both against a test `.env`.
+- 1 Dec 2026: D3 committed. Checked against HRT's code: department -1 is a wildcard meaning "any" (training requirements are keyed on department and location, with -1 matching all), so no employee should be in it and Person's department stays required. HRT uses location -1 the same way, so a location -1 row probably exists too; the brief only says to skip department -1. E should skip both, to be confirmed with lead 4. The tables refuse deletes rather than cascading, since HRT rows are never deleted.

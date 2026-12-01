@@ -1,5 +1,13 @@
 // NextReception's database: SQLite through Prisma, with the tables from the
-// data model (handover brief 1, work package D). Models arrive in D3.
+// data model (handover brief 1, work package D).
+//
+// Rules for every table (data model, "Rules that apply everywhere"):
+// - Local integer ids. Tables copied from HRT also keep HRT's id as
+//   `hrtId`, unique, so a re-sync updates rows instead of adding them.
+// - Rows copied from HRT are never deleted: one HRT stops returning is
+//   marked inactive, so history keeps pointing at it. The relations refuse
+//   a delete that would leave anything pointing at nothing.
+// - Times are UTC.
 
 // The client is generated as TypeScript into src/generated/prisma (not
 // committed): `pnpm install` and the API's typecheck and dev scripts run
@@ -15,4 +23,96 @@ generator client {
 
 datasource db {
   provider = "sqlite"
+}
+
+// Every HRT location. Only some become kiosk sites (a later brief).
+model Location {
+  id       Int      @id @default(autoincrement())
+  hrtId    Int      @unique
+  name     String
+  // HRT's abbreviation, e.g. QLD or WA. HRT holds no address.
+  state    String
+  // IANA time zone, e.g. Australia/Brisbane, set by the sync from the state
+  // (decision D9). A site's time zone starts from it later.
+  timezone String
+  isActive Boolean
+  // The last sync that saw it.
+  syncedAt DateTime
+
+  people Person[]
+}
+
+// HRT's departments, nested as in HRT. HRT's placeholder department (id -1,
+// which HRT uses to mean "any") isn't copied.
+model Department {
+  id       Int         @id @default(autoincrement())
+  hrtId    Int         @unique
+  name     String
+  parentId Int?
+  parent   Department? @relation("DepartmentTree", fields: [parentId], references: [id], onDelete: Restrict)
+  // 0 for a top-level department.
+  level    Int
+  isActive Boolean
+  syncedAt DateTime
+
+  children Department[]        @relation("DepartmentTree")
+  people   Person[]
+  managers DepartmentManager[]
+
+  @@index([parentId])
+}
+
+// HRT's managers for each department: who is told when a visitor picks a
+// department with no contacts of its own. Unlike the other HRT tables, a
+// row HRT no longer lists is removed.
+model DepartmentManager {
+  id           Int        @id @default(autoincrement())
+  departmentId Int
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  personId     Int
+  person       Person     @relation(fields: [personId], references: [id], onDelete: Restrict)
+  syncedAt     DateTime
+
+  @@unique([departmentId, personId])
+  @@index([personId])
+}
+
+// Every HRT employee, active or not. The sync owns every field except the
+// two marked local, which only the dashboard writes.
+model Person {
+  id             Int        @id @default(autoincrement())
+  hrtId          Int        @unique
+  // Preferred names, falling back to legal ones: shown on the kiosk.
+  firstName      String
+  lastName       String
+  // For reference in the dashboard.
+  legalFirstName String
+  legalLastName  String
+  title          String
+  departmentId   Int
+  department     Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  // Their site: the kiosk lists its own site's people first.
+  locationId     Int
+  location       Location   @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  // From HRT, for the evacuation list (decision D10). Never logged.
+  mobile         String?
+  // False when HRT says inactive or their finish date has passed.
+  isActive       Boolean
+  // HRT's firstname.lastname@domain rule, from preferred names falling back
+  // to legal ones (the domain is a setting).
+  derivedEmail   String
+  // Local: set in the dashboard for exceptions; used instead when present.
+  emailOverride  String?
+  // Local: one backup, notified when they're away. Chains are followed
+  // when an email is sent.
+  backupPersonId Int?
+  backupPerson   Person?    @relation("Backup", fields: [backupPersonId], references: [id], onDelete: Restrict)
+  syncedAt       DateTime
+
+  backupFor Person[]            @relation("Backup")
+  manages   DepartmentManager[]
+
+  @@index([departmentId])
+  @@index([locationId])
+  @@index([backupPersonId])
 }
