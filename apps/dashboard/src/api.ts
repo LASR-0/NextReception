@@ -1,4 +1,9 @@
-import { Me, Organisation } from "@nextreception/contract";
+import {
+  ErrorResponse,
+  HrtSyncStatus,
+  Me,
+  Organisation,
+} from "@nextreception/contract";
 
 // The dashboard's calls to the API, all same-origin under /api. Each answer
 // is checked against its contract schema.
@@ -51,3 +56,47 @@ export const fetchMe = (signal?: AbortSignal) => getJson("/api/me", Me, signal);
 
 export const fetchOrganisation = (signal?: AbortSignal) =>
   getJson("/api/organisation", Organisation, signal);
+
+export const fetchHrtSync = (signal?: AbortSignal) =>
+  getJson("/api/hrt-sync", HrtSyncStatus, signal);
+
+// "Sync now": the sync starts in the background, and the answer is its
+// status. Besides the usual results, someone else's sync may already be
+// running, or the API may refuse (not an admin) with a message to show.
+export type StartSyncResult =
+  | ApiResult<HrtSyncStatus>
+  | { state: "already-running" }
+  | { state: "refused"; message: string };
+
+export async function startHrtSync(): Promise<StartSyncResult> {
+  let response: Response;
+  try {
+    response = await fetch("/api/hrt-sync", {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      redirect: "manual",
+    });
+  } catch {
+    return { state: "unavailable" };
+  }
+
+  if (response.type === "opaqueredirect" || response.status === 401) {
+    return { state: "signed-out" };
+  }
+  if (response.status === 409) return { state: "already-running" };
+  const body: unknown = await response.json().catch(() => null);
+  if (response.status === 403) {
+    const error = ErrorResponse.safeParse(body);
+    return {
+      state: "refused",
+      message: error.success
+        ? error.data.error.message
+        : "You don't have permission to do that.",
+    };
+  }
+  if (response.status !== 202) return { state: "unavailable" };
+  const parsed = HrtSyncStatus.safeParse(body);
+  return parsed.success
+    ? { state: "ok", data: parsed.data }
+    : { state: "unavailable" };
+}

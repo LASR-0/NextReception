@@ -3,6 +3,7 @@ import {
   Banner,
   Heading,
   Label,
+  NavList,
   PageHeader,
   PageLayout,
   Spinner,
@@ -11,11 +12,35 @@ import {
 import { useEffect, useState } from "react";
 import { type ApiResult, fetchMe, fetchOrganisation } from "./api.js";
 import styles from "./App.module.css";
+import { PeoplePage } from "./PeoplePage.js";
+
+// The dashboard's pages, picked by the address's #fragment so no router is
+// needed yet. People comes first: it's the one page brief 1 needs.
+const PAGES = { people: "People", account: "Your account" } as const;
+type Page = keyof typeof PAGES;
+
+const pageFromHash = (): Page =>
+  window.location.hash === "#account" ? "account" : "people";
+
+function useCurrentPage(): Page {
+  const [page, setPage] = useState(pageFromHash);
+  useEffect(() => {
+    const follow = () => {
+      setPage(pageFromHash());
+    };
+    window.addEventListener("hashchange", follow);
+    return () => {
+      window.removeEventListener("hashchange", follow);
+    };
+  }, []);
+  return page;
+}
 
 // The dashboard shell: the app frame, with the organisation's logo or name
-// in the header, and who you're signed in as. Pages (people, visits, sites)
-// arrive in later work packages and briefs.
+// in the header, a menu, and the pages. More pages (visits, sites) arrive in
+// later briefs.
 export function App() {
+  const page = useCurrentPage();
   const [me, setMe] = useState<ApiResult<Me> | "loading">("loading");
   const [organisation, setOrganisation] = useState<Organisation | null>(null);
 
@@ -46,13 +71,34 @@ export function App() {
       <PageLayout.Header>
         <Masthead organisation={organisation} />
       </PageLayout.Header>
+      <PageLayout.Pane position="start" aria-label="Menu">
+        <NavList aria-label="Menu">
+          {(Object.keys(PAGES) as Page[]).map((name) => (
+            <NavList.Item
+              key={name}
+              href={`#${name}`}
+              aria-current={name === page ? "page" : undefined}
+            >
+              {PAGES[name]}
+            </NavList.Item>
+          ))}
+        </NavList>
+      </PageLayout.Pane>
       <PageLayout.Content>
-        <PageHeader>
-          <PageHeader.TitleArea>
-            <PageHeader.Title as="h2">Your account</PageHeader.Title>
-          </PageHeader.TitleArea>
-        </PageHeader>
-        <Account me={me} />
+        {page === "people" ? (
+          <PeoplePage
+            isAdmin={me !== "loading" && me.state === "ok" && me.data.isAdmin}
+          />
+        ) : (
+          <>
+            <PageHeader>
+              <PageHeader.TitleArea>
+                <PageHeader.Title as="h2">Your account</PageHeader.Title>
+              </PageHeader.TitleArea>
+            </PageHeader>
+            <Account me={me} />
+          </>
+        )}
       </PageLayout.Content>
     </PageLayout>
   );

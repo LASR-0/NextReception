@@ -1,0 +1,4 @@
+/* The last sync's summary: secondary text under the page header. */
+.summary {
+  color: var(--fgColor-muted);
+}

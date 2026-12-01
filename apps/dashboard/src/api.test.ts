@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { fetchMe, fetchOrganisation } from "./api.js";
+import {
+  fetchHrtSync,
+  fetchMe,
+  fetchOrganisation,
+  startHrtSync,
+} from "./api.js";
 
 // fetch answering with this response, recording how it was called.
 function serverAnswers(response: Response | Error) {
@@ -97,5 +102,61 @@ describe("fetchOrganisation", () => {
       json({ name: "Example Org", logoUrl: "https://elsewhere.example/x.png" }),
     );
     expect(await fetchOrganisation()).toEqual({ state: "unavailable" });
+  });
+});
+
+const status = {
+  running: true,
+  runningSince: "2026-12-01T06:00:00.000Z",
+  lastSucceededAt: null,
+  lastRun: null,
+};
+
+describe("fetchHrtSync", () => {
+  test("returns the sync's status", async () => {
+    serverAnswers(json(status));
+    expect(await fetchHrtSync()).toEqual({ state: "ok", data: status });
+  });
+});
+
+describe("startHrtSync", () => {
+  test("posts without following redirects, and returns the status", async () => {
+    const fetchMock = serverAnswers(json(status, 202));
+    expect(await startHrtSync()).toEqual({ state: "ok", data: status });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/hrt-sync",
+      expect.objectContaining({ method: "POST", redirect: "manual" }),
+    );
+  });
+
+  test("says when a sync is already running", async () => {
+    serverAnswers(json({ error: { code: "conflict" } }, 409));
+    expect(await startHrtSync()).toEqual({ state: "already-running" });
+  });
+
+  test("passes on the API's reason for refusing", async () => {
+    serverAnswers(
+      json(
+        {
+          error: {
+            code: "forbidden",
+            message: "Only admins can do that.",
+            requestId: "r-1",
+          },
+        },
+        403,
+      ),
+    );
+    expect(await startHrtSync()).toEqual({
+      state: "refused",
+      message: "Only admins can do that.",
+    });
+  });
+
+  test("treats a 401 as signed out, and a network failure as unavailable", async () => {
+    serverAnswers(json({}, 401));
+    expect(await startHrtSync()).toEqual({ state: "signed-out" });
+    serverAnswers(new TypeError("Failed to fetch"));
+    expect(await startHrtSync()).toEqual({ state: "unavailable" });
   });
 });
