@@ -10,7 +10,7 @@ Last updated: 1 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A and B done and pushed
-- **Next:** work package E (HRT sync): E1 done; E2 next (the HRT client, tested against a stand-in HRT)
+- **Next:** work package E (HRT sync): E1 and E2 done; E3 next (the sync itself, in one transaction)
 
 ## Waiting on Luke
 
@@ -131,8 +131,8 @@ Drafted 1 Dec; D8, D11, D12, D29 and D30 decided the same day. E1 to E5 can be b
 
 | # | Commit | Proves | Status |
 | --- | --- | --- | --- |
-| E1 | Settings: `HRT_URL` and `HRT_API_KEY` (required; the key never logged or echoed); `STATE_TIME_ZONES`, a database setting whose default is the Australian states and territories, each zone checked as a real IANA zone; settings now fill all or nothing | A missing key exits naming it; an unknown zone in the map is refused | done |
-| E2 | HRT client: the four calls with the Bearer key and a timeout; zod schemas that keep only the fields we use; clear reasons for a bad key (401), the daily limit (429), HRT down, and a shape that means the key isn't an Admin's | Against a stand-in HRT: each failure gives its reason, and dropped fields (`notes`, `usi`) never reach our code | planned |
+| E1 | Settings: `HRT_URL` and `HRT_API_KEY` (required; the key never logged or echoed); `STATE_TIME_ZONES`, a database setting whose default is the Australian states and territories, each zone checked as a real IANA zone; settings now fill all or nothing | A missing key exits naming it; an unknown zone in the map is refused | done `5027206` |
+| E2 | HRT client: the four calls with the Bearer key and a timeout, one at a time and users first, stopping at the first failure; zod schemas that keep only the fields we use; a reason for people for a refused key (401), a non-admin key (403, or the non-admin shapes), the daily limit (429), a redirect (HRT_URL behind Caddy), HRT down or slow, and an answer that isn't what the sync expects; a stand-in HRT for tests | Against a stand-in HRT: each failure gives its reason, a non-admin key is refused before employees are asked for, dropped fields (`notes`, `usi`) never reach our code, and no error holds the key or anything HRT sent | done |
 | E3 | The sync, in one transaction: locations (skipping -1, D30; time zone from state, unknown fails, D12), departments (skipping -1, parents and levels), people (preferred names falling back to legal, the derived email, inactive when not returned or past `finishDate`), managers from users (those with no employee link counted, not guessed); never writes `emailOverride` or `backupPersonId`; an AuditEvent either way, a failure's after the rollback; the last success time as a Setting | The acceptance criteria for database and sync: first load, an idempotent second run, inactive not deleted, local fields survive, a failure mid-sync leaves the data intact with a failed event | planned |
 | E4 | The derived-versus-HRT-login email counts in the sync's audit event (D11) | Counts only; no address is logged or stored twice | planned |
 | E5 | Running it: one at a time (a second request is told one is running), the daily schedule (D29), `POST /api/hrt-sync` (admins only) and `GET /api/hrt-sync` (status) in the contract; a failed sync logs an alert line for the alert job | Two quick presses run one sync; a non-admin gets 403; a cross-origin POST is refused | planned |
@@ -188,3 +188,4 @@ Planned once E is done.
 - 1 Dec 2026: D6 committed; work package D done. Found: without `DATABASE_FILE`, Prisma 7's `migrate diff` prints nothing and exits 0, even from an empty schema, so a naive drift check always passes; ours sets it (Prisma then uses a shadow database in memory) and a second test proves the comparison really runs. Checked the whole loop with a throwaway column: the drift test failed giving the missing SQL, `db:new-migration` wrote it, the test passed, `db:migrate` applied it; then undone.
 - 1 Dec 2026: E commit map drafted. HRT unchanged since the leads (`0eea941`). Found: a non-Admin key gets a quietly partial employee list, so the client must check the shapes; and location -1 almost certainly exists and isn't filtered by `/api/locations` (D30).
 - 1 Dec 2026: D8, D11, D12, D29 and D30 decided as recommended. E1 committed. `STATE_TIME_ZONES` stores states in capitals and zones as Node's `Intl` spells them, so the same map is always the same text. `seedSettings` now writes nothing unless every setting is fine, so a failed start can't leave some filled in.
+- 1 Dec 2026: E2 committed. The client asks for users first: a non-admin key shows there (no emails), so it's refused before `/api/employees` could return a quietly partial list. Departments without `managers` are refused the same way. A bad field is reported by its position, never its value.
