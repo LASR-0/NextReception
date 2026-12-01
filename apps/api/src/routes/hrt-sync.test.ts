@@ -43,6 +43,7 @@ const config: Config = {
   proxySecret: "0123456789abcdef0123456789abcdef",
   organisationName: "Example Org",
   organisationLogoFile: null,
+  dashboardDir: null,
   hrtUrl: "unused",
   hrtApiKey: "unused",
 };

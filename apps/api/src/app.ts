@@ -3,6 +3,7 @@ import express, { type Router } from "express";
 import helmet from "helmet";
 import type { Config } from "./config.js";
 import { HttpError, createErrorHandler } from "./errors.js";
+import { dashboardRoutes } from "./dashboard.js";
 import { requireStaff } from "./identity.js";
 import { requireProxySecret } from "./proxy-secret.js";
 import { requireSameOrigin } from "./same-origin.js";
@@ -32,8 +33,7 @@ export function createApp(
   // Security headers on every response, errors included, so this runs
   // first. The policy suits a JSON API: nothing loads, frames or is framed,
   // and no other origin may read a response (no CORS headers are ever
-  // sent). Work package C loosens the content security policy for the
-  // dashboard, which this server will also serve.
+  // sent). The dashboard's pages get their own policy (dashboard.ts).
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -138,6 +138,11 @@ export function createApp(
   // Everything else under /api is the dashboard's: changes must come from
   // its own pages, and every request from a signed-in staff member.
   app.use("/api", requireSameOrigin(config), requireStaff(config), api);
+
+  // The built dashboard, when there is one (in the image). Caddy's sign-in
+  // check covers it; the API's own identity check is for /api.
+  if (config.dashboardDir !== null)
+    app.use(dashboardRoutes(config.dashboardDir));
 
   app.use((_req, _res, next) => {
     next(new HttpError("not_found"));

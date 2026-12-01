@@ -214,6 +214,13 @@ const Environment = z.object({
     absolutePath("ORGANISATION_LOGO_FILE").optional(),
   ),
 
+  // Optional: the built dashboard's folder, which the API then serves (the
+  // image sets it). Unset in development, where Vite serves the dashboard.
+  DASHBOARD_DIR: z.preprocess(
+    unsetIfEmpty,
+    absolutePath("DASHBOARD_DIR").optional(),
+  ),
+
   // HRT, the source of people, departments and locations: its base URL, and
   // the API key the sync sends as a Bearer token. The key acts as its owner,
   // who must be an HRT admin (decision D7). It is never logged or echoed.
@@ -233,6 +240,7 @@ export interface Config {
   proxySecret: string;
   organisationName: string;
   organisationLogoFile: string | null;
+  dashboardDir: string | null;
   hrtUrl: string;
   hrtApiKey: string;
 }
@@ -275,6 +283,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     proxySecret: data.PROXY_SECRET,
     organisationName: data.ORGANISATION_NAME,
     organisationLogoFile: data.ORGANISATION_LOGO_FILE ?? null,
+    dashboardDir: data.DASHBOARD_DIR ?? null,
     hrtUrl: data.HRT_URL,
     hrtApiKey: data.HRT_API_KEY,
   };

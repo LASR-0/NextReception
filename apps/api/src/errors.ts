@@ -50,6 +50,7 @@ export function toHttpError(error: unknown): HttpError {
       ? error.status
       : undefined;
   if (typeof status === "number" && status >= 400 && status < 500) {
+    if (status === 404) return new HttpError("not_found");
     if (status === 413) return new HttpError("payload_too_large");
     if (status === 415) return new HttpError("unsupported_media_type");
     return new HttpError("bad_request");

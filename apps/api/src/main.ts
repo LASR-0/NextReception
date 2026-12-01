@@ -14,6 +14,7 @@ import {
   databaseAnswers,
   openDatabase,
 } from "./db.js";
+import { checkDashboardDir } from "./dashboard.js";
 import { createHrtClient } from "./hrt/client.js";
 import { createSyncRunner } from "./hrt/runner.js";
 import { createLogger, errorFields } from "./logger.js";
@@ -25,6 +26,7 @@ const config = loadConfigOrExit(process.env);
 const branding = orExitOnConfigError(() => loadBranding(config));
 orExitOnConfigError(() => {
   checkDatabaseFile(config.databaseFile);
+  if (config.dashboardDir !== null) checkDashboardDir(config.dashboardDir);
 });
 const logger = createLogger({ level: config.logLevel });
 

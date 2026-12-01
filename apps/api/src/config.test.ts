@@ -43,6 +43,7 @@ describe("loadConfig", () => {
       proxySecret: "0123456789abcdef0123456789abcdef",
       organisationName: "Example Org",
       organisationLogoFile: null,
+      dashboardDir: null,
       hrtUrl: "http://127.0.0.1:5844",
       hrtApiKey: "hrt_test_0123456789abcdef0123456789abcdef",
     });
@@ -62,6 +63,7 @@ describe("loadConfig", () => {
         PROXY_SECRET: "fedcba9876543210fedcba9876543210",
         ORGANISATION_NAME: "  Example Health  ",
         ORGANISATION_LOGO_FILE: "/data/branding/logo.svg",
+        DASHBOARD_DIR: "/app/dashboard",
         HRT_URL: "https://hrt.example.org/",
         HRT_API_KEY: "another_key_fedcba9876543210fedcba9876543210",
       }),
@@ -77,6 +79,7 @@ describe("loadConfig", () => {
       proxySecret: "fedcba9876543210fedcba9876543210",
       organisationName: "Example Health",
       organisationLogoFile: "/data/branding/logo.svg",
+      dashboardDir: "/app/dashboard",
       hrtUrl: "https://hrt.example.org",
       hrtApiKey: "another_key_fedcba9876543210fedcba9876543210",
     });
@@ -211,6 +214,7 @@ describe("loadConfig", () => {
       "https://hrt.example.org/?a=1",
       "HRT_URL must be a URL like http://127.0.0.1:5844",
     ],
+    ["DASHBOARD_DIR", "dist", "DASHBOARD_DIR must be an absolute path"],
     [
       "HRT_API_KEY",
       "short",
