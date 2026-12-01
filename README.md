@@ -81,7 +81,7 @@ Run these from the repository root.
 | `pnpm format:check` | Fails if any file isn't formatted |
 | `pnpm test` | Runs every package's tests with Vitest |
 | `pnpm check:versions` | Fails if any `package.json` uses a version range |
-| `pnpm --filter @nextreception/api dev` | Runs the API on port 3000 (or `PORT`), restarting on changes. Settings are in `apps/api/.env.example` |
+| `pnpm --filter @nextreception/api dev` | Runs the API on port 3000 (or `PORT`), restarting on changes. It reads its settings from `apps/api/.env`: copy `apps/api/.env.example` and fill it in. The Prisma CLI reads the same file. A variable set in your shell wins over the file |
 | `pnpm --filter @nextreception/dashboard dev` | Runs the dashboard on http://localhost:5173, forwarding `/api` to the local API and signing you in as the person in `apps/dashboard/.env.local` (see its `.env.example`). Set the API's `PUBLIC_ORIGIN` to `http://localhost:5173`, and `DEV_PROXY_SECRET` to the API's `PROXY_SECRET`. The header shows the API's `ORGANISATION_NAME`, or its logo if `ORGANISATION_LOGO_FILE` is set |
 | `deploy/caddy/test/check.sh` | Checks the Caddy site block (`deploy/caddy/nextreception.caddy`) against a real Caddy in Docker and the real API: forged identity headers never reach the API, and the API refuses requests that skip Caddy. Needs Docker; not part of CI |
 | `pnpm --filter @nextreception/api db:generate` | Regenerates the Prisma client (in `apps/api/src/generated/`, not committed) after a change to `apps/api/prisma/schema.prisma`. `pnpm install` and the API's `typecheck` and `dev` scripts run it too |

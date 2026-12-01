@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm run db:generate && tsx watch --conditions=development src/main.ts",
+    "dev": "pnpm run db:generate && tsx watch --env-file-if-exists=.env --conditions=development src/main.ts",
     "typecheck": "pnpm run db:generate && tsc -p tsconfig.json",
     "db:generate": "CHECKPOINT_DISABLE=1 prisma generate"
   },
