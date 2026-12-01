@@ -1,0 +1,56 @@
+import {
+  OpenAPIRegistry,
+  OpenApiGeneratorV31,
+} from "@asteasolutions/zod-to-openapi";
+import { ErrorResponse } from "./schemas/error.js";
+import { Me } from "./schemas/me.js";
+
+// Builds the OpenAPI document from the schemas. Only the generator and the
+// tests import this module, so the API never loads zod-to-openapi.
+//
+// OpenAPI 3.1.0, because swift-openapi-generator supports 3.0 and 3.1 but
+// only part of 3.2.
+
+const json = (schema: typeof ErrorResponse | typeof Me) => ({
+  "application/json": { schema },
+});
+
+const errorResponses = {
+  401: {
+    description: "No signed-in identity reached the API",
+    content: json(ErrorResponse),
+  },
+  500: {
+    description: "Something went wrong on the server",
+    content: json(ErrorResponse),
+  },
+};
+
+export function buildOpenApiDocument() {
+  const registry = new OpenAPIRegistry();
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/me",
+    operationId: "getMe",
+    summary: "The signed-in staff member",
+    responses: {
+      200: { description: "Who you are signed in as", content: json(Me) },
+      ...errorResponses,
+    },
+  });
+
+  return new OpenApiGeneratorV31(registry.definitions).generateDocument({
+    openapi: "3.1.0",
+    info: {
+      title: "NextReception API",
+      // Matches package.json. Versioning starts with the first release.
+      version: "0.0.0",
+    },
+  });
+}
+
+// The exact text of openapi.json, so the file and the drift check agree.
+export function serialiseOpenApiDocument(): string {
+  return `${JSON.stringify(buildOpenApiDocument(), null, 2)}\n`;
+}

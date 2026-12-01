@@ -20,6 +20,7 @@ Run from the repo root, on Node 26.13.1+ and pnpm 11.29.0. Setup steps are in `R
 - `pnpm test`: Vitest across every package
 - `pnpm check:versions`: fails on any `^` or `~` in a `package.json`
 - `pnpm audit --audit-level high`: as CI runs it
+- `pnpm openapi`: regenerate `packages/contract/openapi.json` after changing a schema, and commit it
 
 Run the whole set before each commit: `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm check:versions`.
 

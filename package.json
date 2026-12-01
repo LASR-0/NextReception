@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "check:versions": "node scripts/check-exact-versions.js"
+    "check:versions": "node scripts/check-exact-versions.js",
+    "openapi": "pnpm --filter @nextreception/contract run openapi"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

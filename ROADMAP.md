@@ -9,8 +9,8 @@ Last updated: 1 Dec 2026
 ## Now
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
-- **Step:** work package A done and pushed; CI green on `main`
-- **Next:** Luke pushes `main` and `ci-proof` (local throwaway branch, one commit at a time, with a pull request). Plan the work package B commits with Luke (proposed below, waiting on B1 to B4)
+- **Step:** work package A done and pushed; work package B under way
+- **Next:** Luke pushes `main` and `ci-proof` (local throwaway branch, one commit at a time, with a pull request). Plan the work package B commits with Luke (D17 to D19 settled 1 Dec); B1 done, B2 next
 
 ## Waiting on Luke
 
@@ -31,6 +31,9 @@ Last updated: 1 Dec 2026
 | D13 | Sync frequency: decided 30 Nov, once a day plus "Sync now" (the brief said hourly). Remaining section 8 defaults: admin list from env, dashboard served by the API, nightly backups with 14 kept, one email domain | As in the brief | Open |
 | D15 | npm Dependabot can't run: its updater has Node 24.22.3 and refuses our `engines` floor `>=26.13.1` (`tool_version_not_supported`). Security updates will fail the same way | Decided 1 Dec: lower `engines.node` to `>=24.22.3`; `.nvmrc`, CI and containers stay on 26.13.1. This changes brief section 4 ("minimum pinned in `engines` and the base image"): the 26.13.1 minimum is now enforced by the base image only | Done 1 Dec |
 | D16 | Socket on pull requests (brief section 4 and the A acceptance criteria) | Decided 1 Dec: skip it. The 7-day delay, blocked install scripts, exact versions and reviewed updates cover malicious packages; `socket.yml` removed. Can be revisited when B adds real dependencies | Done 1 Dec |
+| D17 | How the API runs TypeScript | tsx in development, `tsc` build to plain JS for the image (AssetCheckout's pattern) | Done 1 Dec (default) |
+| D18 | Structured logging | A small logger of our own (JSON lines to stdout, request id from AsyncLocalStorage, fields allow-listed rather than redacted), no new dependency | Done 1 Dec (default) |
+| D19 | Security headers | `helmet` (no dependencies of its own) with a strict CSP, HSTS and no cross-origin access | Done 1 Dec (default) |
 | D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
 Needs live access (Luke): lead 4 (state values), lead 5 (the live Caddy block), lead 12 (sample of real emails).
@@ -61,9 +64,22 @@ After the first push (Luke):
 - [x] Merge Dependabot PR #1 (merged 1 Dec). A5 had pinned `pnpm/action-setup` to the v6.1.1 annotated tag object (`9bbca1e`); the PR swapped in the commit it points to (`73e4699`), the same code. The other two actions were already pinned to commits
 - [ ] Prove CI fails on a type error, a failing test and a `^` range, with a throwaway pull request. Branch `ci-proof` is ready locally: three commits, in reverse step order (failing test, type error, `^` range), so pushing them one at a time makes a new, earlier step fail each time
 
-### B to F
+### B. API skeleton and contract
 
-Planned once A is done: B API skeleton and contract, C dashboard auth, D database, E HRT sync, F containers and runbook.
+Agreed 1 Dec. `GET /api/me` gets its schema in B1 and its route in C (it needs auth); the sync routes come in E.
+
+| # | Commit | Proves | Status |
+| --- | --- | --- | --- |
+| B1 | Contract: zod 4.6.7 and `@asteasolutions/zod-to-openapi` 9.1.0; the error schema and the `/api/me` response schema; `pnpm openapi` writes `packages/contract/openapi.json` (OpenAPI 3.1.0) | Lead 11: a valid spec for `/api/me` | done |
+| B2 | OpenAPI drift check in CI | A stale `openapi.json` fails CI | planned |
+| B3 | API config: environment read and validated with zod at startup | A missing or malformed value exits at once, naming it | planned |
+| B4 | Express 5.3.0 app: body parsers with `inflate: false` and a size limit, request ids, one error shape (`code`, `message`, `requestId`), 404s, the Docker health check, `/api/kiosk/*` refused; drop `passWithNoTests` | Lead 10: a gzip or Brotli body is refused, an oversized body is refused, no error has a stack trace | planned |
+| B5 | Structured JSON logs with the request id on every line (D18) | Secrets and personal data never reach the log | planned |
+| B6 | Security headers on every response, errors included (D19) | Headers present on a 200, a 404 and a 500 | planned |
+
+### C to F
+
+Planned once B is done: C dashboard auth, D database, E HRT sync, F containers and runbook.
 
 ## Later briefs
 
@@ -85,3 +101,4 @@ Planned once A is done: B API skeleton and contract, C dashboard auth, D databas
 - 30 Nov 2026: GitHub repo created (public, Luke's call); README updated to match.
 - 1 Dec 2026: CI green on GitHub. github-actions Dependabot run fine (PR #1, tag-object pin fix); npm Dependabot run failed, log not yet read. No licence file yet (D14).
 - 1 Dec 2026: PR #1 merged. npm Dependabot failure traced to Node 24 in the updater versus our 26.13.1 floor (D15). `ci-proof` branch made. D15 decided: `engines` floor lowered to 24.22.3. Dependabot alerts on. D16: Socket skipped, config removed.
+- 1 Dec 2026: D17 to D19 settled. B1 committed: schemas named with zod's own `.meta({ id })`, so the API needs only zod; zod-to-openapi is a dev dependency of the contract, used only to write `openapi.json`.

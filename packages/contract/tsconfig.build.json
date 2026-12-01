@@ -1,0 +1,10 @@
+{
+  // Compiles src/ to dist/ for `pnpm openapi`. Tests stay out of the build.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "exclude": ["src/**/*.test.ts"]
+}
