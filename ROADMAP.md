@@ -10,7 +10,7 @@ Last updated: 2 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A to F built. E's code is done; its checks against the real HRT need the real key
-- **Next:** Luke pushes (the image workflow and CI's Caddy check then run for the first time); the first deploy and the brief's acceptance checks on the server (Luke's senior, following `deploy/runbook.md`); with the real HRT key, the first real sync, lead 4 and the 10-person email check
+- **Next:** with the real HRT key (Luke getting it, 2 Dec), the sync's acceptance checks run locally: the API (`pnpm dev`) and dashboard side by side against the real HRT. `apps/api/.env` and `apps/dashboard/.env.local` are ready (gitignored; the local database is outside the repo, in `~/.local/share/nextreception`); Luke fills in `HRT_URL`, `HRT_API_KEY` and `EMAIL_DOMAIN` himself, so the key never passes through a Claude session. Checks: the first sync's counts and time zones (lead 4), the wrong-key test, "Sync now" twice, an override surviving a re-sync, the 10-person email check (lead 12); "twice in a row changes nothing" can wait for the next day's sync, so the key's default 10 requests a day are enough (D8 is then a nice-to-have for more than one "Sync now" a day). The on-server checks wait for the deployment. Luke also pushes, so the image workflow and CI's Caddy check run for the first time
 
 ## Waiting on Luke
 
