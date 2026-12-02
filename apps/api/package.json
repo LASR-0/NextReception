@@ -9,7 +9,8 @@
     "typecheck": "pnpm run db:generate && tsc -p tsconfig.json && tsc -p tsconfig.build.json --noEmit",
     "db:generate": "CHECKPOINT_DISABLE=1 prisma generate",
     "db:migrate": "CHECKPOINT_DISABLE=1 prisma migrate deploy",
-    "db:new-migration": "tsx scripts/new-migration.ts"
+    "db:new-migration": "tsx scripts/new-migration.ts",
+    "people": "tsx --env-file-if-exists=.env --conditions=development scripts/people.ts"
   },
   "dependencies": {
     "@nextreception/contract": "workspace:*",
