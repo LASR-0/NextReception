@@ -23,8 +23,11 @@ test(
   async () => {
     const file = join(emptyFolder(), "nextreception.db");
 
-    expect(migrateDatabase(file)).toEqual({ ok: true, applied: committed });
-    expect(migrateDatabase(file)).toEqual({ ok: true, applied: [] });
+    expect(await migrateDatabase(file)).toEqual({
+      ok: true,
+      applied: committed,
+    });
+    expect(await migrateDatabase(file)).toEqual({ ok: true, applied: [] });
 
     // And the API can open what it built.
     const db = await openDatabase(file);
@@ -35,11 +38,11 @@ test(
 
 test(
   "a file that isn't a database fails, saying why but not where",
-  () => {
+  async () => {
     const file = join(emptyFolder(), "nextreception.db");
     writeFileSync(file, "x".repeat(4096));
 
-    const result = migrateDatabase(file);
+    const result = await migrateDatabase(file);
 
     expect(result).toMatchObject({ ok: false, exitCode: 1 });
     if (result.ok) return;

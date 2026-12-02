@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,31 +41,46 @@ export type MigrationResult =
 
 const MAX_REASON_LENGTH = 1000;
 
+// Asynchronous, so the process can still notice a stop request (a signal)
+// while the CLI runs; see start.ts.
 export function migrateDatabase(
   databaseFile: string,
   env: NodeJS.ProcessEnv = process.env,
-): MigrationResult {
-  const result = spawnSync(process.execPath, [prismaCli, "migrate", "deploy"], {
-    cwd: apiDir,
-    env: cliEnvironment(env, databaseFile),
-    encoding: "utf8",
+): Promise<MigrationResult> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [prismaCli, "migrate", "deploy"], {
+      cwd: apiDir,
+      env: cliEnvironment(env, databaseFile),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    // The CLI couldn't be started at all. ("close" may follow; the first
+    // answer stands.)
+    child.on("error", (error) => {
+      resolve({ ok: false, exitCode: null, reason: error.message });
+    });
+    child.on("close", (exitCode) => {
+      if (exitCode !== 0) {
+        resolve({
+          ok: false,
+          exitCode,
+          reason: failureReason(stderr, exitCode, databaseFile),
+        });
+        return;
+      }
+      const applied = [...stdout.matchAll(/^Applying migration `([^`]+)`$/gm)]
+        .map((match) => match[1])
+        .filter((name) => name !== undefined);
+      resolve({ ok: true, applied });
+    });
   });
-  if (result.error) {
-    return { ok: false, exitCode: null, reason: result.error.message };
-  }
-  if (result.status !== 0) {
-    return {
-      ok: false,
-      exitCode: result.status,
-      reason: failureReason(result.stderr, result.status, databaseFile),
-    };
-  }
-  const applied = [
-    ...result.stdout.matchAll(/^Applying migration `([^`]+)`$/gm),
-  ]
-    .map((match) => match[1])
-    .filter((name) => name !== undefined);
-  return { ok: true, applied };
 }
 
 // Prisma's error, from its "Error:" line up to the engine's backtrace (lines

@@ -15,9 +15,23 @@ orExitOnConfigError(() => {
 });
 const logger = createLogger({ level: config.logLevel });
 
+// A stop asked for while migrating waits for the migration to finish:
+// killing the CLI part-way could leave a migration marked as failed, which
+// someone would have to resolve by hand. Docker allows stop_grace_period
+// (compose.yaml) before it kills the container anyway.
+const stop: { signal: NodeJS.Signals | null } = { signal: null };
+const holdStop = (signal: NodeJS.Signals) => {
+  stop.signal = signal;
+};
+process.on("SIGTERM", holdStop);
+process.on("SIGINT", holdStop);
+
 const started = performance.now();
-const result = migrateDatabase(config.databaseFile);
+const result = await migrateDatabase(config.databaseFile);
 const durationMs = Math.round(performance.now() - started);
+
+process.off("SIGTERM", holdStop);
+process.off("SIGINT", holdStop);
 if (!result.ok) {
   // Docker restarts the container, which tries again; the migration left
   // the database as it was, or marked as failed for someone to resolve.
@@ -37,6 +51,11 @@ if (result.applied.length === 0) {
     migrations: result.applied.join(", "),
     durationMs,
   });
+}
+
+if (stop.signal !== null) {
+  logger.info("Stopping before the API started", { signal: stop.signal });
+  process.exit(0);
 }
 
 await import("./main.js");
