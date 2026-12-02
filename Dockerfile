@@ -61,7 +61,7 @@ RUN mkdir -p /app/engines /data /backups \
 # Runtime: distroless Node 26 on Debian 13 (Node, glibc and OpenSSL; no
 # shell, no package manager), pinned by digest. The tag is there for
 # Dependabot, which only updates a digest that has one.
-FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:13e3ac17e2911d238622fea7808a7a161ba6b33a41e542ded6e399387e1dbc84
+FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:8a1239acd648b2617d9efeef678e01ab92374afb0996f80458d2ed9175d2dedf
 WORKDIR /app
 # Owned by root and not writable by the app; the root filesystem is
 # read-only anyway (compose.yaml).
