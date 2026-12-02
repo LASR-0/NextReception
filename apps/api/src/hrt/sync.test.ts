@@ -373,6 +373,98 @@ describe("data the sync can't place", () => {
   });
 });
 
+// HRT's locations with some states changed, by location id.
+function locationsWithStates(states: Record<number, string>) {
+  return standInData()["/api/locations"].map((location) => ({
+    ...location,
+    state: states[location.id] ?? location.state,
+  }));
+}
+// The stand-in's one person at location 2.
+function personAtLocation2() {
+  const found = employees().find((e) => e.locationId === 2);
+  if (!found) throw new Error("the stand-in has someone at location 2");
+  return found;
+}
+
+// Decision D40: a location whose state the map doesn't list is left out,
+// with its people, and the run says so.
+describe("locations in states the map doesn't list", () => {
+  test("are left out, with their people, and the log, event and summary say so", async () => {
+    hrt.answer("/api/locations", { body: locationsWithStates({ 2: "Otago" }) });
+
+    const outcome = await sync();
+
+    expect(outcome).toMatchObject({
+      ok: true,
+      summary: {
+        locationsSkipped: 1,
+        statesSkipped: ["Otago"],
+        peopleSkipped: 1,
+      },
+    });
+    expect((await db.location.findMany()).map((l) => l.hrtId)).toEqual([1]);
+    expect(
+      await db.person.findUnique({ where: { hrtId: personAtLocation2().id } }),
+    ).toBeNull();
+    expect((await events()).at(-1)).toMatchObject({
+      action: "hrt.sync.succeeded",
+      summary: expect.stringContaining(
+        "Left out 1 location in states STATE_TIME_ZONES doesn't list (Otago), with their people.",
+      ) as string,
+      details: expect.objectContaining({
+        locationsSkipped: 1,
+        statesSkipped: "Otago",
+      }) as unknown,
+    });
+    expect(logLines).toContainEqual(
+      expect.objectContaining({
+        level: "warn",
+        msg: "HRT locations skipped: their states aren't in the map",
+        locations: 1,
+        states: "Otago",
+      }),
+    );
+  });
+
+  test("one synced before is made inactive, with its people", async () => {
+    await sync();
+    hrt.answer("/api/locations", { body: locationsWithStates({ 2: "Otago" }) });
+
+    expect((await sync()).ok).toBe(true);
+
+    expect(
+      await db.location.findUniqueOrThrow({ where: { hrtId: 2 } }),
+    ).toMatchObject({ isActive: false });
+    expect(await person(personAtLocation2().id)).toMatchObject({
+      isActive: false,
+    });
+  });
+
+  test("however many there are, the summary fits the audit log", async () => {
+    const north = standInData()["/api/locations"].find((l) => l.id === 1);
+    if (!north) throw new Error("the stand-in has location 1");
+    hrt.answer("/api/locations", {
+      body: [
+        north,
+        ...Array.from({ length: 8 }, (_, n) => ({
+          ...north,
+          id: 100 + n,
+          name: `Far away ${String(n)}`,
+          state: `A very long state name number ${String(n)}`,
+        })),
+      ],
+    });
+
+    const outcome = await sync();
+
+    expect(outcome.ok).toBe(true);
+    const summary = (await events()).at(-1)?.summary ?? "";
+    expect(summary).toContain("and 3 more");
+    expect(summary.length).toBeLessThanOrEqual(500);
+  });
+});
+
 describe("a failed sync", () => {
   async function expectNothingChanged(
     before: Awaited<ReturnType<typeof contents>>,
@@ -380,27 +472,23 @@ describe("a failed sync", () => {
     expect(await contents()).toEqual(before);
   }
 
-  test("a state the map doesn't list fails the whole sync, naming the location", async () => {
+  test("if no location's state is in the map, the whole sync fails and nothing changes", async () => {
     await sync();
     const before = await contents();
-    const locations = standInData()["/api/locations"];
     hrt.answer("/api/locations", {
-      body: [
-        ...locations,
-        { ...locations[1], id: 3, name: "Example South", state: "Otago" },
-      ],
+      body: locationsWithStates({ 1: "Otago", 2: "Canterbury" }),
     });
     withEmployees(employees().map((e) => ({ ...e, title: "Changed" })));
     const outcome = await sync();
     expect(outcome).toMatchObject({
       ok: false,
       reason: "bad_data",
-      message: `HRT's location "Example South" has the state "Otago", which STATE_TIME_ZONES doesn't list.`,
+      message:
+        "None of HRT's locations has a state STATE_TIME_ZONES lists (HRT's states: Canterbury, Otago).",
     });
     await expectNothingChanged(before);
     expect((await events()).at(-1)).toMatchObject({
       action: "hrt.sync.failed",
-      summary: expect.stringContaining("Example South") as string,
       details: expect.objectContaining({ reason: "bad_data" }) as unknown,
     });
   });

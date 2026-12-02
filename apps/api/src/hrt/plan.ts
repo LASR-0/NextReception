@@ -5,8 +5,11 @@ import type { HrtSnapshot } from "./client.js";
 //
 // - HRT's placeholder rows (id -1, which HRT uses to mean "any") are
 //   skipped, for departments and locations alike (decision D30).
-// - Each location gets the time zone for its state. A state the map doesn't
-//   list fails the whole sync, naming the location (D12).
+// - Each location gets the time zone for its state. A location whose state
+//   the map doesn't list is left out, with its people, and the states are
+//   reported (decision D40, in place of D12's failing the whole sync). If
+//   no location's state is listed, the sync fails instead: a broken map
+//   mustn't make everyone inactive.
 // - Each person's shown names are their preferred ones, falling back to
 //   legal, and their email is built from those exactly as HRT builds it:
 //   whitespace removed, lowercased, at the email domain.
@@ -65,6 +68,10 @@ export interface SyncPlan {
   people: PlannedPerson[];
   // Pairs of department and person HRT ids.
   managers: { departmentHrtId: number; personHrtId: number }[];
+  // Locations left out because the map doesn't list their state, and
+  // those states, sorted (D40).
+  locationsSkipped: number;
+  statesSkipped: string[];
   // Employees left out because their department or location isn't synced.
   peopleSkipped: number;
   // Users who manage a department but aren't linked to a synced employee.
@@ -102,24 +109,31 @@ export function planSync(
     now: Date;
   },
 ): SyncPlan {
-  const locations = snapshot.locations
-    .filter((location) => location.id !== PLACEHOLDER_ID)
-    .map((location) => {
-      const state = location.state.trim();
-      const timezone = stateTimeZones.get(state.toUpperCase());
-      if (timezone === undefined) {
-        throw new SyncProblem(
-          `HRT's location "${location.name}" has the state "${state}", which STATE_TIME_ZONES doesn't list.`,
-        );
-      }
-      return {
-        hrtId: location.id,
-        name: location.name.trim(),
-        state,
-        timezone,
-        isActive: location.isActive,
-      };
+  const locations: PlannedLocation[] = [];
+  const statesSkipped = new Set<string>();
+  let locationsSkipped = 0;
+  for (const location of snapshot.locations) {
+    if (location.id === PLACEHOLDER_ID) continue;
+    const state = location.state.trim();
+    const timezone = stateTimeZones.get(state.toUpperCase());
+    if (timezone === undefined) {
+      locationsSkipped += 1;
+      statesSkipped.add(state);
+      continue;
+    }
+    locations.push({
+      hrtId: location.id,
+      name: location.name.trim(),
+      state,
+      timezone,
+      isActive: location.isActive,
     });
+  }
+  if (locations.length === 0 && locationsSkipped > 0) {
+    throw new SyncProblem(
+      `None of HRT's locations has a state STATE_TIME_ZONES lists (HRT's states: ${[...statesSkipped].sort().join(", ")}).`,
+    );
+  }
 
   const departments = snapshot.departments
     .filter((department) => department.id !== PLACEHOLDER_ID)
@@ -212,6 +226,8 @@ export function planSync(
     managers: [...managers.values()],
     emailsCompared,
     emailsDiffering,
+    locationsSkipped,
+    statesSkipped: [...statesSkipped].sort(),
     peopleSkipped: snapshot.employees.length - placed.length,
     managersUnlinked,
   };

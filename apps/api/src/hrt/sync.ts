@@ -29,6 +29,8 @@ export interface SyncSummary {
   people: SyncCounts;
   managersAdded: number;
   managersRemoved: number;
+  locationsSkipped: number;
+  statesSkipped: string[];
   peopleSkipped: number;
   managersUnlinked: number;
   emailsCompared: number;
@@ -87,7 +89,10 @@ export async function runHrtSync({
         actor,
         action: "hrt.sync.succeeded",
         summary: describe(result),
-        details: flatten(result),
+        details: {
+          ...flatten(result),
+          statesSkipped: result.statesSkipped.join(", "),
+        },
       });
       await writeSetting(
         tx,
@@ -99,6 +104,14 @@ export async function runHrtSync({
       return result;
     }, TRANSACTION);
 
+    // Not an alert: the map leaves these states out on purpose (D40). The
+    // line is there so a typo in the map can be spotted.
+    if (summary.locationsSkipped > 0) {
+      logger.warn("HRT locations skipped: their states aren't in the map", {
+        locations: summary.locationsSkipped,
+        states: summary.statesSkipped.join(", "),
+      });
+    }
     logger.info("HRT sync finished", flatten(summary));
     return { ok: true, summary, finishedAt: now() };
   } catch (error) {
@@ -326,6 +339,8 @@ async function apply(
     people,
     managersAdded: toAdd.length,
     managersRemoved: stale.length,
+    locationsSkipped: plan.locationsSkipped,
+    statesSkipped: plan.statesSkipped,
     peopleSkipped: plan.peopleSkipped,
     managersUnlinked: plan.managersUnlinked,
     emailsCompared: plan.emailsCompared,
@@ -352,9 +367,26 @@ function describe(summary: SyncSummary): string {
   const part = (name: string, c: SyncCounts) =>
     `${name} ${String(c.added)} added, ${String(c.updated)} updated, ${String(c.deactivated)} made inactive`;
   const counts = `Synced from HRT: ${part("people", summary.people)}; ${part("departments", summary.departments)}; ${part("locations", summary.locations)}.`;
-  if (summary.emailsCompared === 0) return counts;
+  const skipped =
+    summary.locationsSkipped === 0
+      ? ""
+      : ` Left out ${String(summary.locationsSkipped)} ${summary.locationsSkipped === 1 ? "location" : "locations"} in states STATE_TIME_ZONES doesn't list (${statesInBrief(summary.statesSkipped)}), with their people.`;
+  if (summary.emailsCompared === 0) return `${counts}${skipped}`;
   const matching = summary.emailsCompared - summary.emailsDiffering;
-  return `${counts} Derived emails match HRT logins for ${String(matching)} of ${String(summary.emailsCompared)} people.`;
+  return `${counts}${skipped} Derived emails match HRT logins for ${String(matching)} of ${String(summary.emailsCompared)} people.`;
+}
+
+// The states come from HRT, so the audit summary (at most 500 characters)
+// names at most five, each cut short if it's long.
+const STATES_NAMED = 5;
+function statesInBrief(states: string[]): string {
+  const named = states
+    .slice(0, STATES_NAMED)
+    .map((state) => (state.length > 20 ? `${state.slice(0, 19)}…` : state));
+  const more = states.length - named.length;
+  return more > 0
+    ? `${named.join(", ")} and ${String(more)} more`
+    : named.join(", ");
 }
 
 // The counts as plain named numbers, for the audit event and the log.
@@ -368,6 +400,7 @@ function flatten(summary: SyncSummary): Record<string, number> {
   }
   out.managersAdded = summary.managersAdded;
   out.managersRemoved = summary.managersRemoved;
+  out.locationsSkipped = summary.locationsSkipped;
   out.peopleSkipped = summary.peopleSkipped;
   out.managersUnlinked = summary.managersUnlinked;
   out.emailsCompared = summary.emailsCompared;

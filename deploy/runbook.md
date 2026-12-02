@@ -190,6 +190,8 @@ The API logs one JSON object per line. Docker keeps up to 5 files of 10 MB each:
 sudo docker compose logs -f api
 ```
 
+One warning is worth knowing too: `HRT locations skipped: their states aren't in the map`. A location whose state isn't in `STATE_TIME_ZONES` is left out of the sync, with its people (states outside Australia, for example). If the states it names should be there, the map has a mistake. The People page's last-run summary says the same.
+
 Problems that need someone's attention are logged at level `error` with an `alert` field. Until NextReception can send email, check for them every day:
 
 ```sh

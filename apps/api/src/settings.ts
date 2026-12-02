@@ -130,7 +130,7 @@ export const SETTINGS = {
   },
   STATE_TIME_ZONES: {
     description:
-      "Each HRT state's time zone. The HRT sync gives every location the zone for its state, and fails if a location's state isn't listed.",
+      "Each HRT state's time zone. The HRT sync gives every location the zone for its state; a location whose state isn't listed is left out, with its people.",
     schema: stateTimeZones("STATE_TIME_ZONES"),
     defaultValue: AUSTRALIAN_STATE_TIME_ZONES,
   },
