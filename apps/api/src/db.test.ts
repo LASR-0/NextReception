@@ -110,6 +110,77 @@ describe("openDatabase", () => {
   });
 });
 
+// Decision D39: the adapter runs a query sent from outside a transaction
+// inside whichever transaction is open. The gate makes it wait instead.
+describe("queries outside a transaction", () => {
+  const pause = (ms: number) =>
+    new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
+  const names = async (db: Database) =>
+    (
+      await db.$queryRaw<{ name: string }[]>`SELECT name FROM probe ORDER BY id`
+    ).map((row) => row.name);
+
+  test("wait for an open transaction, so a write survives its rollback", async () => {
+    const db = await open("gate-write.db");
+    await db.$executeRaw`CREATE TABLE probe (id INTEGER PRIMARY KEY, name TEXT NOT NULL)`;
+    const order: string[] = [];
+    let outside: Promise<unknown> = Promise.resolve();
+
+    await expect(
+      db.$transaction(async (tx) => {
+        await tx.$executeRaw`INSERT INTO probe (name) VALUES (${"Rolled back"})`;
+        outside =
+          db.$executeRaw`INSERT INTO probe (name) VALUES (${"Outside"})`.then(
+            () => order.push("outside write"),
+          );
+        await pause(100);
+        order.push("transaction ends");
+        throw new Error("stop");
+      }),
+    ).rejects.toThrow("stop");
+    await outside;
+
+    expect(order).toEqual(["transaction ends", "outside write"]);
+    expect(await names(db)).toEqual(["Outside"]);
+  });
+
+  test("never read what a transaction hasn't committed", async () => {
+    const db = await open("gate-read.db");
+    await db.$executeRaw`CREATE TABLE probe (id INTEGER PRIMARY KEY, name TEXT NOT NULL)`;
+    let seen: Promise<string[]> = Promise.resolve([]);
+
+    await db.$transaction(async (tx) => {
+      await tx.$executeRaw`INSERT INTO probe (name) VALUES (${"Committed"})`;
+      seen = names(db);
+      await pause(50);
+      await tx.$executeRaw`INSERT INTO probe (name) VALUES (${"Also committed"})`;
+    });
+
+    // Not half of the transaction: all of it, once it had committed.
+    expect(await seen).toEqual(["Committed", "Also committed"]);
+  });
+
+  test("still run at once when no transaction is open, and transactions still queue", async () => {
+    const db = await open("gate-mixed.db");
+    await db.$executeRaw`CREATE TABLE probe (id INTEGER PRIMARY KEY, name TEXT NOT NULL)`;
+
+    await Promise.all([
+      db.$transaction(async (tx) => {
+        await pause(20);
+        await tx.$executeRaw`INSERT INTO probe (name) VALUES (${"First"})`;
+      }),
+      db.$executeRaw`INSERT INTO probe (name) VALUES (${"Outside"})`,
+      db.$transaction([
+        db.$executeRaw`INSERT INTO probe (name) VALUES (${"Batch"})`,
+      ]),
+    ]);
+
+    expect((await names(db)).sort()).toEqual(["Batch", "First", "Outside"]);
+  });
+});
+
 describe("checkDatabaseFile", () => {
   test("accepts a new file in a writable folder", () => {
     expect(problemsChecking(join(dir, "fresh.db"))).toEqual([]);

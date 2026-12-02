@@ -1,6 +1,7 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import type { SqlDriverAdapterFactory } from "@prisma/client/runtime/client";
 import { ConfigError } from "./config.js";
 import { PrismaClient } from "./generated/prisma/client.js";
 
@@ -15,6 +16,9 @@ import { PrismaClient } from "./generated/prisma/client.js";
 //   file, and keeps two more files beside it);
 // - a busy timeout, so a write that meets a lock (the Prisma CLI migrating,
 //   a backup) waits for it instead of failing at once.
+//
+// And one rule the adapter doesn't keep: a query outside a transaction waits
+// while one is open (gateTransactions, below; decision D39).
 
 export type Database = PrismaClient;
 
@@ -56,7 +60,9 @@ export function checkDatabaseFile(file: string): void {
 export async function openDatabase(file: string): Promise<Database> {
   checkDatabaseFile(file);
   const db = new PrismaClient({
-    adapter: new PrismaBetterSqlite3({ url: file, timeout: BUSY_TIMEOUT_MS }),
+    adapter: gateTransactions(
+      new PrismaBetterSqlite3({ url: file, timeout: BUSY_TIMEOUT_MS }),
+    ),
   });
   try {
     await db.$executeRawUnsafe("PRAGMA foreign_keys = ON");
@@ -106,4 +112,125 @@ export async function databaseAnswers(db: Database): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+// Decision D39. The adapter holds one connection and queues transactions
+// behind each other, but not other queries: one sent while a transaction is
+// open (another request's, while the HRT sync writes) runs inside it, so a
+// write would be lost if the transaction rolled back, and a read could see
+// changes that never commit. A second connection can't fix that in one
+// process: better-sqlite3 waits for SQLite's lock inside Node's only
+// thread, so the transaction holding it could never finish.
+//
+// So this wrapper makes a query from outside any transaction wait, without
+// blocking, until no transaction is open or waiting to start. Code inside a
+// transaction must use the transaction's client: a query on the outer one
+// would wait for the transaction, which waits for it, until the
+// transaction's timeout ends it.
+type Adapter = Awaited<ReturnType<SqlDriverAdapterFactory["connect"]>>;
+type Transaction = Awaited<ReturnType<Adapter["startTransaction"]>>;
+
+export function gateTransactions(
+  inner: SqlDriverAdapterFactory,
+): SqlDriverAdapterFactory {
+  return {
+    provider: inner.provider,
+    adapterName: inner.adapterName,
+    connect: async () => wrapAdapter(await inner.connect()),
+  };
+}
+
+function wrapAdapter(adapter: Adapter): Adapter {
+  // Transactions open, or asked for and waiting their turn.
+  let open = 0;
+  let waiting: (() => void)[] = [];
+
+  // Resolves at once when no transaction is open, so the query that awaits
+  // it runs before any transaction can begin (better-sqlite3 runs each
+  // statement synchronously).
+  const noTransaction = () =>
+    open === 0
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          waiting.push(resolve);
+        });
+  const transactionEnded = () => {
+    open -= 1;
+    if (open > 0) return;
+    const ready = waiting;
+    waiting = [];
+    for (const resolve of ready) resolve();
+  };
+
+  return {
+    provider: adapter.provider,
+    adapterName: adapter.adapterName,
+    queryRaw: async (query) => {
+      await noTransaction();
+      return adapter.queryRaw(query);
+    },
+    executeRaw: async (query) => {
+      await noTransaction();
+      return adapter.executeRaw(query);
+    },
+    executeScript: async (script) => {
+      await noTransaction();
+      return adapter.executeScript(script);
+    },
+    startTransaction: async (isolationLevel) => {
+      // Counted from the moment it's asked for: once BEGIN runs, nothing
+      // from outside may slip in before the transaction is returned.
+      open += 1;
+      let transaction: Transaction;
+      try {
+        transaction = await adapter.startTransaction(isolationLevel);
+      } catch (error) {
+        transactionEnded();
+        throw error;
+      }
+      return wrapTransaction(transaction, transactionEnded);
+    },
+    dispose: () => adapter.dispose(),
+    ...(adapter.getConnectionInfo
+      ? { getConnectionInfo: adapter.getConnectionInfo.bind(adapter) }
+      : {}),
+  };
+}
+
+function wrapTransaction(
+  transaction: Transaction,
+  onEnd: () => void,
+): Transaction {
+  let ended = false;
+  const end = async (finish: () => Promise<void>) => {
+    try {
+      await finish();
+    } finally {
+      if (!ended) {
+        ended = true;
+        onEnd();
+      }
+    }
+  };
+  return {
+    provider: transaction.provider,
+    adapterName: transaction.adapterName,
+    options: transaction.options,
+    queryRaw: (query) => transaction.queryRaw(query),
+    executeRaw: (query) => transaction.executeRaw(query),
+    commit: () => end(() => transaction.commit()),
+    rollback: () => end(() => transaction.rollback()),
+    ...(transaction.createSavepoint
+      ? { createSavepoint: transaction.createSavepoint.bind(transaction) }
+      : {}),
+    ...(transaction.rollbackToSavepoint
+      ? {
+          rollbackToSavepoint:
+            transaction.rollbackToSavepoint.bind(transaction),
+        }
+      : {}),
+    ...(transaction.releaseSavepoint
+      ? { releaseSavepoint: transaction.releaseSavepoint.bind(transaction) }
+      : {}),
+  };
 }

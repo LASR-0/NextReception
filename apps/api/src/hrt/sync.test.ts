@@ -447,6 +447,29 @@ describe("a failed sync", () => {
     );
   });
 
+  test("another request's write during a sync that rolls back is kept (D39)", async () => {
+    let outside: Promise<unknown> = Promise.resolve();
+    const outcome = await sync(() => {
+      // Sent while the sync's transaction is open, as a request would be.
+      outside = db.setting
+        .create({
+          data: {
+            key: "WRITTEN_DURING_SYNC",
+            value: "kept",
+            updatedBy: "test",
+          },
+        })
+        .then(() => undefined);
+      throw new Error("disk full");
+    });
+    await outside;
+
+    expect(outcome).toMatchObject({ ok: false, reason: "internal" });
+    expect(
+      await db.setting.findUnique({ where: { key: "WRITTEN_DURING_SYNC" } }),
+    ).toMatchObject({ value: "kept" });
+  });
+
   test("never logs or records the key, a mobile number or anything HRT sent", async () => {
     await sync();
     hrt.answer("/api/users", { status: 401, body: {} });

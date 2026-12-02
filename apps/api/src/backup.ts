@@ -17,10 +17,9 @@ import { type Logger, errorFields } from "./logger.js";
 // backups folder, made with SQLite's `VACUUM INTO`, keeping the newest 14.
 // The server's own backup job takes the files from there.
 //
-// Each copy is made on a connection of its own. The API's connection may be
-// inside a transaction (the HRT sync's), where SQLite refuses VACUUM, and a
-// copy made from it would include that transaction's uncommitted changes.
-// On its own connection the copy holds only what was committed.
+// Each copy is made on a connection of its own, which sees only what was
+// committed. On the API's connection it would have to wait for any open
+// transaction (db.ts, D39), and requests would wait for it in turn.
 //
 // A copy is written under a temporary name, checked, then renamed, so the
 // server's backup job never takes a half-written file.
