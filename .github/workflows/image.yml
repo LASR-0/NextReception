@@ -35,6 +35,24 @@ jobs:
       - name: Build the image
         run: docker build --tag nextreception:ci .
 
+      # The image must run the Node it was built and tested with (D41): the
+      # build image's tag and the runtime image's Node both match .nvmrc.
+      # A digest update for one image alone (the distroless one follows the
+      # newest Node 26) fails here; upgrade Node as one change instead.
+      - name: Check the image runs the Node in .nvmrc
+        run: |
+          expected="$(tr -d '[:space:]' < .nvmrc)"
+          if ! grep -q "^FROM node:${expected}-" Dockerfile; then
+            echo "The Dockerfile's build image isn't node:${expected}."
+            exit 1
+          fi
+          actual="$(docker run --rm nextreception:ci -p 'process.versions.node')"
+          if [ "$actual" != "$expected" ]; then
+            echo "The image runs Node ${actual}, but .nvmrc says ${expected}."
+            exit 1
+          fi
+          echo "Node ${actual}, as .nvmrc says."
+
       # Trivy's own image, pinned by digest in .github/trivy/Dockerfile.
       - name: Get Trivy
         run: docker build --tag trivy:ci .github/trivy

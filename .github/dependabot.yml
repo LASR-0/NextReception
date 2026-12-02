@@ -28,14 +28,15 @@ updates:
     cooldown:
       default-days: 7
 
-  # Base images in the Dockerfile, and Trivy's image for the image workflow:
-  # new tags and new digests for the same tag. compose.yaml has no images
-  # of its own to update (it builds the Dockerfile; Caddy runs on the
-  # host), so Docker Compose has no entry.
+  # Base images in the Dockerfile: new tags and new digests for the same
+  # tag. Node moves as one change (D41): the image workflow fails a PR that
+  # updates one image's Node alone. compose.yaml has no images of its own
+  # (it builds the Dockerfile; Caddy runs on the host), so Docker Compose
+  # has no entry. Trivy's pin is updated by hand (D42; see
+  # .github/trivy/Dockerfile): Dependabot has no release dates for ghcr.io,
+  # so its cooldown wouldn't apply.
   - package-ecosystem: docker
-    directories:
-      - /
-      - /.github/trivy
+    directory: /
     schedule:
       interval: weekly
       day: monday
