@@ -58,7 +58,12 @@ export function toHttpError(error: unknown): HttpError {
   return new HttpError("internal_error");
 }
 
-export function createErrorHandler(logger: Logger): ErrorRequestHandler {
+// onServerError is told of each 500, for the repeated-errors alert
+// (error-alert.ts).
+export function createErrorHandler(
+  logger: Logger,
+  onServerError: () => void = () => undefined,
+): ErrorRequestHandler {
   return (error, _req, res, next) => {
     const { code, status, message } = toHttpError(error);
 
@@ -68,6 +73,7 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
       runWithRequestId(res.locals.requestId, () => {
         logger.error("Request failed", errorFields(error));
       });
+      onServerError();
     }
 
     // Too late to send our shape; Express closes the connection.

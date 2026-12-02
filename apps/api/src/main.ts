@@ -16,6 +16,7 @@ import {
   openDatabase,
 } from "./db.js";
 import { checkDashboardDir } from "./dashboard.js";
+import { createErrorAlert } from "./error-alert.js";
 import { createHrtClient } from "./hrt/client.js";
 import { createSyncRunner } from "./hrt/runner.js";
 import { createLogger, errorFields } from "./logger.js";
@@ -80,10 +81,13 @@ const backups =
         logger,
       });
 
+const serverErrors = createErrorAlert({ logger });
+
 const server = createApp(config, {
   logger,
   api: apiRoutes({ branding, hrtSync }),
   isHealthy: () => databaseAnswers(db),
+  onServerError: serverErrors.record,
 }).listen(config.port, (error) => {
   if (error) {
     logger.error("Couldn't start the API", errorFields(error));

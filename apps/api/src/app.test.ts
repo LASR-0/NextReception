@@ -115,9 +115,17 @@ api.get("/boom", () => {
 
 let server: Server;
 let base: string;
+// How many 500s the app reported, for the repeated-errors alert.
+let serverErrors = 0;
 
 beforeAll(async () => {
-  server = createApp(config, { logger, api }).listen(0, "127.0.0.1");
+  server = createApp(config, {
+    logger,
+    api,
+    onServerError: () => {
+      serverErrors += 1;
+    },
+  }).listen(0, "127.0.0.1");
   await once(server, "listening");
   base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
 });
@@ -285,6 +293,14 @@ describe("errors", () => {
       "internal_error",
     );
     expect(text).not.toMatch(/hunter2|secret|\.ts|at /);
+  });
+
+  test("reports each 500, and only 500s, for the repeated-errors alert", async () => {
+    const before = serverErrors;
+    await send(`/api/boom`);
+    await send(`/api/broken-me`);
+    await send(`/api/nothing-here`);
+    expect(serverErrors - before).toBe(2);
   });
 
   test.each(["/api/kiosk", "/api/kiosk/visits", "/api/kiosk/anything/else"])(

@@ -17,6 +17,8 @@ export interface AppDependencies {
   // Whether the API can do its job: in main.ts, whether the database
   // answers.
   isHealthy?: () => Promise<boolean>;
+  // Told of each 500: in main.ts, the repeated-errors alert.
+  onServerError?: () => void;
 }
 
 export function createApp(
@@ -25,6 +27,7 @@ export function createApp(
     logger,
     api = express.Router(),
     isHealthy = () => Promise.resolve(true),
+    onServerError,
   }: AppDependencies,
 ) {
   const app = express();
@@ -148,7 +151,7 @@ export function createApp(
     next(new HttpError("not_found"));
   });
 
-  app.use(createErrorHandler(logger));
+  app.use(createErrorHandler(logger, onServerError));
 
   return app;
 }
