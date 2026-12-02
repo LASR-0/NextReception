@@ -46,6 +46,7 @@ describe("loadConfig", () => {
       dashboardDir: null,
       hrtUrl: "http://127.0.0.1:5844",
       hrtApiKey: "hrt_test_0123456789abcdef0123456789abcdef",
+      backup: null,
     });
   });
 
@@ -66,6 +67,9 @@ describe("loadConfig", () => {
         DASHBOARD_DIR: "/app/dashboard",
         HRT_URL: "https://hrt.example.org/",
         HRT_API_KEY: "another_key_fedcba9876543210fedcba9876543210",
+        BACKUP_DIR: "/backups",
+        BACKUP_HOUR: "23",
+        BACKUP_TIME_ZONE: "australia/perth",
       }),
     ).toEqual({
       port: 8080,
@@ -82,7 +86,31 @@ describe("loadConfig", () => {
       dashboardDir: "/app/dashboard",
       hrtUrl: "https://hrt.example.org",
       hrtApiKey: "another_key_fedcba9876543210fedcba9876543210",
+      backup: { dir: "/backups", hour: 23, timeZone: "Australia/Perth" },
     });
+  });
+
+  test("backs up after 01:00 in Brisbane unless told otherwise", () => {
+    expect(loadConfig({ ...REQUIRED, BACKUP_DIR: "/backups" }).backup).toEqual({
+      dir: "/backups",
+      hour: 1,
+      timeZone: "Australia/Brisbane",
+    });
+  });
+
+  test("refuses a bad backup folder, hour or time zone", () => {
+    expect(
+      problemsFor({
+        ...REQUIRED,
+        BACKUP_DIR: "backups",
+        BACKUP_HOUR: "24",
+        BACKUP_TIME_ZONE: "Australia/Atlantis",
+      }),
+    ).toEqual([
+      "BACKUP_DIR must be an absolute path",
+      "BACKUP_HOUR must be at most 23",
+      "BACKUP_TIME_ZONE must be a time zone like Australia/Brisbane",
+    ]);
   });
 
   test("treats an empty value as unset", () => {

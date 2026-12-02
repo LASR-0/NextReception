@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path";
 import { z } from "zod";
 import { LOG_LEVELS, type LogLevel } from "./logger.js";
+import { timeZoneNamed } from "./time-zone.js";
 
 // The API's settings, read from the environment once at startup and checked
 // with zod. A missing or malformed value stops the process with a message
@@ -145,6 +146,20 @@ const serviceUrl = (name: string) =>
 const absolutePath = (name: string) =>
   z.string().refine(isAbsolute, `${name} must be an absolute path`);
 
+// An IANA time zone, spelt as Node spells it.
+const timeZone = (name: string) =>
+  z.string().transform((value, ctx) => {
+    const zone = timeZoneNamed(value.trim());
+    if (zone === null) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${name} must be a time zone like Australia/Brisbane`,
+      });
+      return z.NEVER;
+    }
+    return zone;
+  });
+
 const Environment = z.object({
   // The port Node listens on inside the container. Only Caddy may reach it;
   // how, with Caddy running on the host, is settled in work package C8.
@@ -226,6 +241,18 @@ const Environment = z.object({
   // who must be an HRT admin (decision D7). It is never logged or echoed.
   HRT_URL: z.preprocess(unsetIfEmpty, serviceUrl("HRT_URL")),
   HRT_API_KEY: z.preprocess(unsetIfEmpty, secret("HRT_API_KEY")),
+
+  // Optional: the folder for the daily backups (backup.ts), the backups
+  // volume in a container (compose.yaml sets it). Unset, the API makes none.
+  BACKUP_DIR: z.preprocess(unsetIfEmpty, absolutePath("BACKUP_DIR").optional()),
+
+  // The daily backup runs at the first check after this hour (0 to 23) in
+  // this time zone (decision D38).
+  BACKUP_HOUR: wholeNumber("BACKUP_HOUR", { min: 0, max: 23, fallback: 1 }),
+  BACKUP_TIME_ZONE: z.preprocess(
+    unsetIfEmpty,
+    timeZone("BACKUP_TIME_ZONE").default("Australia/Brisbane"),
+  ),
 });
 
 export interface Config {
@@ -243,6 +270,14 @@ export interface Config {
   dashboardDir: string | null;
   hrtUrl: string;
   hrtApiKey: string;
+  // Null when BACKUP_DIR is unset.
+  backup: BackupConfig | null;
+}
+
+export interface BackupConfig {
+  dir: string;
+  hour: number;
+  timeZone: string;
 }
 
 export class ConfigError extends Error {
@@ -286,6 +321,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     dashboardDir: data.DASHBOARD_DIR ?? null,
     hrtUrl: data.HRT_URL,
     hrtApiKey: data.HRT_API_KEY,
+    backup:
+      data.BACKUP_DIR === undefined
+        ? null
+        : {
+            dir: data.BACKUP_DIR,
+            hour: data.BACKUP_HOUR,
+            timeZone: data.BACKUP_TIME_ZONE,
+          },
   };
 }
 

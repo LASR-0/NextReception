@@ -3,6 +3,7 @@ import { ConfigError } from "./config.js";
 import type { Database } from "./db.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import type { Logger } from "./logger.js";
+import { timeZoneNamed } from "./time-zone.js";
 
 // Settings an admin can change while the API runs (in the dashboard, later),
 // stored in the Setting table. Deployment settings that need a restart
@@ -35,18 +36,6 @@ const domain = (key: string) =>
     .string()
     .transform((value) => value.trim().toLowerCase())
     .pipe(z.string().regex(DOMAIN, `${key} must be a domain like example.org`));
-
-// The IANA time zone Node knows by this name, spelt as Node spells it, or
-// null for one it doesn't know.
-function timeZoneNamed(name: string): string | null {
-  try {
-    return new Intl.DateTimeFormat("en-AU", {
-      timeZone: name,
-    }).resolvedOptions().timeZone;
-  } catch {
-    return null;
-  }
-}
 
 // A JSON object from each state, as HRT writes it, to its IANA time zone,
 // e.g. {"QLD":"Australia/Brisbane"}. Stored with the states in capitals and

@@ -39,6 +39,7 @@ const config: Config = {
   dashboardDir: dist,
   hrtUrl: "unused",
   hrtApiKey: "unused",
+  backup: null,
 };
 
 let server: Server;

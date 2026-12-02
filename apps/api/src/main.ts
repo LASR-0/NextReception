@@ -1,6 +1,7 @@
 // The API's entry point: check the settings, open the database, check the
 // settings stored there, then serve.
 import { createApp } from "./app.js";
+import { checkBackupDir, createBackupRunner } from "./backup.js";
 import { loadBranding } from "./branding.js";
 import {
   ConfigError,
@@ -27,6 +28,7 @@ const branding = orExitOnConfigError(() => loadBranding(config));
 orExitOnConfigError(() => {
   checkDatabaseFile(config.databaseFile);
   if (config.dashboardDir !== null) checkDashboardDir(config.dashboardDir);
+  if (config.backup !== null) checkBackupDir(config.backup.dir);
 });
 const logger = createLogger({ level: config.logLevel });
 
@@ -68,6 +70,16 @@ const hrtSync = createSyncRunner({
   logger,
 });
 
+// The daily backup (backup.ts), when BACKUP_DIR is set.
+const backups =
+  config.backup === null
+    ? null
+    : createBackupRunner({
+        databaseFile: config.databaseFile,
+        backup: config.backup,
+        logger,
+      });
+
 const server = createApp(config, {
   logger,
   api: apiRoutes({ branding, hrtSync }),
@@ -79,11 +91,16 @@ const server = createApp(config, {
   }
   logger.info("API listening", { port: config.port });
   hrtSync.startSchedule();
+  if (backups === null) {
+    logger.info("Backups are off: BACKUP_DIR isn't set");
+  } else {
+    backups.startSchedule();
+  }
 });
 
-// Docker stops the container with SIGTERM: finish the requests in flight
-// and any running sync (which commits or rolls back), close the database,
-// then exit.
+// Docker stops the container with SIGTERM: finish the requests in flight,
+// any running sync (which commits or rolls back) and any running backup,
+// close the database, then exit.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
     logger.info("Stopping", { signal });
@@ -92,7 +109,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
         resolve();
       });
     });
-    Promise.all([requestsDone, hrtSync.stop()])
+    Promise.all([requestsDone, hrtSync.stop(), backups?.stop()])
       .then(() => db.$disconnect())
       .then(
         () => process.exit(0),

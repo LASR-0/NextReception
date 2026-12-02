@@ -46,6 +46,7 @@ const config: Config = {
   dashboardDir: null,
   hrtUrl: "unused",
   hrtApiKey: "unused",
+  backup: null,
 };
 const logger = createLogger({ level: "error", write: () => undefined });
 
