@@ -52,7 +52,7 @@ RUN pnpm --filter @nextreception/dashboard run build
 RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
     pnpm --filter @nextreception/api deploy --prod --ignore-scripts /deploy
-RUN mkdir -p /app/engines \
+RUN mkdir -p /app/engines /data \
  && cp -r /deploy/node_modules /deploy/package.json /app/ \
  && cp -r apps/api/dist apps/api/prisma apps/api/prisma.config.ts /app/ \
  && cp -r apps/dashboard/dist /app/dashboard \
@@ -66,6 +66,10 @@ WORKDIR /app
 # Owned by root and not writable by the app; the root filesystem is
 # read-only anyway (compose.yaml).
 COPY --from=build /app /app
+# The data volume's mount point, owned by the app's user: Docker gives a new,
+# empty named volume the ownership of the folder it's mounted on, so the
+# first start can create the database there.
+COPY --from=build --chown=65532:65532 /data /data
 ENV NODE_ENV=production \
     PORT=3000 \
     DASHBOARD_DIR=/app/dashboard \
@@ -74,5 +78,6 @@ ENV NODE_ENV=production \
 # Distroless's unprivileged user.
 USER 65532:65532
 EXPOSE 3000
-# The image's entrypoint is node.
-CMD ["dist/main.js"]
+# The image's entrypoint is node. start.js applies any new migrations to the
+# database (D35), then starts the API.
+CMD ["dist/start.js"]
