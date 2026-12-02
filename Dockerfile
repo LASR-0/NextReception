@@ -5,7 +5,7 @@
 #   docker compose build
 #
 # Behind a TLS-inspecting firewall, pass its root CA as the optional
-# `extra_ca` build secret (see compose.yaml). Without it, nothing changes.
+# `extra_ca` build secret (see compose.override.example.yaml). Without it, nothing changes.
 # Every step that downloads mounts it, because a secret isn't part of a
 # step's cache key.
 
@@ -52,7 +52,7 @@ RUN pnpm --filter @nextreception/dashboard run build
 RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
     pnpm --filter @nextreception/api deploy --prod --ignore-scripts /deploy
-RUN mkdir -p /app/engines /data \
+RUN mkdir -p /app/engines /data /backups \
  && cp -r /deploy/node_modules /deploy/package.json /app/ \
  && cp -r apps/api/dist apps/api/prisma apps/api/prisma.config.ts /app/ \
  && cp -r apps/dashboard/dist /app/dashboard \
@@ -66,10 +66,11 @@ WORKDIR /app
 # Owned by root and not writable by the app; the root filesystem is
 # read-only anyway (compose.yaml).
 COPY --from=build /app /app
-# The data volume's mount point, owned by the app's user: Docker gives a new,
+# The volumes' mount points, owned by the app's user: Docker gives a new,
 # empty named volume the ownership of the folder it's mounted on, so the
-# first start can create the database there.
+# first start can create the database there (and backups theirs).
 COPY --from=build --chown=65532:65532 /data /data
+COPY --from=build --chown=65532:65532 /backups /backups
 ENV NODE_ENV=production \
     PORT=3000 \
     DASHBOARD_DIR=/app/dashboard \

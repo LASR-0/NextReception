@@ -1,0 +1,20 @@
+# For building behind a TLS-inspecting firewall (one that re-signs HTTPS with
+# its own root CA). Copy this to compose.override.yaml, which Compose merges
+# in automatically and git ignores, and put a copy of a bundle holding that
+# CA beside it:
+#
+#   cp /etc/ssl/certs/ca-certificates.crt ./docker-ca-bundle.crt
+#
+# The copy has to sit in the project: Compose builds through buildx bake,
+# which refuses to read a file outside it. The Dockerfile only uses it while
+# building (npm, pnpm and Prisma's engine download); it isn't kept in the
+# image.
+services:
+  api:
+    build:
+      secrets:
+        - extra_ca
+
+secrets:
+  extra_ca:
+    file: ./docker-ca-bundle.crt

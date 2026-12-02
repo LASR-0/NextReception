@@ -1,0 +1,93 @@
+# NextReception on the shared server. Built there from the git checkout
+# (D32) and started with:
+#
+#   docker compose up --build -d
+#
+# Settings and secrets come from an env file outside the repo, mode 600
+# (D33): /etc/nextreception/nextreception.env unless NEXTRECEPTION_ENV_FILE
+# names another (D37). apps/api/.env.example lists every setting; this file
+# sets DATABASE_FILE and PORT itself.
+#
+# The variables in ${...} below can be set in the shell or in a .env file
+# beside this one (git ignores it). Behind a TLS-inspecting firewall, see
+# compose.override.example.yaml.
+name: nextreception
+
+services:
+  api:
+    build:
+      context: .
+    image: nextreception:local
+    restart: unless-stopped
+    # A small init as PID 1, so `docker stop` reaches Node even before the
+    # API sets up its own shutdown (while migrating).
+    init: true
+    # Let a running HRT sync finish (or roll back) before Docker kills it.
+    stop_grace_period: 30s
+
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    env_file:
+      - path: ${NEXTRECEPTION_ENV_FILE:-/etc/nextreception/nextreception.env}
+        required: true
+    # These win over the env file: the volume and the port below depend on
+    # them.
+    environment:
+      DATABASE_FILE: /data/nextreception.db
+      PORT: "3000"
+
+    # Caddy, on the host, reaches the API here. Only on 127.0.0.1 unless
+    # NEXTRECEPTION_ADDRESS says otherwise; either way, the API refuses any
+    # request without Caddy's secret header (D24).
+    ports:
+      - ${NEXTRECEPTION_ADDRESS:-127.0.0.1}:${NEXTRECEPTION_PORT:-3020}:3000
+    networks:
+      - nextreception
+    # So HRT_URL can name a port HRT publishes on the host, as
+    # http://host.docker.internal:<port>, if it's published on more than
+    # 127.0.0.1. Otherwise HRT_URL is HRT's own https address (D36).
+    extra_hosts:
+      - host.docker.internal:host-gateway
+
+    # The image gives both mount points to the app's user, and a new volume
+    # takes that ownership.
+    volumes:
+      - data:/data
+      - backups:/backups
+
+    # Distroless has no shell or curl, so Node asks /health, which also
+    # checks the database answers.
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - >-
+          fetch("http://127.0.0.1:3000/health", { signal: AbortSignal.timeout(4000) })
+          .then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # Migrations run before the API listens.
+      start_period: 60s
+      start_interval: 2s
+
+    # At most 5 files of 10 MB each.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+volumes:
+  data:
+  backups:
+
+networks:
+  nextreception:

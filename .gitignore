@@ -5,6 +5,9 @@ handover/
 .env
 .env.*
 !.env.example
+# The firewall override and its CA bundle (compose.override.example.yaml)
+compose.override.yaml
+docker-ca-bundle.crt
 
 # Node and pnpm
 node_modules/
