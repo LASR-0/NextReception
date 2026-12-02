@@ -7,9 +7,12 @@
 //     Everyone whose names contain each search (every word of it), with
 //     the names the sync used, their location and derived email.
 //
-//   pnpm --filter @nextreception/api people --preferred
+//   pnpm --filter @nextreception/api people --preferred [--logins]
 //     Everyone the sync gave a preferred name that differs from their legal
-//     one: the people whose derived email depends on that rule.
+//     one: the people whose derived email depends on that rule. With
+//     --logins, says for each whether HRT has a login for them and whether
+//     it matches; that asks HRT for its users, 1 of the key's daily
+//     requests.
 //
 //   pnpm --filter @nextreception/api people --mismatches
 //     Everyone whose derived email differs from their HRT login. Asks HRT
@@ -34,6 +37,33 @@ if (args.length === 0) {
 }
 const databaseFile = process.env.DATABASE_FILE ?? "";
 if (databaseFile === "") fail("DATABASE_FILE isn't set (see apps/api/.env).");
+
+// Each HRT login's email, by the HRT id of the employee it's linked to.
+// One request to HRT, so 1 of the key's daily allowance.
+async function hrtLogins(): Promise<Map<number, string>> {
+  const url = process.env.HRT_URL ?? "";
+  const key = process.env.HRT_API_KEY ?? "";
+  if (url === "" || key === "") {
+    fail("HRT_URL and HRT_API_KEY must be set (see apps/api/.env).");
+  }
+  say("Asking HRT for its users (1 of the key's daily requests)...");
+  const response = await fetch(`${url.replace(/\/+$/, "")}/api/users`, {
+    headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+    redirect: "manual",
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) fail(`HRT answered ${String(response.status)}.`);
+  const users = z
+    .array(z.object({ email: z.string(), employeeId: z.number().nullable() }))
+    .parse(await response.json());
+  const logins = new Map<number, string>();
+  for (const user of users) {
+    if (user.employeeId !== null) {
+      logins.set(user.employeeId, user.email.trim().toLowerCase());
+    }
+  }
+  return logins;
+}
 
 // Lowercased, without accents, so "José" matches "jose".
 const fold = (text: string) =>
@@ -67,33 +97,31 @@ try {
         person.firstName !== person.legalFirstName ||
         person.lastName !== person.legalLastName,
     );
+    const logins = args.includes("--logins") ? await hrtLogins() : null;
     say(
       `${String(preferred.length)} ${preferred.length === 1 ? "person has" : "people have"} a preferred name that differs from their legal one:`,
     );
-    for (const person of preferred) show(person);
+    for (const person of preferred) {
+      const email = logins?.get(person.hrtId);
+      show(
+        person,
+        logins === null
+          ? ""
+          : email === undefined
+            ? "\n    HRT login: none (check by hand)"
+            : email === person.derivedEmail
+              ? "\n    HRT login: matches"
+              : `\n    HRT login: differs (${email})`,
+      );
+    }
+    if (logins !== null) {
+      const unchecked = preferred.filter((p) => !logins.has(p.hrtId)).length;
+      say(
+        `${String(unchecked)} of them ${unchecked === 1 ? "has" : "have"} no HRT login, so only their real addresses can confirm the rule.`,
+      );
+    }
   } else if (args.includes("--mismatches")) {
-    const url = process.env.HRT_URL ?? "";
-    const key = process.env.HRT_API_KEY ?? "";
-    if (url === "" || key === "") {
-      fail("HRT_URL and HRT_API_KEY must be set (see apps/api/.env).");
-    }
-    say("Asking HRT for its users (1 of the key's daily requests)...");
-    const response = await fetch(`${url.replace(/\/+$/, "")}/api/users`, {
-      headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
-      redirect: "manual",
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (!response.ok) {
-      fail(`HRT answered ${String(response.status)}.`);
-    }
-    const users = z
-      .array(z.object({ email: z.string(), employeeId: z.number().nullable() }))
-      .parse(await response.json());
-    const login = new Map(
-      users
-        .filter((user) => user.employeeId !== null)
-        .map((user) => [user.employeeId, user.email.trim().toLowerCase()]),
-    );
+    const login = await hrtLogins();
     let compared = 0;
     const differing = people.filter((person) => {
       const email = login.get(person.hrtId);
