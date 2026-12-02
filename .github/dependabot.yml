@@ -1,6 +1,5 @@
 # Dependency update pull requests. Each one is reviewed and never
-# auto-merged. The Docker and Docker Compose entries are added in brief 1
-# work package F, with the Dockerfile and compose file.
+# auto-merged.
 version: 2
 
 updates:
@@ -28,3 +27,22 @@ updates:
       day: monday
     cooldown:
       default-days: 7
+
+  # Base images in the Dockerfile, and Trivy's image for the image workflow:
+  # new tags and new digests for the same tag. compose.yaml has no images
+  # of its own to update (it builds the Dockerfile; Caddy runs on the
+  # host), so Docker Compose has no entry.
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /.github/trivy
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    ignore:
+      # Node stays on 26 (the runtime image's name says 26); moving to the
+      # next even-numbered line is a decision, not an update.
+      - dependency-name: node
+        update-types: [version-update:semver-major]

@@ -1,0 +1,78 @@
+name: Image
+
+# Builds the image from the Dockerfile, as the server does (D32), and scans
+# it with Trivy. Weekly too, because new advisories arrive for an image that
+# hasn't changed.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Mondays, 06:00 in Brisbane.
+    - cron: "0 20 * * 0"
+  workflow_dispatch:
+
+# Read-only token: this workflow never writes to the repository or a
+# registry.
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-scan:
+    name: Build and scan the image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Actions are pinned by commit SHA, as in ci.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build --tag nextreception:ci .
+
+      # Trivy's own image, pinned by digest in .github/trivy/Dockerfile.
+      - name: Get Trivy
+        run: docker build --tag trivy:ci .github/trivy
+
+      # Trivy reads a saved copy of the image, so it needs no access to
+      # Docker itself.
+      - name: Save the image for Trivy
+        run: |
+          mkdir -p "$RUNNER_TEMP/scan" "$RUNNER_TEMP/trivy-cache"
+          docker save nextreception:ci --output "$RUNNER_TEMP/scan/image.tar"
+          cp .trivyignore "$RUNNER_TEMP/scan/.trivyignore"
+
+      # Every high and critical finding, fixed or not, in the log and the
+      # run's summary. This step never fails the run.
+      - name: Report high and critical findings
+        run: |
+          docker run --rm \
+            --volume "$RUNNER_TEMP/scan:/scan:ro" \
+            --volume "$RUNNER_TEMP/trivy-cache:/cache" \
+            trivy:ci image --input /scan/image.tar --cache-dir /cache \
+            --ignorefile /scan/.trivyignore \
+            --severity HIGH,CRITICAL --table-mode detailed --quiet \
+            | tee "$RUNNER_TEMP/scan/report.txt"
+          {
+            echo '### Trivy: high and critical findings'
+            echo '```'
+            cat "$RUNNER_TEMP/scan/report.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The gate: a critical finding with a fix available fails the run. One
+      # without a fix can't be acted on yet; the report above still shows it.
+      - name: Fail on a critical finding that has a fix
+        run: |
+          docker run --rm \
+            --volume "$RUNNER_TEMP/scan:/scan:ro" \
+            --volume "$RUNNER_TEMP/trivy-cache:/cache" \
+            trivy:ci image --input /scan/image.tar --cache-dir /cache \
+            --ignorefile /scan/.trivyignore --skip-db-update \
+            --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            --table-mode detailed --quiet

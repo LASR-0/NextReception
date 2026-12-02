@@ -65,7 +65,8 @@ engineStrict: true
 auditConfig:
   ignoreGhsas:
     # cross-spawn 7.0.x: command injection on Windows when spawning batch
-    # files (decision D26). Only ESLint uses it, in development, never on
-    # Windows. The fix (7.1.2) is under the 7-day delay until 6 Dec 2026:
-    # then update cross-spawn and remove this entry.
+    # files (decision D26). ESLint uses it in development, and the Prisma CLI
+    # in the image (through @prisma/dev), never on Windows. The fix (7.1.2)
+    # is under the 7-day delay until 6 Dec 2026: then update cross-spawn and
+    # remove this entry and .trivyignore's.
     - GHSA-ghv9-86vm-4v8m

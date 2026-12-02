@@ -1,0 +1,9 @@
+# Findings the image scan (.github/workflows/image.yml) skips, each with its
+# reason and an expiry date, after which the scan fails on it again.
+
+# cross-spawn 7.0.x: command injection on Windows when spawning batch files
+# (GHSA-ghv9-86vm-4v8m, decision D26). In the image through the Prisma CLI
+# (prisma, @prisma/dev, foreground-child); the image runs on Linux. The fix
+# (7.1.2) is under the 7-day delay until 6 Dec 2026: then update
+# cross-spawn and remove this entry and pnpm-workspace.yaml's.
+CVE-2026-137199 exp:2026-12-06

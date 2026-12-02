@@ -1,13 +1,12 @@
-# syntax=docker/dockerfile:1
 # NextReception's image (decisions D31, D35). Built on the server from a git
 # checkout (D32):
 #
 #   docker compose build
 #
 # Behind a TLS-inspecting firewall, pass its root CA as the optional
-# `extra_ca` build secret (see compose.override.example.yaml). Without it, nothing changes.
-# Every step that downloads mounts it, because a secret isn't part of a
-# step's cache key.
+# `extra_ca` build secret (see compose.override.example.yaml). Without it,
+# nothing changes. Every step that downloads mounts it, because a secret
+# isn't part of a step's cache key.
 
 # Build: Node 26.13.1 on Debian 13, pinned by digest (Dependabot updates it).
 FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS build
@@ -60,8 +59,9 @@ RUN mkdir -p /app/engines /data /backups \
  && chmod 0555 /app/engines/schema-engine
 
 # Runtime: distroless Node 26 on Debian 13 (Node, glibc and OpenSSL; no
-# shell, no package manager), pinned by digest.
-FROM gcr.io/distroless/nodejs26-debian13@sha256:13e3ac17e2911d238622fea7808a7a161ba6b33a41e542ded6e399387e1dbc84
+# shell, no package manager), pinned by digest. The tag is there for
+# Dependabot, which only updates a digest that has one.
+FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:13e3ac17e2911d238622fea7808a7a161ba6b33a41e542ded6e399387e1dbc84
 WORKDIR /app
 # Owned by root and not writable by the app; the root filesystem is
 # read-only anyway (compose.yaml).
