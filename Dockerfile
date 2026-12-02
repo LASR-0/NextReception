@@ -1,0 +1,78 @@
+# syntax=docker/dockerfile:1
+# NextReception's image (decisions D31, D35). Built on the server from a git
+# checkout (D32):
+#
+#   docker compose build
+#
+# Behind a TLS-inspecting firewall, pass its root CA as the optional
+# `extra_ca` build secret (see compose.yaml). Without it, nothing changes.
+# Every step that downloads mounts it, because a secret isn't part of a
+# step's cache key.
+
+# Build: Node 26.13.1 on Debian 13, pinned by digest (Dependabot updates it).
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS build
+SHELL ["/bin/sh", "-eu", "-c"]
+# Node 25 dropped Corepack, so pnpm comes from npm, at the version the
+# workspace names.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    npm install --global --ignore-scripts pnpm@11.29.0
+WORKDIR /repo
+ENV CHECKPOINT_DISABLE=1 XDG_CACHE_HOME=/repo/.cache
+
+# Dependencies first, so they're cached until a manifest or the lockfile
+# changes. Install scripts stay off: the workspace's settings refuse them
+# anyway, and the Prisma client is generated below, with its schema.
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY packages/contract/package.json packages/contract/
+COPY apps/api/package.json apps/api/
+COPY apps/dashboard/package.json apps/dashboard/
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    pnpm install --frozen-lockfile --ignore-scripts
+
+# Build the contract first: the API and the dashboard import its dist/.
+COPY tsconfig.base.json ./
+COPY packages/contract packages/contract
+COPY apps/api apps/api
+COPY apps/dashboard apps/dashboard
+RUN pnpm --filter @nextreception/contract run build
+# Generating the Prisma client also downloads Prisma's migration engine
+# (checksummed) into the cache; it's kept for the runtime image.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    pnpm --filter @nextreception/api run build
+RUN pnpm --filter @nextreception/dashboard run build
+
+# The API with production dependencies only (the Prisma CLI included, for
+# migrations at start, D35), then the built files beside it. Not --legacy:
+# that resolves afresh from the registry, while this derives the deploy's
+# lockfile from the workspace's and checks it against the supply-chain
+# policies, which reads the registry.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    pnpm --filter @nextreception/api deploy --prod --ignore-scripts /deploy
+RUN mkdir -p /app/engines \
+ && cp -r /deploy/node_modules /deploy/package.json /app/ \
+ && cp -r apps/api/dist apps/api/prisma apps/api/prisma.config.ts /app/ \
+ && cp -r apps/dashboard/dist /app/dashboard \
+ && cp "$(find .cache/prisma -type f -name schema-engine | head -n 1)" /app/engines/schema-engine \
+ && chmod 0555 /app/engines/schema-engine
+
+# Runtime: distroless Node 26 on Debian 13 (Node, glibc and OpenSSL; no
+# shell, no package manager), pinned by digest.
+FROM gcr.io/distroless/nodejs26-debian13@sha256:13e3ac17e2911d238622fea7808a7a161ba6b33a41e542ded6e399387e1dbc84
+WORKDIR /app
+# Owned by root and not writable by the app; the root filesystem is
+# read-only anyway (compose.yaml).
+COPY --from=build /app /app
+ENV NODE_ENV=production \
+    PORT=3000 \
+    DASHBOARD_DIR=/app/dashboard \
+    CHECKPOINT_DISABLE=1 \
+    PRISMA_SCHEMA_ENGINE_BINARY=/app/engines/schema-engine
+# Distroless's unprivileged user.
+USER 65532:65532
+EXPOSE 3000
+# The image's entrypoint is node.
+CMD ["dist/main.js"]

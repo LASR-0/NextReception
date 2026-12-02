@@ -1,0 +1,19 @@
+# Only what the image build needs goes to Docker. Everything else, and
+# anything secret, stays out.
+**
+!package.json
+!pnpm-workspace.yaml
+!pnpm-lock.yaml
+!tsconfig.base.json
+!packages/contract/**
+!apps/api/**
+!apps/dashboard/**
+
+# Inside those: never local settings, builds, dependencies or test output.
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/dist
+**/coverage
+apps/api/src/generated
