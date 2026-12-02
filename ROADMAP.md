@@ -9,8 +9,8 @@ Last updated: 2 Dec 2026
 ## Now
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
-- **Step:** work packages A and B done and pushed
-- **Next:** work package F (containers and runbook): F1 and F2a done; Work package F done (F6's workflow and CI's Caddy check run for the first time when Luke pushes), and D39 fixed. Next: the brief's acceptance checks on the server (Luke's senior), and what's left of E (the real HRT key). What's left of E needs the real HRT key
+- **Step:** work packages A to F built. E's code is done; its checks against the real HRT need the real key
+- **Next:** Luke pushes (the image workflow and CI's Caddy check then run for the first time); the first deploy and the brief's acceptance checks on the server (Luke's senior, following `deploy/runbook.md`); with the real HRT key, the first real sync, lead 4 and the 10-person email check
 
 ## Waiting on Luke
 
