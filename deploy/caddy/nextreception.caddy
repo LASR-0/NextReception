@@ -42,10 +42,10 @@ reception.example.org {
 			copy_headers X-User-Email X-User-Name
 		}
 
-		# 4. Change: the host port the API is published on. Plain HTTP/1.1:
-		# Caddy terminates TLS and HTTP/2. header_up replaces any
-		# X-Proxy-Secret a client sent.
-		reverse_proxy 127.0.0.1:3000 {
+		# 4. Change: the host port the API is published on (compose.yaml's
+		# NEXTRECEPTION_PORT, default 3020). Plain HTTP/1.1: Caddy terminates
+		# TLS and HTTP/2. header_up replaces any X-Proxy-Secret a client sent.
+		reverse_proxy 127.0.0.1:3020 {
 			header_up X-Proxy-Secret {env.NEXTRECEPTION_PROXY_SECRET}
 		}
 	}

@@ -19,6 +19,7 @@ Nothing in it faces the internet.
 | `apps/dashboard` | The staff dashboard: React, Vite and GitHub's Primer design system |
 | `packages/contract` | Zod schemas for every request and response, and the `openapi.json` generated from them |
 | `apps/kiosk-ios` | The iPad app, built in Xcode on a Mac (see its [README](apps/kiosk-ios/README.md)) |
+| `deploy` | The [runbook](deploy/runbook.md) for deploying and running it, and the Caddy site block |
 
 ## Requirements
 
@@ -67,6 +68,10 @@ These steps are for WSL2 on Windows. On Linux or macOS, start at step 2.
    ```
 
 If your editor runs on Windows (VS Code with the WSL extension, for example), open the folder from inside WSL so its terminals use the Linux Node. If a terminal still finds an older Node, run `nvm use` or restart the editor.
+
+## Deploying
+
+NextReception runs as one Docker container, built from this repository on the server, behind Caddy. The [runbook](deploy/runbook.md) covers the first deploy, updates, backups and restoring one, rotating secrets, and Node security releases.
 
 ## Commands
 

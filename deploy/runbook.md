@@ -1,0 +1,339 @@
+# NextReception runbook
+
+How to deploy NextReception on a server and keep it running. It assumes you're comfortable with Linux, Docker and Caddy, but not with this codebase.
+
+The commands assume the checkout is at `/opt/nextreception` and that you run Docker as root with `sudo`. Run every `docker compose` command from the checkout folder.
+
+**Contents**
+
+1. [How it fits together](#how-it-fits-together)
+2. [Before the first deploy](#before-the-first-deploy)
+3. [First deploy](#first-deploy)
+4. [Updating to a new version](#updating-to-a-new-version)
+5. [Watching the logs and alert lines](#watching-the-logs-and-alert-lines)
+6. [Backups and restoring one](#backups-and-restoring-one)
+7. [Rotating the HRT key](#rotating-the-hrt-key)
+8. [Rotating the proxy secret](#rotating-the-proxy-secret)
+9. [Applying a Node security release](#applying-a-node-security-release)
+10. [If the build can't download](#if-the-build-cant-download)
+
+## How it fits together
+
+- **One container**, `api`, built on the server from this repository. It serves the API and the staff dashboard on one port, runs as an unprivileged user (65532) with a read-only root filesystem, and keeps its data on two Docker volumes:
+  - `nextreception_data`: the SQLite database.
+  - `nextreception_backups`: the daily backups.
+- **Caddy, on the host**, terminates TLS, signs staff in through HRT (forward auth), and passes requests to the container's port. It adds a secret header to every request; the API refuses any request without it, so the port is useless to anyone who skips Caddy.
+- **HRT**, on the same server, is the source of people, departments and locations. The API reads it once a day with an API key.
+
+When the container starts, it applies any new database migrations, then serves. A backup is made once a day, and the HRT sync runs once a day.
+
+## Before the first deploy
+
+### What the server needs
+
+- **Docker Engine with Docker Compose 2.24 or later** (`docker compose version`).
+- **git**, to get and update the checkout.
+- **Caddy 2.11.2 or later**, running on the host as a systemd service, with an `EnvironmentFile` in its drop-in (for example `/etc/caddy/caddy.env`). Earlier versions pass on identity headers a browser forges.
+- **HRT**, running and reachable from the server.
+
+### What to arrange with others
+
+- **A hostname** for NextReception, and an internal DNS record pointing it at the server. Nothing faces the internet: use the internal DNS only.
+- **An HRT API key**, created by an HRT admin account. The key acts as its owner, so its owner must be an admin for the sync to read everyone.
+- **A higher daily limit for that key.** HRT's keys allow 10 requests a day by default. Each sync makes 4, so the default allows the daily sync and one "Sync now", and the next attempt that day fails with "HRT's daily limit for this key is used up". Ask HRT's maintainer to raise the key's limit, to 100 a day for example. It's a change to the key's row in HRT's database, not to HRT's code.
+- **NextReception's origin in HRT's `trustedOrigins`** (for example `https://reception.example.org`). HRT's maintainer adds it to HRT's configuration. Without it, sign-in works but people land on HRT afterwards instead of coming back to NextReception.
+- **The admins' email addresses**, as HRT knows them, and the email domain staff addresses use.
+
+## First deploy
+
+### 1. Get the code
+
+```sh
+sudo git clone https://github.com/LASR-0/NextReception.git /opt/nextreception
+cd /opt/nextreception
+```
+
+Check out the commit or tag you're deploying.
+
+### 2. Decide how the container reaches HRT
+
+From inside the container, `127.0.0.1` is the container itself, not the server. So `HRT_URL` is one of these:
+
+- **`http://host.docker.internal:<port>`**, HRT's port on the host. This works only if HRT's port is published on more than `127.0.0.1`. Check with:
+
+  ```sh
+  sudo ss -ltnp | grep ':5844'
+  ```
+
+  `0.0.0.0:5844`, `*:5844` or `[::]:5844` means it will work; `127.0.0.1:5844` means it won't. A host firewall (ufw, for example) can also block traffic from Docker's networks to the host.
+- **HRT's own `https://` address**, the way a browser reaches it. This works whatever HRT binds to, but only if the server resolves that name from inside Docker, and HRT's API isn't behind forward auth. If it is, the sync fails with "HRT redirected the sync, probably to its sign-in page".
+
+You can test the choice once the container is running (step 6).
+
+### 3. Write the env file
+
+The settings and secrets live in an env file outside the repository, readable only by root:
+
+```sh
+sudo install -d -m 700 /etc/nextreception
+sudo install -m 600 apps/api/.env.example /etc/nextreception/nextreception.env
+sudo editor /etc/nextreception/nextreception.env
+```
+
+`apps/api/.env.example` explains every setting. Set at least:
+
+| Setting | Value |
+| --- | --- |
+| `AUTH_EMAIL_HEADER`, `AUTH_NAME_HEADER` | The headers HRT's forward auth sets: `X-User-Email` and `X-User-Name` |
+| `ADMIN_EMAILS` | The admins, comma-separated |
+| `PROXY_SECRET` | A new secret: `openssl rand -hex 32`. Caddy gets the same value (step 5) |
+| `PUBLIC_ORIGIN` | `https://` and the hostname, with no path |
+| `ORGANISATION_NAME` | Shown in the dashboard's header |
+| `HRT_URL` | From step 2 |
+| `HRT_API_KEY` | The key from HRT |
+| `EMAIL_DOMAIN` | The domain of staff email addresses |
+
+Leave `DATABASE_FILE`, `BACKUP_DIR` and `PORT` as they are: `compose.yaml` sets them itself.
+
+If you keep the env file somewhere else, or run Docker as a user other than root, see the variables below.
+
+### 4. Build and start the container
+
+```sh
+sudo docker compose up --build -d
+sudo docker compose ps
+```
+
+Within a minute, `ps` should show the container as `healthy`. The first build takes a few minutes.
+
+`compose.yaml` reads these variables from the shell, or from a `.env` file beside it (git ignores it):
+
+| Variable | Default | What it's for |
+| --- | --- | --- |
+| `NEXTRECEPTION_ENV_FILE` | `/etc/nextreception/nextreception.env` | The env file |
+| `NEXTRECEPTION_PORT` | `3020` | The host port Caddy reaches the API on |
+| `NEXTRECEPTION_ADDRESS` | `127.0.0.1` | The host address that port is published on |
+
+The proxy secret, not the address, is what keeps others out. Even if the port is published more widely, the API refuses every request that didn't come through Caddy.
+
+If the env file is missing, Compose stops and names the path. If a setting is missing or malformed, the container exits and its log names the setting:
+
+```sh
+sudo docker compose logs api
+```
+
+### 5. Add the site to Caddy
+
+1. Add the proxy secret to Caddy's environment file (for example `/etc/caddy/caddy.env`), with the same value as `PROXY_SECRET`:
+
+   ```sh
+   NEXTRECEPTION_PROXY_SECRET=<the same value as PROXY_SECRET>
+   ```
+
+2. Copy the site block from `deploy/caddy/nextreception.caddy` into the Caddyfile, and change the three marked values: the hostname, HRT's forward-auth address, and the API's host port (`3020` unless you changed `NEXTRECEPTION_PORT`). Add the TLS settings your other sites use.
+3. Check the Caddyfile, then **restart** Caddy. A reload doesn't read the environment file again, so the new secret would be missing:
+
+   ```sh
+   sudo caddy validate --config /etc/caddy/Caddyfile
+   sudo systemctl restart caddy
+   ```
+
+   Restarting interrupts the other sites for a moment.
+
+If Caddy is missing the secret, the API refuses every request with "This server only answers requests passed on by its proxy". That's on purpose: a mistake here fails closed.
+
+### 6. Check it works
+
+On the server:
+
+```sh
+# The container is healthy, migrated, backed up and synced.
+sudo docker compose ps
+sudo docker compose logs api | grep -E 'Database (migrated|up to date)|backed up|HRT sync'
+
+# HRT is reachable from the container (prints an HTTP status, or why not).
+sudo docker compose exec api /nodejs/bin/node -e \
+  'fetch(process.env.HRT_URL).then((r) => console.log(r.status), (e) => console.log(e.cause?.code ?? e.message))'
+
+# Skipping Caddy is refused, even with an identity header: expect 403.
+curl -s -o /dev/null -w '%{http_code}\n' -H 'X-User-Email: someone@example.org' http://127.0.0.1:3020/api/me
+```
+
+In a browser, at NextReception's address:
+
+1. You're sent to sign in, and come back to NextReception afterwards (if you land on HRT, its `trustedOrigins` is missing NextReception's origin).
+2. The header shows the organisation's name.
+3. The People page says when HRT was last synced. As an admin, press **Sync now**: it should finish with the counts of what changed.
+4. Signed in as someone who isn't an admin, there's no **Sync now**.
+5. In the browser's developer tools, the console shows no content security policy errors.
+
+To check the Caddy block itself against a real Caddy, with forged headers, run `deploy/caddy/test/check.sh` on a development machine (see the comment at its top).
+
+## Updating to a new version
+
+```sh
+cd /opt/nextreception
+sudo git pull
+sudo docker compose up --build -d
+sudo docker compose logs --since 10m api
+```
+
+The container applies any new migrations before it serves; the log says "Database migrated" with their names, or "Database up to date". If a migration fails, the container logs an alert line (below), exits and restarts, and the database is left as it was or with the migration marked as failed.
+
+The data and backups volumes are kept. Never run `docker compose down -v`: `-v` deletes them.
+
+## Watching the logs and alert lines
+
+The API logs one JSON object per line. Docker keeps up to 5 files of 10 MB each:
+
+```sh
+sudo docker compose logs -f api
+```
+
+Problems that need someone's attention are logged at level `error` with an `alert` field. Until NextReception can send email, check for them every day:
+
+```sh
+sudo docker compose logs --since 24h api | grep '"alert":'
+```
+
+| Alert | Meaning | What to do |
+| --- | --- | --- |
+| `hrt_sync_failed` | The HRT sync failed, so nothing changed. `reason` and `message` say why: `refused_key` (check `HRT_API_KEY`), `not_admin` (the key's owner isn't an HRT admin), `rate_limited` (the key's daily limit is used up, see [Before the first deploy](#what-to-arrange-with-others)), `unreachable`, `timed_out` or `redirected` (check `HRT_URL`, step 2), `http_error` or `unexpected_answer` (HRT answered something the sync doesn't understand) | Fix the cause, then press **Sync now**. Otherwise the sync tries again 6 hours later |
+| `backup_failed` | The daily backup failed | Check the volume has space; the backup is tried again every hour |
+| `migration_failed` | A migration failed at startup, so the container exits and restarts | Read `reason`. Restore a backup, or roll back to the previous version, and ask a developer |
+| `repeated_errors` | 5 or more server errors (500s) within 10 minutes. Logged at most once an hour | Look at the `Request failed` lines just before it for the cause |
+
+## Backups and restoring one
+
+Once a day, at the first hourly check after 01:00 (`BACKUP_HOUR` in `BACKUP_TIME_ZONE`, default Australia/Brisbane), the API copies the database into the backups volume, as `nextreception-<UTC time>.db`, and keeps the newest 14. A backup missed while the container was down is made at the next check, including at startup. Each copy is checked before it's kept.
+
+The backups volume is on the server's disk at:
+
+```sh
+sudo docker volume inspect nextreception_backups --format '{{ .Mountpoint }}'
+```
+
+Point the server's own backup job at that folder, to take copies off the server. Each backup appears under its final name only once it's complete, so the job never takes a half-written file.
+
+### Restoring a backup
+
+1. Stop the API:
+
+   ```sh
+   cd /opt/nextreception
+   sudo docker compose stop api
+   ```
+
+2. If the backup isn't in the backups volume (for example, a copy from the server's backup job), copy it in:
+
+   ```sh
+   sudo docker compose cp ./nextreception-20261201T150003Z.db api:/backups/
+   ```
+
+3. Restore it, naming the file. This keeps the current database as `before-restore-<time>.db` files in the backups volume, copies the backup over the database, and deletes the old database's `-wal` and `-shm` files. Those must go: SQLite would otherwise apply the old database's unsaved changes to the restored one.
+
+   ```sh
+   sudo docker compose run --rm --no-deps -e BACKUP=nextreception-20261201T150003Z.db \
+     --entrypoint /nodejs/bin/node api -e '
+       const fs = require("fs");
+       const from = "/backups/" + process.env.BACKUP;
+       if (!process.env.BACKUP || !fs.existsSync(from)) throw new Error("No such backup: " + from);
+       const db = "/data/nextreception.db";
+       const stamp = new Date().toISOString().replace(/[-:.]/g, "");
+       for (const end of ["", "-wal", "-shm"]) {
+         if (fs.existsSync(db + end)) fs.copyFileSync(db + end, "/backups/before-restore-" + stamp + ".db" + end);
+       }
+       fs.copyFileSync(from, db);
+       for (const end of ["-wal", "-shm"]) fs.rmSync(db + end, { force: true });
+       console.log("Restored " + process.env.BACKUP);'
+   ```
+
+4. Start the API, and check it's healthy:
+
+   ```sh
+   sudo docker compose up -d
+   sudo docker compose ps
+   sudo docker compose logs --since 5m api
+   ```
+
+   The log says "Database up to date", or "Database migrated" if the backup is older than the latest migrations. Changes made since the backup was taken are gone; the next HRT sync brings people and departments up to date again.
+
+The `before-restore-` files aren't removed automatically: delete them once you're sure.
+
+## Rotating the HRT key
+
+1. In HRT, signed in as the admin who'll own it, create a new API key. Ask HRT's maintainer to raise its daily limit, as for the first key.
+2. Put it in the env file as `HRT_API_KEY`.
+3. Recreate the container, so it starts with the new key (`restart` would keep the old one):
+
+   ```sh
+   sudo docker compose up -d
+   ```
+
+4. On the People page, press **Sync now**, and check it finishes.
+5. Delete the old key in HRT.
+
+## Rotating the proxy secret
+
+The proxy secret is in two places, which must match: `PROXY_SECRET` in the env file, and `NEXTRECEPTION_PROXY_SECRET` in Caddy's environment file.
+
+1. Make a new one: `openssl rand -hex 32`.
+2. Put it in both files.
+3. Restart Caddy and recreate the container, one straight after the other. Between the two, requests are refused:
+
+   ```sh
+   sudo systemctl restart caddy
+   sudo docker compose up -d
+   ```
+
+## Applying a Node security release
+
+Apply a critical Node security release within 48 hours, and others within a week. Dependabot proposes new base images only after a 7-day cooldown, so for a security release, update them by hand:
+
+1. Note the new Node 26 version, for example `26.13.2`, and find the new images' digests:
+
+   ```sh
+   docker buildx imagetools inspect node:26.13.2-trixie-slim --format '{{ json .Manifest.Digest }}'
+   docker buildx imagetools inspect gcr.io/distroless/nodejs26-debian13:latest --format '{{ json .Manifest.Digest }}'
+   ```
+
+2. Check the distroless image already has the new Node (it can take a day or two after Node's release). It should print the new version:
+
+   ```sh
+   docker run --rm gcr.io/distroless/nodejs26-debian13@<digest> --version
+   ```
+
+3. In a branch, update both `FROM` lines in the `Dockerfile` (tag and digest), and the Node version everywhere else it's written (`git grep -n 26.13.1`: `.nvmrc`, the README and `CLAUDE.md`).
+4. Open a pull request. CI builds and scans the new image. Merge when it passes.
+5. On the server, [update](#updating-to-a-new-version), then check the running version:
+
+   ```sh
+   sudo docker compose exec api /nodejs/bin/node --version
+   ```
+
+## If the build can't download
+
+**Behind a firewall that inspects TLS** (one that re-signs HTTPS with its own root CA), npm and pnpm fail with "self-signed certificate in certificate chain". Give the build that CA, as `compose.override.example.yaml` describes:
+
+```sh
+cp compose.override.example.yaml compose.override.yaml
+cp /etc/ssl/certs/ca-certificates.crt ./docker-ca-bundle.crt
+sudo docker compose up --build -d
+```
+
+The CA is only used while building; it isn't kept in the image. Git ignores both copies.
+
+**If the base images won't download** (for example, a network that cuts large downloads), pull them on another machine, by the exact digests in the `Dockerfile`, and carry them over:
+
+```sh
+# On a machine that can download them:
+docker pull node:26.13.1-trixie-slim@sha256:<digest from the Dockerfile>
+docker pull gcr.io/distroless/nodejs26-debian13:latest@sha256:<digest from the Dockerfile>
+docker save node@sha256:<digest> gcr.io/distroless/nodejs26-debian13@sha256:<digest> -o base-images.tar
+
+# On the server:
+sudo docker load -i base-images.tar
+sudo docker compose up --build -d
+```
+
+The build uses images already on the server when their digests match, even untagged. This was tested with Docker's containerd image store; `docker info` shows `driver-type io.containerd.snapshotter.v1` when that's the one in use.

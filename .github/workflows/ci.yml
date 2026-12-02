@@ -62,5 +62,11 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # The Caddy site block (deploy/caddy) against a real Caddy, in Docker,
+      # and the API: forged identity headers never reach the API, and the API
+      # refuses anything that skips Caddy.
+      - name: Check the Caddy site block
+        run: deploy/caddy/test/check.sh
+
       - name: Audit dependencies (fails on high or critical)
         run: pnpm audit --audit-level high

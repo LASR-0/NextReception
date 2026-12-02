@@ -26,7 +26,7 @@ trap cleanup EXIT
 
 # The site block as shipped, pointed at this test's ports.
 sed -e 's/127\.0\.0\.1:5844/127.0.0.1:15844/' \
-  -e 's/127\.0\.0\.1:3000/127.0.0.1:13000/' \
+  -e 's/127\.0\.0\.1:3020/127.0.0.1:13000/' \
   deploy/caddy/nextreception.caddy >"$WORK/site.caddy"
 cp deploy/caddy/test/stand-in-sso.caddy "$WORK/"
 cat >"$WORK/Caddyfile" <<CADDY
@@ -55,14 +55,19 @@ start_caddy() {
   exit 1
 }
 
+# Started as the container starts it (start.ts migrates a new database in
+# the work folder first). Nothing answers at HRT_URL, so the startup sync
+# fails and logs that; it doesn't matter here.
 echo "Starting the API on 13000"
 (
   cd apps/api
-  PORT=13000 LOG_LEVEL=warn AUTH_EMAIL_HEADER=X-User-Email \
-    AUTH_NAME_HEADER=X-User-Name ADMIN_EMAILS=admin@example.org \
-    PUBLIC_ORIGIN="$ORIGIN" PROXY_SECRET="$SECRET" \
-    ORGANISATION_NAME="Example Org" \
-    exec setsid node_modules/.bin/tsx --conditions=development src/main.ts
+  PORT=13000 LOG_LEVEL=warn DATABASE_FILE="$WORK/nextreception.db" \
+    AUTH_EMAIL_HEADER=X-User-Email AUTH_NAME_HEADER=X-User-Name \
+    ADMIN_EMAILS=admin@example.org PUBLIC_ORIGIN="$ORIGIN" \
+    PROXY_SECRET="$SECRET" ORGANISATION_NAME="Example Org" \
+    HRT_URL=http://127.0.0.1:9 HRT_API_KEY="$(openssl rand -hex 24)" \
+    EMAIL_DOMAIN=example.org \
+    exec setsid node_modules/.bin/tsx --conditions=development src/start.ts
 ) >"$WORK/api.log" 2>&1 &
 API_PID=$!
 for _ in $(seq 1 40); do
