@@ -7,6 +7,10 @@
 //     Everyone whose names contain each search (every word of it), with
 //     the names the sync used, their location and derived email.
 //
+//   pnpm --filter @nextreception/api people --preferred
+//     Everyone the sync gave a preferred name that differs from their legal
+//     one: the people whose derived email depends on that rule.
+//
 //   pnpm --filter @nextreception/api people --mismatches
 //     Everyone whose derived email differs from their HRT login. Asks HRT
 //     for its users: 1 of the key's daily requests.
@@ -25,7 +29,7 @@ const fail = (text: string): never => {
 const args = process.argv.slice(2);
 if (args.length === 0) {
   fail(
-    'Give one or more names to search for, e.g. `people smith "jo bloggs"`, or --mismatches.',
+    'Give one or more names to search for, e.g. `people smith "jo bloggs"`, or --preferred, or --mismatches.',
   );
 }
 const databaseFile = process.env.DATABASE_FILE ?? "";
@@ -57,7 +61,17 @@ try {
     }
   };
 
-  if (args.includes("--mismatches")) {
+  if (args.includes("--preferred")) {
+    const preferred = people.filter(
+      (person) =>
+        person.firstName !== person.legalFirstName ||
+        person.lastName !== person.legalLastName,
+    );
+    say(
+      `${String(preferred.length)} ${preferred.length === 1 ? "person has" : "people have"} a preferred name that differs from their legal one:`,
+    );
+    for (const person of preferred) show(person);
+  } else if (args.includes("--mismatches")) {
     const url = process.env.HRT_URL ?? "";
     const key = process.env.HRT_API_KEY ?? "";
     if (url === "" || key === "") {
