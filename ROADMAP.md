@@ -10,7 +10,7 @@ Last updated: 3 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A to F built. E's code is done; its checks against the real HRT need the real key
-- **Next:** brief 1's local checks against the real HRT are done (3 Dec) but for Luke looking up 5 preferred-name people with no HRT login (lead 12, optional: 47 of 50 logins already match); the on-server acceptance checks wait for the deployment (runbook). **Brief 2** (sites, kiosk buttons, questions, department contacts; `handover/briefs/02-sites-buttons-questions-contacts.md`, local): section 8 confirmed by Luke on 3 Dec (D43 to D55); lead 1 checked 3 Dec (D56 unions, D57 config built for the kiosk's version); the commit map below drafted 3 Dec, agreed by Luke on 3 Dec with all four proposals; work package A (schema), B1 and B2 done, next B3 (lead 3, the icon presets, first). Also due: 6 Dec, update cross-spawn (D26); on or after 7 Dec, Node 26.14.0 as one change (D41)
+- **Next:** brief 1's local checks against the real HRT are done (3 Dec) but for Luke looking up 5 preferred-name people with no HRT login (lead 12, optional: 47 of 50 logins already match); the on-server acceptance checks wait for the deployment (runbook). **Brief 2** (sites, kiosk buttons, questions, department contacts; `handover/briefs/02-sites-buttons-questions-contacts.md`, local): section 8 confirmed by Luke on 3 Dec (D43 to D55); lead 1 checked 3 Dec (D56 unions, D57 config built for the kiosk's version); the commit map below drafted 3 Dec, agreed by Luke on 3 Dec with all four proposals; work package A (schema), B1 and B2 done; lead 3 checked 3 Dec (D58), with D59 (publish) and D60 (descriptions required) from the designs; next A5, then B3. Also due: 6 Dec, update cross-spawn (D26); on or after 7 Dec, Node 26.14.0 as one change (D41)
 
 ## Waiting on Luke
 
@@ -72,6 +72,9 @@ Last updated: 3 Dec 2026
 | D55 | Brief 2 decision 7: a new site's defaults | Decided 3 Dec: name from the location; end-of-day sign-out 23:59; no reminder; returning visitors remembered 90 days (Vicki to confirm, with the notice wording); welcome text, start button label and notice empty until set | Decided 3 Dec |
 | D56 | Brief 2 lead 1: how `KioskConfig` models button and field types | Decided 3 Dec: per-type schemas joined by `oneOf` with a `type` discriminator (Swift enums with a case per type), not one flat schema with optionals | Decided 3 Dec |
 | D57 | Brief 2 lead 1: a kiosk app older than the API. One unknown button type or enum value fails the whole `KioskConfig` | Decided 3 Dec: the kiosk sends the configuration version it reads, and the API builds `KioskConfig` for that version, leaving out what it can't show. Every button type, field type and enum value the kiosk sees records the version that introduced it (all 1 now). Brief 2 builds the filtering and the admin preview takes the version; the kiosk's header comes with its route in brief 3 | Decided 3 Dec |
+| D58 | Brief 2 lead 3: the icon presets | Decided 3 Dec: ten presets, named in UPPER_SNAKE like the contract's other enums: the designs' five (BRIEFCASE, PEOPLE, PACKAGE, INFO, SIGN_OUT) and PERSON, TOOLS, CALENDAR, QUESTION, ID_BADGE. Each names an Octicon (all found in 19.43.0) and an SF Symbol (from Apple's naming; **Luke to confirm in the SF Symbols app on the Mac**). More can be added later safely (D57) | Decided 3 Dec; SF Symbols to confirm |
+| D59 | The Kiosk setup designs publish changes ("Changes go live when you publish", Discard, Publish to kiosk); the data model and brief 2 had every save go live | Decided 3 Dec: admins edit the configuration tables; Publish stores the site's whole setup (F2's setup file) as a snapshot, and the kiosk reads its configuration from it; Discard restores the tables from it (F3's import). One new table (A5) and F5 | Decided 3 Dec |
+| D60 | A button's description: required in the KioskButton design ("interviews showed visitors guessing between buttons"), optional in the data model | Decided 3 Dec: required on every button except SIGN_OUT, a rule D1 checks | Decided 3 Dec |
 | D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
 Needs live access (Luke): lead 4 (state values; also whether HRT has a location -1, see the 1 Dec log), lead 5 (the live Caddy block: Luke gathering Caddy version, config, networks, TLS and hostname from the server), lead 12 (sample of real emails).
@@ -201,9 +204,10 @@ Drafted 3 Dec; Luke agreed it on 3 Dec with every proposal below. Small commits,
 | # | Commit | Proves | Status |
 | --- | --- | --- | --- |
 | A1 | Site: the data model's fields, with `themeMode` (D47) for `theme`; `showSignOutButton`, `wakeEnabled`, `idleTimeoutSeconds` (D46); `receptionPhone` (D50). No logo or background columns until uploads (D44). `locationId` unique, refusing a Location delete. `signOutReminderAt` is null when off | A second site for one location is refused; a delete that would orphan a site is refused | done `3de9190` |
-| A2 | Button and ButtonField, with their enums (type, host scope, field type); `colours` Json; `iconPreset` text, checked by the contract; `deliveryDirections` (D52); no `iconFileId` (D44) | The data model's fields round-trip; an unknown enum value is refused by the client  done `935ceba` |
+| A2 | Button and ButtonField, with their enums (type, host scope, field type); `colours` Json; `iconPreset` text, checked by the contract; `deliveryDirections` (D52); no `iconFileId` (D44) | The data model's fields round-trip; an unknown enum value is refused by the client | done `935ceba` |
 | A3 | ButtonRecipient (role RECIPIENT or FALLBACK; a person once per role on a button) and DeliveryCompany (no logo, D44) | Both refuse a delete leaving rows pointing at nothing | done `15045e3` |
-| A4 | DepartmentContact (unique site, department and person) and SiteHiddenDepartment (D48) | A contact can't be listed twice; hiding at one site leaves the other  done `f7c4b3f` |
+| A4 | DepartmentContact (unique site, department and person) and SiteHiddenDepartment (D48) | A contact can't be listed twice; hiding at one site leaves the other | done `f7c4b3f` |
+| A5 | PublishedSiteSetup (D59): one per site, the published setup (JSON, F2's schema), when and by whom. Added 3 Dec | One snapshot per site; refuses a delete of its site | planned |
 
 ### B. Contract
 
@@ -211,43 +215,44 @@ Drafted 3 Dec; Luke agreed it on 3 Dec with every proposal below. Small commits,
 | --- | --- | --- | --- |
 | B1 | A contract test for the Swift client (lead 1): no named schema is nullable, no nullable reference to one (`allOf` or `anyOf` with `null`), no other union with `null`, no union of literals, no number enum or single-value integer enum (zod writes `z.literal([30, 60, 120])` as `enum: [30]`) | Each bad form, written in zod and put through zod-to-openapi, fails; the forms that work pass | done `55c4ff6` |
 | B2 | Request bodies: `parseBody(schema, body)` in the API, giving 400 `bad_request` with `details` (`{ path, rule }`, question 2) on `ErrorResponse`; request schemas are `z.strictObject`; our own rules are refinements with `params: { rule }` and their own sentence | A wrong type, a missing field and an unknown field are refused, each naming it; nothing sent is echoed | done `0354536` |
-| B3 | Shared pieces: local time `HH:MM`, IANA time zone, plain admin text (trimmed, a length limit, no control characters), colours, and the enums. Icon presets from lead 3 (each found in both Octicons and SF Symbols, before this commit) | `25:00`, `9am`, an unknown zone and a control character are refused |
-| B4 | `KioskConfig` (D56): the site's home screen and its active buttons in order, with fields and active couriers; no emails, internal names or recipients. The version list (D57): each type and enum value with the version that introduced it. `openapi.json` regenerated | The schema refuses an email or `internalName`; every type and value has a version |
+| B3 | Shared pieces: local time `HH:MM`, IANA time zone, plain admin text (trimmed, a length limit, no control characters), colours, and the enums. the icon presets (D58), each with its Octicon and SF Symbol name | `25:00`, `9am`, an unknown zone and a control character are refused | planned |
+| B4 | `KioskConfig` (D56): the site's home screen and its active buttons in order, with fields and active couriers; no emails, internal names or recipients. The version list (D57): each type and enum value with the version that introduced it. `openapi.json` regenerated | The schema refuses an email or `internalName`; every type and value has a version | planned |
 
 ### C. Sites
 
 | # | Commit | Proves | Status |
 | --- | --- | --- | --- |
-| C1 | `GET /api/sites` and `POST /api/sites` from a location: active and synced only, D55's defaults, the time zone from the location's | Acceptance: the location's time zone; a second site refused; a left-out location refused; 403 for staff; a cross-origin POST refused |
-| C2 | `GET` and `PATCH /api/sites/:id`: the site's settings, with the rules (times, zone, text; D46's rule that a site keeps a way to sign out) | Acceptance: bad times or zone refused naming the field; turning sign-out off with no SIGN_OUT button refused; nothing saved on a refusal, no audit event |
-| C3 | `DELETE /api/sites/:id` while it has no buttons | A site with a button is refused |
+| C1 | `GET /api/sites` and `POST /api/sites` from a location: active and synced only, D55's defaults, the time zone from the location's | Acceptance: the location's time zone; a second site refused; a left-out location refused; 403 for staff; a cross-origin POST refused | planned |
+| C2 | `GET` and `PATCH /api/sites/:id`: the site's settings, with the rules (times, zone, text; D46's rule that a site keeps a way to sign out) | Acceptance: bad times or zone refused naming the field; turning sign-out off with no SIGN_OUT button refused; nothing saved on a refusal, no audit event | planned |
+| C3 | `DELETE /api/sites/:id` while it has no buttons | A site with a button is refused | planned |
 
 ### D. Buttons, questions, recipients and couriers
 
 | # | Commit | Proves | Status |
 | --- | --- | --- | --- |
-| D1 | The button rules (brief section 4) as one function over a whole button, giving every broken rule | A test per rule: a button breaking it is refused, naming the rule |
-| D2 | `GET /api/sites/:id/buttons`, `POST`, `GET` and `PUT /api/buttons/:id`, saved whole (question 1); recipients and contacts any person (D49), someone made inactive by the sync listed and flagged | Acceptance: each rule refused through the route with nothing saved and no event; an inactive recipient flagged; field ids kept on a save |
-| D3 | Reorder a site's buttons (the whole order), deactivate and reactivate, delete (D54); at most one SIGN_OUT per site | An order leaving out or repeating a button is refused; positions 0, 1, 2… |
-| D4 | Copy a button to another site: fields, couriers, recipients and colours, new ids, at the end of that site's list | Acceptance: identical but for ids; one audit event; a second SIGN_OUT refused |
-| D5 | `GET /api/people?query=`: search for recipients and contacts, a site's own people first (D49), inactive people marked | The site's people come first; nothing beyond names, department and location |
+| D1 | The button rules (brief section 4) as one function over a whole button, giving every broken rule | A test per rule: a button breaking it is refused, naming the rule | planned |
+| D2 | `GET /api/sites/:id/buttons`, `POST`, `GET` and `PUT /api/buttons/:id`, saved whole (question 1); recipients and contacts any person (D49), someone made inactive by the sync listed and flagged | Acceptance: each rule refused through the route with nothing saved and no event; an inactive recipient flagged; field ids kept on a save | planned |
+| D3 | Reorder a site's buttons (the whole order), deactivate and reactivate, delete (D54); at most one SIGN_OUT per site | An order leaving out or repeating a button is refused; positions 0, 1, 2… | planned |
+| D4 | Copy a button to another site: fields, couriers, recipients and colours, new ids, at the end of that site's list | Acceptance: identical but for ids; one audit event; a second SIGN_OUT refused | planned |
+| D5 | `GET /api/people?query=`: search for recipients and contacts, a site's own people first (D49), inactive people marked | The site's people come first; nothing beyond names, department and location | planned |
 
 ### E. Department contacts
 
 | # | Commit | Proves | Status |
 | --- | --- | --- | --- |
-| E1 | `GET /api/sites/:id/departments`: every active department, nested, with its contacts, custom or its HRT managers (marked as HRT's), and whether it's hidden. Lead 5: the departments with no linked manager listed for Luke | Acceptance: managers shown as HRT's when no custom contacts |
-| E2 | `PUT` a department's contacts at a site (replace) and `DELETE` them (back to the managers) | Acceptance: custom contacts replace the managers at that site only; reset brings them back |
-| E3 | Hide and show a department at a site (D48) | Acceptance: a hidden department stays in this list |
+| E1 | `GET /api/sites/:id/departments`: every active department, nested, with its contacts, custom or its HRT managers (marked as HRT's), and whether it's hidden. Lead 5: the departments with no linked manager listed for Luke | Acceptance: managers shown as HRT's when no custom contacts | planned |
+| E2 | `PUT` a department's contacts at a site (replace) and `DELETE` them (back to the managers) | Acceptance: custom contacts replace the managers at that site only; reset brings them back | planned |
+| E3 | Hide and show a department at a site (D48) | Acceptance: a hidden department stays in this list | planned |
 
 ### F. Setting a site up
 
 | # | Commit | Proves | Status |
 | --- | --- | --- | --- |
-| F1 | Building `KioskConfig` for a site and a version (D57): a button of a newer type, or with a field of a newer type, is left out; a newer icon preset becomes none. `GET /api/sites/:id/kiosk-config?version=` for admins | Acceptance: no email addresses or internal names; a hidden department left out; with a stand-in version 2 type, version 1 doesn't see it |
-| F2 | The setup file: a contract schema for a whole site (settings, buttons, contacts, hidden departments), with people by email (question 3); export | An export parses against the schema |
-| F3 | `site-setup export` and `import` (D43), on stdin and stdout so the files stay outside the repo; import is a dry run with a summary unless `--apply`, then replaces the site's setup in one transaction with one audit event, naming the admin given with `--as` (who must be in `ADMIN_EMAILS`) | Export, import, export gives the same file; any broken rule refuses the whole import |
-| F4 | The Swift client check: question 4's workflow, or by hand | Acceptance: the client generates from `openapi.json` without errors or warnings |
+| F1 | Building `KioskConfig` for a site and a version (D57) from a setup (the tables, or a published snapshot, D59): a button of a newer type, or with a field of a newer type, is left out; a newer icon preset becomes none. `GET /api/sites/:id/kiosk-config?version=` for admins previews the unpublished setup | Acceptance: no email addresses or internal names; a hidden department left out; with a stand-in version 2 type, version 1 doesn't see it | planned |
+| F2 | The setup file: a contract schema for a whole site (settings, buttons, contacts, hidden departments), with people by email (question 3); export | An export parses against the schema | planned |
+| F3 | `site-setup export` and `import` (D43), on stdin and stdout so the files stay outside the repo; import is a dry run with a summary unless `--apply`, then replaces the site's setup in one transaction with one audit event, naming the admin given with `--as` (who must be in `ADMIN_EMAILS`) | Export, import, export gives the same file; any broken rule refuses the whole import | planned |
+| F4 | The Swift client check: question 4's workflow, or by hand | Acceptance: the client generates from `openapi.json` without errors or warnings | planned |
+| F5 | Publish and discard (D59): `POST /api/sites/:id/publish` stores the site's setup as its snapshot; `POST /api/sites/:id/discard` restores the tables from it; the site says whether it has unpublished changes; the published `KioskConfig` comes from the snapshot. Added 3 Dec | A change isn't in the published `KioskConfig` until published; discard brings the tables back; one audit event each | planned |
 
 Then with Luke: both real sites set up from his files (lead 4) and their `KioskConfig` read back; on the server once it's deployed.
 
@@ -323,3 +328,4 @@ Then with Luke: both real sites set up from his files (lead 4) and their `KioskC
 - 3 Dec 2026: Brief 2's section 8 gone through with Luke: every proposed default confirmed (D43 to D55), with a rule added to 4a (a site keeps at least one way to sign out), decision 1's site files kept outside the repo, and the 90 days returning visitors are remembered added to Vicki's open item with the notice wording.
 - 3 Dec 2026: Brief 2 lead 1 checked: swift-openapi-generator 1.14.4 on Swift 6.4.3 (Docker) generates, compiles and decodes a draft `KioskConfig` in both shapes, per-type `oneOf` unions with a discriminator (Swift enums, one case per type; recommended) and flat (one struct, optionals); today's `openapi.json` generates with no warnings. Contract rules found: a nullable reference to a named schema either makes the shared schema nullable (`.nullable()`) or is dropped by the generator with only a warning (`anyOf` with `null`), so nullable enums and objects stay unnamed; number choices as integer enums, not literal unions; the runtime's default date decoding rejects the API's milliseconds (`.iso8601WithFractionalSeconds` on the kiosk); a button or enum value the app doesn't know fails the whole configuration in either shape. Details in the local `handover/notes/brief-02-prep.md`.
 - 3 Dec 2026: Brief 1's sync checks against the real HRT, after HRT's maintainer raised the key's limit (D8). "Twice in a row changes nothing": the scheduled sync at 15:27 changed nothing (0 added, updated or made inactive; 2 NZ locations and 7 people left out as D40 says; 47 of 50 logins match). An override surviving a re-sync: an `emailOverride` and a backup set on one person in the dev database, "Sync now" (which rewrote the row's `syncedAt`) left both, then they were cleared. `people --preferred --logins`: 9 people use a preferred name; 3 match their HRT login, 1 differs (a known override case from 2 Dec), 5 have no login for Luke to look up. No name an email is built from has a hyphen or apostrophe, so that part of the 10-person check has no live case.
+- 3 Dec 2026: Brief 2 lead 3 checked: the designs use five icons (the kiosk's Buttons screen, the design system's examples), all in Octicons 19.43.0; Luke chose them plus five more (D58), with SF Symbol names to confirm on the Mac. Reading the designs also found a publish step in Kiosk setup (D59: a published snapshot per site, adding A5 and F5 to the map), a required button description (D60), and per-button "returning visitors" and "remind visitor" lines in the button editor that the data model has per site (left for brief 5). Details in the local `handover/notes/brief-02-prep.md`.
