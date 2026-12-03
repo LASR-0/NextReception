@@ -40,7 +40,7 @@ When the container starts, it applies any new database migrations, then serves. 
 
 - **A hostname** for NextReception, and an internal DNS record pointing it at the server. Nothing faces the internet: use the internal DNS only.
 - **An HRT API key**, created by an HRT admin account. The key acts as its owner, so its owner must be an admin for the sync to read everyone.
-- **A higher daily limit for that key.** HRT's keys allow 10 requests a day by default. Each sync makes 4, so the default allows the daily sync and one "Sync now", and the next attempt that day fails with "HRT's daily limit for this key is used up". Ask HRT's maintainer to raise the key's limit, to 100 a day for example. It's a change to the key's row in HRT's database, not to HRT's code.
+- **A higher daily limit for that key.** HRT's keys allow 10 requests a day by default. Each sync makes 4, so the default allows the daily sync and one "Sync now", and the next attempt that day fails. HRT answers a key over its limit with status 500 rather than 429, so the sync says "HRT answered /api/users with status 500" and names the limit as the first thing to check. Ask HRT's maintainer to raise the key's limit, to 100 a day for example. It's a change to the key's row in HRT's database, not to HRT's code.
 - **NextReception's origin in HRT's `trustedOrigins`** (for example `https://reception.example.org`). HRT's maintainer adds it to HRT's configuration. Without it, sign-in works but people land on HRT afterwards instead of coming back to NextReception.
 - **The admins' email addresses**, as HRT knows them, and the email domain staff addresses use.
 
@@ -200,7 +200,7 @@ sudo docker compose logs --since 24h api | grep '"alert":'
 
 | Alert | Meaning | What to do |
 | --- | --- | --- |
-| `hrt_sync_failed` | The HRT sync failed, so nothing changed. `reason` and `message` say why: `refused_key` (check `HRT_API_KEY`), `not_admin` (the key's owner isn't an HRT admin), `rate_limited` (the key's daily limit is used up, see [Before the first deploy](#what-to-arrange-with-others)), `unreachable`, `timed_out` or `redirected` (check `HRT_URL`, step 2), `http_error` or `unexpected_answer` (HRT answered something the sync doesn't understand) | Fix the cause, then press **Sync now**. Otherwise the sync tries again 6 hours later |
+| `hrt_sync_failed` | The HRT sync failed, so nothing changed. `reason` and `message` say why: `refused_key` (check `HRT_API_KEY`), `not_admin` (the key's owner isn't an HRT admin), `rate_limited` (the key's daily limit is used up, see [Before the first deploy](#what-to-arrange-with-others)), `unreachable`, `timed_out` or `redirected` (check `HRT_URL`, step 2), `http_error` or `unexpected_answer` (HRT answered something the sync doesn't understand; a 500 is most often the key's daily limit, which HRT reports as 500 rather than 429) | Fix the cause, then press **Sync now**. Otherwise the sync tries again 6 hours later |
 | `backup_failed` | The daily backup failed | Check the volume has space; the backup is tried again every hour |
 | `migration_failed` | A migration failed at startup, so the container exits and restarts | Read `reason`. Restore a backup, or roll back to the previous version, and ask a developer |
 | `repeated_errors` | 5 or more server errors (500s) within 10 minutes. Logged at most once an hour | Look at the `Request failed` lines just before it for the cause |

@@ -134,7 +134,14 @@ describe("failures", () => {
       "/api/locations",
       { status: 500, body: { details: "secret stack" } },
       "http_error",
-      "HRT answered /api/locations with status 500.",
+      "HRT answered /api/locations with status 500. HRT also answers 500 when this key's daily limit is used up, so check that first.",
+    ],
+    [
+      "a bad gateway",
+      "/api/locations",
+      { status: 502, body: {} },
+      "http_error",
+      "HRT answered /api/locations with status 502.",
     ],
     [
       "a redirect to sign in",
@@ -163,6 +170,12 @@ describe("failures", () => {
     expect(error.reason).toBe(reason);
     expect(error.path).toBe(path);
     expect(error.message).toContain(message);
+  });
+
+  test("names the daily limit only for a 500", async () => {
+    hrt.answer("/api/locations", { status: 502, body: {} });
+    const error = await failure();
+    expect(error.message).not.toContain("daily limit");
   });
 
   test("uses the real HRT's 401 for a wrong key", async () => {

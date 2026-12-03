@@ -22,6 +22,7 @@
 // `pnpm dev` does.
 import { z } from "zod";
 import { openDatabase } from "../src/db.js";
+import { httpErrorMessage } from "../src/hrt/client.js";
 
 const say = (text: string) => process.stdout.write(`${text}\n`);
 const fail = (text: string): never => {
@@ -52,7 +53,7 @@ async function hrtLogins(): Promise<Map<number, string>> {
     redirect: "manual",
     signal: AbortSignal.timeout(20_000),
   });
-  if (!response.ok) fail(`HRT answered ${String(response.status)}.`);
+  if (!response.ok) fail(httpErrorMessage("/api/users", response.status));
   const users = z
     .array(z.object({ email: z.string(), employeeId: z.number().nullable() }))
     .parse(await response.json());

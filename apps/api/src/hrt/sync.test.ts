@@ -503,7 +503,7 @@ describe("a failed sync", () => {
     expect((await events()).at(-1)).toMatchObject({
       action: "hrt.sync.failed",
       summary:
-        "The HRT sync failed, so nothing was changed. HRT answered /api/employees?activeOnly=true with status 500.",
+        "The HRT sync failed, so nothing was changed. HRT answered /api/employees?activeOnly=true with status 500. HRT also answers 500 when this key's daily limit is used up, so check that first.",
     });
     expect(await readSetting(db, "HRT_LAST_SYNC_SUCCEEDED_AT")).toBe(
       NOW.toISOString(),

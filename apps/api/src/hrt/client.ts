@@ -105,6 +105,16 @@ export interface HrtClientOptions {
 const NOT_ADMIN =
   "HRT gave a non-admin answer: HRT_API_KEY must belong to an HRT admin.";
 
+// The message for a status the sync has no reason of its own for. HRT
+// answers a key over its daily limit with an empty 500, not 429 (found on
+// 3 Dec 2026), so a 500 also names the limit; other statuses don't.
+export function httpErrorMessage(path: string, status: number): string {
+  const answered = `HRT answered ${path} with status ${String(status)}.`;
+  return status === 500
+    ? `${answered} HRT also answers 500 when this key's daily limit is used up, so check that first.`
+    : answered;
+}
+
 export function createHrtClient({
   baseUrl,
   apiKey,
@@ -158,11 +168,7 @@ export function createHrtClient({
       );
     }
     if (status !== 200) {
-      throw new HrtError(
-        "http_error",
-        path,
-        `HRT answered ${path} with status ${String(status)}.`,
-      );
+      throw new HrtError("http_error", path, httpErrorMessage(path, status));
     }
 
     try {
