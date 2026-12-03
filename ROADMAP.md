@@ -10,7 +10,7 @@ Last updated: 3 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A to F built. E's code is done; its checks against the real HRT need the real key
-- **Next:** finish brief 1 locally against the real HRT, once HRT's maintainer has raised the key's limit (D8, reopened 3 Dec): press "Sync now" (the "twice in a row changes nothing" check); `people --preferred --logins`, then the rest of the 10-person email check by hand (lead 12); an override and a backup set on a person, then a re-sync. "Sync now" pressed twice quickly passed on 3 Dec. The on-server acceptance checks wait for the deployment (runbook). Then **brief 2** (sites, kiosk buttons, questions, department contacts; `handover/briefs/02-sites-buttons-questions-contacts.md`, local): section 8 confirmed by Luke on 3 Dec (D43 to D55); lead 1 checked 3 Dec (per-type unions recommended; Luke to confirm, with how a kiosk copes with a type newer than its app); next, the commit map for Luke. Also due: 6 Dec, update cross-spawn (D26); on or after 7 Dec, Node 26.14.0 as one change (D41)
+- **Next:** finish brief 1 locally against the real HRT, once HRT's maintainer has raised the key's limit (D8, reopened 3 Dec): press "Sync now" (the "twice in a row changes nothing" check); `people --preferred --logins`, then the rest of the 10-person email check by hand (lead 12); an override and a backup set on a person, then a re-sync. "Sync now" pressed twice quickly passed on 3 Dec. The on-server acceptance checks wait for the deployment (runbook). Then **brief 2** (sites, kiosk buttons, questions, department contacts; `handover/briefs/02-sites-buttons-questions-contacts.md`, local): section 8 confirmed by Luke on 3 Dec (D43 to D55); lead 1 checked 3 Dec (D56 unions, D57 config built for the kiosk's version); the commit map below drafted 3 Dec, waiting for Luke's review and its four questions. Also due: 6 Dec, update cross-spawn (D26); on or after 7 Dec, Node 26.14.0 as one change (D41)
 
 ## Waiting on Luke
 
@@ -70,6 +70,8 @@ Last updated: 3 Dec 2026
 | D53 | Brief 2 decision 5: two admins editing the same thing | Decided 3 Dec: last save wins; the audit log shows both | Decided 3 Dec |
 | D54 | Brief 2 decision 6: deleting buttons, fields and couriers | Decided 3 Dec: real deletes while no visit exists; brief 3 adds "deactivate only, once used" with Visit | Decided 3 Dec |
 | D55 | Brief 2 decision 7: a new site's defaults | Decided 3 Dec: name from the location; end-of-day sign-out 23:59; no reminder; returning visitors remembered 90 days (Vicki to confirm, with the notice wording); welcome text, start button label and notice empty until set | Decided 3 Dec |
+| D56 | Brief 2 lead 1: how `KioskConfig` models button and field types | Decided 3 Dec: per-type schemas joined by `oneOf` with a `type` discriminator (Swift enums with a case per type), not one flat schema with optionals | Decided 3 Dec |
+| D57 | Brief 2 lead 1: a kiosk app older than the API. One unknown button type or enum value fails the whole `KioskConfig` | Decided 3 Dec: the kiosk sends the configuration version it reads, and the API builds `KioskConfig` for that version, leaving out what it can't show. Every button type, field type and enum value the kiosk sees records the version that introduced it (all 1 now). Brief 2 builds the filtering and the admin preview takes the version; the kiosk's header comes with its route in brief 3 | Decided 3 Dec |
 | D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
 Needs live access (Luke): lead 4 (state values; also whether HRT has a location -1, see the 1 Dec log), lead 5 (the live Caddy block: Luke gathering Caddy version, config, networks, TLS and hostname from the server), lead 12 (sample of real emails).
@@ -182,6 +184,72 @@ Drafted 1 Dec; D13 and D31 to D35 decided the same day (the backup location at F
 | F7 | The runbook: first deploy (DNS, the Caddy block and `caddy.env`, HRT's `trustedOrigins` (D22), the env file, `compose up`, checks), rotating the HRT key, a Node security release within 48 hours, restoring a backup, alert lines (D34), the D8 key limit | Followed on a clean machine, it gets to a healthy container | done (see the log, 2 Dec) |
 
 Then on the server (Luke's senior): the first deploy, and the acceptance checks that need it (through Caddy as admin and not, forged headers, CSRF on "Sync now", the port refused without Caddy's secret, the first real sync).
+
+## Brief 2 commit map
+
+Drafted 3 Dec for Luke's review; nothing started. Small commits, each tested before it's pushed; each schema change is one migration written with `db:new-migration`. Every configuration route is admin-only, behind the CSRF check, contract-first, and records one audit event in the change's transaction. Letters follow the brief's work packages.
+
+**Questions for Luke before starting** (proposed default first):
+
+1. **How a button is saved.** Proposed: whole. `POST` and `PUT` take the button with its fields, couriers and recipients, checked against every rule at once; positions come from the order sent, so they're dense by construction; a field or courier sent with its `id` keeps it (brief 3's answers will point at field ids), one without is new, one left out is deleted (D54). The import script (D43) saves buttons the same way. Alternative: the brief's separate routes per field, courier and recipient (add, update, reorder, remove). With those, rules that span the button (a DELIVERY button needs a COURIER field *and* a courier) can't hold between two calls.
+2. **Which rule and which field, in errors.** Proposed: `ErrorResponse` gains an optional `details` list of `{ path, rule }` (`path` like `fields[2].options`, `rule` a stable name like `choice_needs_two_options`), so brief 5's pages can mark the field. The `message` stays the sentence for people. Alternative: the message only.
+3. **People in the setup files.** Proposed: by email (readable, and what Luke knows), resolved to people at import; an unknown or ambiguous address refuses the whole import. Alternative: HRT ids (stable but unreadable).
+4. **A Swift check in CI** (lead 1, finding 8). Proposed: a workflow that runs when `openapi.json` changes, generating the Swift client in the pinned Swift image with generator warnings treated as errors. Alternative: check by hand at the end of each brief that changes the contract.
+
+### A. Schema
+
+| # | Commit | Proves | Status |
+| --- | --- | --- | --- |
+| A1 | Site: the data model's fields, with `themeMode` (D47) for `theme`; `showSignOutButton`, `wakeEnabled`, `idleTimeoutSeconds` (D46); `receptionPhone` (D50). No logo or background columns until uploads (D44). `locationId` unique, refusing a Location delete | A second site for one location is refused; a delete that would orphan a site is refused |
+| A2 | Button and ButtonField, with their enums (type, host scope, field type); `colours` Json; `iconPreset` text, checked by the contract; `deliveryDirections` (D52); no `iconFileId` (D44) | The data model's fields round-trip; an unknown enum value is refused by the client |
+| A3 | ButtonRecipient (role RECIPIENT or FALLBACK) and DeliveryCompany (no logo, D44) | Both refuse a delete leaving rows pointing at nothing |
+| A4 | DepartmentContact (unique site, department and person) and SiteHiddenDepartment (D48) | A contact can't be listed twice; hiding at one site leaves the other |
+
+### B. Contract
+
+| # | Commit | Proves | Status |
+| --- | --- | --- | --- |
+| B1 | A contract test for the Swift client (lead 1): no named schema is nullable, no property is `anyOf` with `null`, no number choice is a union of literals | Each bad form, added to a test document, fails |
+| B2 | Request bodies: `parseBody(schema)` in the API, giving 400 `bad_request` naming the field; `details` on `ErrorResponse` if question 2 says so | A wrong type, a missing field and an unknown field are refused, each naming it |
+| B3 | Shared pieces: local time `HH:MM`, IANA time zone, plain admin text (trimmed, a length limit, no control characters), colours, and the enums. Icon presets from lead 3 (each found in both Octicons and SF Symbols, before this commit) | `25:00`, `9am`, an unknown zone and a control character are refused |
+| B4 | `KioskConfig` (D56): the site's home screen and its active buttons in order, with fields and active couriers; no emails, internal names or recipients. The version list (D57): each type and enum value with the version that introduced it. `openapi.json` regenerated | The schema refuses an email or `internalName`; every type and value has a version |
+
+### C. Sites
+
+| # | Commit | Proves | Status |
+| --- | --- | --- | --- |
+| C1 | `GET /api/sites` and `POST /api/sites` from a location: active and synced only, D55's defaults, the time zone from the location's | Acceptance: the location's time zone; a second site refused; a left-out location refused; 403 for staff; a cross-origin POST refused |
+| C2 | `GET` and `PATCH /api/sites/:id`: the site's settings, with the rules (times, zone, text; D46's rule that a site keeps a way to sign out) | Acceptance: bad times or zone refused naming the field; turning sign-out off with no SIGN_OUT button refused; nothing saved on a refusal, no audit event |
+| C3 | `DELETE /api/sites/:id` while it has no buttons | A site with a button is refused |
+
+### D. Buttons, questions, recipients and couriers
+
+| # | Commit | Proves | Status |
+| --- | --- | --- | --- |
+| D1 | The button rules (brief section 4) as one function over a whole button, giving every broken rule | A test per rule: a button breaking it is refused, naming the rule |
+| D2 | `GET /api/sites/:id/buttons`, `POST`, `GET` and `PUT /api/buttons/:id`, saved whole (question 1); recipients and contacts any person (D49), someone made inactive by the sync listed and flagged | Acceptance: each rule refused through the route with nothing saved and no event; an inactive recipient flagged; field ids kept on a save |
+| D3 | Reorder a site's buttons (the whole order), deactivate and reactivate, delete (D54); at most one SIGN_OUT per site | An order leaving out or repeating a button is refused; positions 0, 1, 2… |
+| D4 | Copy a button to another site: fields, couriers, recipients and colours, new ids, at the end of that site's list | Acceptance: identical but for ids; one audit event; a second SIGN_OUT refused |
+| D5 | `GET /api/people?query=`: search for recipients and contacts, a site's own people first (D49), inactive people marked | The site's people come first; nothing beyond names, department and location |
+
+### E. Department contacts
+
+| # | Commit | Proves | Status |
+| --- | --- | --- | --- |
+| E1 | `GET /api/sites/:id/departments`: every active department, nested, with its contacts, custom or its HRT managers (marked as HRT's), and whether it's hidden. Lead 5: the departments with no linked manager listed for Luke | Acceptance: managers shown as HRT's when no custom contacts |
+| E2 | `PUT` a department's contacts at a site (replace) and `DELETE` them (back to the managers) | Acceptance: custom contacts replace the managers at that site only; reset brings them back |
+| E3 | Hide and show a department at a site (D48) | Acceptance: a hidden department stays in this list |
+
+### F. Setting a site up
+
+| # | Commit | Proves | Status |
+| --- | --- | --- | --- |
+| F1 | Building `KioskConfig` for a site and a version (D57): a button of a newer type, or with a field of a newer type, is left out; a newer icon preset becomes none. `GET /api/sites/:id/kiosk-config?version=` for admins | Acceptance: no email addresses or internal names; a hidden department left out; with a stand-in version 2 type, version 1 doesn't see it |
+| F2 | The setup file: a contract schema for a whole site (settings, buttons, contacts, hidden departments), with people by email (question 3); export | An export parses against the schema |
+| F3 | `site-setup export` and `import` (D43), on stdin and stdout so the files stay outside the repo; import is a dry run with a summary unless `--apply`, then replaces the site's setup in one transaction with one audit event, naming the admin given with `--as` (who must be in `ADMIN_EMAILS`) | Export, import, export gives the same file; any broken rule refuses the whole import |
+| F4 | The Swift client check: question 4's workflow, or by hand | Acceptance: the client generates from `openapi.json` without errors or warnings |
+
+Then with Luke: both real sites set up from his files (lead 4) and their `KioskConfig` read back; on the server once it's deployed.
 
 ## Later briefs
 
