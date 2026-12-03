@@ -9,8 +9,9 @@ import {
   runPrisma,
 } from "./test-support/database.js";
 
-// The HRT tables (work package D3), on a database built from the committed
-// migrations. Every name and place here is invented.
+// The tables (brief 1's HRT tables, work package D3; brief 2's kiosk
+// configuration), on a database built from the committed migrations. Every
+// name and place here is invented.
 
 let testDb: TestDatabase;
 let db: Database;
@@ -77,6 +78,27 @@ async function addPerson(
   });
 }
 
+// A site with every field set, as D55's defaults would give it.
+const addSite = (locationId: number) =>
+  db.site.create({
+    data: {
+      locationId,
+      displayName: "Example North",
+      timezone: "Australia/Brisbane",
+      endOfDaySignOut: "23:59",
+      welcomeText: "",
+      buttonScreenText: "",
+      layout: "LOGO_TEXT",
+      startButtonLabel: "",
+      themeMode: "LIGHT",
+      collectionNotice: "",
+      returningVisitorDays: 90,
+      showSignOutButton: true,
+      wakeEnabled: true,
+      idleTimeoutSeconds: 30,
+    },
+  });
+
 describe("the migrations", () => {
   test("build the tables on an empty file", async () => {
     const tables = await db.$queryRaw<{ name: string }[]>`
@@ -91,6 +113,7 @@ describe("the migrations", () => {
       "Location",
       "Person",
       "Setting",
+      "Site",
     ]);
   });
 
@@ -210,6 +233,54 @@ describe("nothing copied from HRT can be deleted out from under", () => {
     });
     await expect(
       db.person.delete({ where: { id: backup.id } }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("sites", () => {
+  test("leave the optional fields empty", async () => {
+    const site = await addSite((await addLocation()).id);
+    expect(site).toMatchObject({
+      signOutReminderAt: null,
+      receptionPhone: null,
+    });
+  });
+
+  test("are one per location", async () => {
+    const location = await addLocation();
+    await addSite(location.id);
+    await expect(addSite(location.id)).rejects.toMatchObject({
+      code: "P2002",
+    });
+  });
+
+  test("refuse a location that doesn't exist", async () => {
+    await expect(addSite(999_999)).rejects.toMatchObject({ code: "P2003" });
+  });
+
+  test("keep their location from being deleted", async () => {
+    const location = await addLocation();
+    await addSite(location.id);
+    await expect(
+      db.location.delete({ where: { id: location.id } }),
+    ).rejects.toThrow();
+  });
+
+  test("refuse a layout or theme the schema doesn't list", async () => {
+    const site = await addSite((await addLocation()).id);
+    await expect(
+      db.site.update({
+        where: { id: site.id },
+        // @ts-expect-error: not a HomeLayout, which the client refuses
+        data: { layout: "CENTRED" },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      db.site.update({
+        where: { id: site.id },
+        // @ts-expect-error: not a ThemeMode
+        data: { themeMode: "SEPIA" },
+      }),
     ).rejects.toThrow();
   });
 });

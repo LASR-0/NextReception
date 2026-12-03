@@ -1,5 +1,6 @@
 // NextReception's database: SQLite through Prisma, with the tables from the
-// data model (handover brief 1, work package D).
+// data model: those copied from HRT (brief 1, work package D) and the kiosk
+// configuration (brief 2).
 //
 // Rules for every table (data model, "Rules that apply everywhere"):
 // - Local integer ids. Tables copied from HRT also keep HRT's id as
@@ -25,7 +26,7 @@ datasource db {
   provider = "sqlite"
 }
 
-// Every HRT location. Only some become kiosk sites (a later brief).
+// Every HRT location. Those with a reception kiosk also have a Site.
 model Location {
   id       Int      @id @default(autoincrement())
   hrtId    Int      @unique
@@ -40,6 +41,7 @@ model Location {
   syncedAt DateTime
 
   people Person[]
+  site   Site?
 }
 
 // HRT's departments, nested as in HRT. HRT's placeholder department (id -1,
@@ -115,6 +117,58 @@ model Person {
   @@index([departmentId])
   @@index([locationId])
   @@index([backupPersonId])
+}
+
+// How a site's kiosk home screen arranges the logo and the welcome text.
+enum HomeLayout {
+  LOGO
+  TEXT
+  LOGO_TEXT
+  TEXT_LOGO
+  EMPTY
+}
+
+// The kiosk's theme; its colours come from the design tokens (D47).
+enum ThemeMode {
+  LIGHT
+  DARK
+}
+
+// A kiosk site: one HRT location with a reception iPad, and its home screen
+// (brief 2). Admins set every field; a new site's defaults are in code (D55),
+// not here. Uploaded logos and backgrounds come with uploads (D44).
+model Site {
+  id                   Int        @id @default(autoincrement())
+  // One site per location, and only a location the sync keeps (D40).
+  locationId           Int        @unique
+  location             Location   @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  displayName          String
+  // IANA time zone, starting from the location's; anything people see and
+  // the end-of-day sign-out use it.
+  timezone             String
+  // Local times of day, "HH:MM" in 24 hours, in the site's time zone.
+  endOfDaySignOut      String
+  // The reminder to hosts whose visitor is still signed in; null is off.
+  signOutReminderAt    String?
+  welcomeText          String
+  buttonScreenText     String
+  layout               HomeLayout
+  startButtonLabel     String
+  themeMode            ThemeMode
+  // The privacy collection notice shown before signing in.
+  collectionNotice     String
+  // How long a returning visitor is remembered after their last visit.
+  returningVisitorDays Int
+  // The home screen's "Leaving? Sign out" (D46). A site keeps at least one
+  // way to sign out: this, or an active SIGN_OUT button.
+  showSignOutButton    Boolean
+  // Wake the screen when someone walks up (D46).
+  wakeEnabled          Boolean
+  // Back to the home screen after this long with no face in view: 30, 60 or
+  // 120 (D46).
+  idleTimeoutSeconds   Int
+  // Shown on the kiosk when it's offline (D50).
+  receptionPhone       String?
 }
 
 // Settings an admin can change (in the dashboard, in a later brief), one row
