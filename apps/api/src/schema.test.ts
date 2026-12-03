@@ -136,11 +136,13 @@ describe("the migrations", () => {
       "ButtonRecipient",
       "DeliveryCompany",
       "Department",
+      "DepartmentContact",
       "DepartmentManager",
       "Location",
       "Person",
       "Setting",
       "Site",
+      "SiteHiddenDepartment",
     ]);
   });
 
@@ -530,6 +532,109 @@ describe("couriers", () => {
           isActive: true,
         },
       }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("department contacts", () => {
+  async function addContact(siteId?: number) {
+    const site = siteId ?? (await addSite((await addLocation()).id)).id;
+    const department = await addDepartment();
+    const person = await addPerson();
+    const contact = {
+      siteId: site,
+      departmentId: department.id,
+      personId: person.id,
+    };
+    await db.departmentContact.create({ data: contact });
+    return contact;
+  }
+
+  test("list a person once per department at a site", async () => {
+    const contact = await addContact();
+    await expect(
+      db.departmentContact.create({ data: contact }),
+    ).rejects.toMatchObject({ code: "P2002" });
+  });
+
+  test("differ by site", async () => {
+    const contact = await addContact();
+    const other = await addSite((await addLocation()).id);
+    await db.departmentContact.create({
+      data: { ...contact, siteId: other.id },
+    });
+    const atFirst = await db.departmentContact.findMany({
+      where: { siteId: contact.siteId },
+    });
+    expect(atFirst).toHaveLength(1);
+  });
+
+  test("refuse a site, department or person that doesn't exist", async () => {
+    const contact = await addContact();
+    for (const missing of [
+      { siteId: 999_999 },
+      { departmentId: 999_999 },
+      { personId: 999_999 },
+    ]) {
+      await expect(
+        db.departmentContact.create({ data: { ...contact, ...missing } }),
+      ).rejects.toMatchObject({ code: "P2003" });
+    }
+  });
+
+  test("keep their site, department and person from being deleted", async () => {
+    const contact = await addContact();
+    await expect(
+      db.site.delete({ where: { id: contact.siteId } }),
+    ).rejects.toThrow();
+    await expect(
+      db.department.delete({ where: { id: contact.departmentId } }),
+    ).rejects.toThrow();
+    await expect(
+      db.person.delete({ where: { id: contact.personId } }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("hidden departments", () => {
+  test("are hidden once per site, and only at that site", async () => {
+    const site = await addSite((await addLocation()).id);
+    const other = await addSite((await addLocation()).id);
+    const department = await addDepartment();
+    const hidden = { siteId: site.id, departmentId: department.id };
+    await db.siteHiddenDepartment.create({ data: hidden });
+    await expect(
+      db.siteHiddenDepartment.create({ data: hidden }),
+    ).rejects.toMatchObject({ code: "P2002" });
+    expect(
+      await db.siteHiddenDepartment.count({ where: { siteId: other.id } }),
+    ).toBe(0);
+  });
+
+  test("refuse a site or department that doesn't exist", async () => {
+    const site = await addSite((await addLocation()).id);
+    const department = await addDepartment();
+    await expect(
+      db.siteHiddenDepartment.create({
+        data: { siteId: 999_999, departmentId: department.id },
+      }),
+    ).rejects.toMatchObject({ code: "P2003" });
+    await expect(
+      db.siteHiddenDepartment.create({
+        data: { siteId: site.id, departmentId: 999_999 },
+      }),
+    ).rejects.toMatchObject({ code: "P2003" });
+  });
+
+  test("keep their site and department from being deleted", async () => {
+    const site = await addSite((await addLocation()).id);
+    const department = await addDepartment();
+    await db.siteHiddenDepartment.create({
+      data: { siteId: site.id, departmentId: department.id },
+    });
+    await expect(db.site.delete({ where: { id: site.id } })).rejects.toThrow();
+    await expect(
+      db.department.delete({ where: { id: department.id } }),
     ).rejects.toThrow();
   });
 });

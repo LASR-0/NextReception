@@ -57,9 +57,11 @@ model Department {
   isActive Boolean
   syncedAt DateTime
 
-  children Department[]        @relation("DepartmentTree")
+  children Department[]           @relation("DepartmentTree")
   people   Person[]
   managers DepartmentManager[]
+  contacts DepartmentContact[]
+  hiddenAt SiteHiddenDepartment[]
 
   @@index([parentId])
 }
@@ -114,6 +116,7 @@ model Person {
   backupFor        Person[]            @relation("Backup")
   manages          DepartmentManager[]
   buttonRecipients ButtonRecipient[]
+  contactFor       DepartmentContact[]
 
   @@index([departmentId])
   @@index([locationId])
@@ -171,7 +174,9 @@ model Site {
   // Shown on the kiosk when it's offline (D50).
   receptionPhone       String?
 
-  buttons Button[]
+  buttons            Button[]
+  departmentContacts DepartmentContact[]
+  hiddenDepartments  SiteHiddenDepartment[]
 }
 
 // What a visitor is here for, and so what the kiosk asks and who it tells.
@@ -308,6 +313,36 @@ model DeliveryCompany {
   isActive Boolean
 
   @@index([buttonId])
+}
+
+// Who answers for a department at a site, when a visitor picks it. Anyone
+// can be a contact, in that department or not (D49). With none set, the
+// department's HRT managers are told, then the button's fallback group.
+model DepartmentContact {
+  id           Int        @id @default(autoincrement())
+  siteId       Int
+  site         Site       @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  departmentId Int
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  personId     Int
+  person       Person     @relation(fields: [personId], references: [id], onDelete: Restrict)
+
+  @@unique([siteId, departmentId, personId])
+  @@index([departmentId])
+  @@index([personId])
+}
+
+// A department left off one site's kiosk (D48). None are hidden until an
+// admin hides one; the dashboard still lists it.
+model SiteHiddenDepartment {
+  id           Int        @id @default(autoincrement())
+  siteId       Int
+  site         Site       @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  departmentId Int
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@unique([siteId, departmentId])
+  @@index([departmentId])
 }
 
 // Settings an admin can change (in the dashboard, in a later brief), one row
