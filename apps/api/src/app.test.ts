@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import { ErrorResponse, Me, Organisation } from "@nextreception/contract";
 import express from "express";
+import { z } from "zod";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Response as ExpressResponse } from "express";
 import { createApp } from "./app.js";
@@ -12,6 +13,7 @@ import { requireAdmin, staffOf } from "./identity.js";
 import { createLogger } from "./logger.js";
 import { sendValid } from "./respond.js";
 import { apiRoutes } from "./routes/index.js";
+import { parseBody } from "./parse-body.js";
 import { organisationRoutes } from "./routes/organisation.js";
 import { PROXY_SECRET_HEADER } from "./proxy-secret.js";
 
@@ -98,6 +100,13 @@ api.get("/broken-me", (_req, res) => {
 });
 api.post("/echo", (req, res) => {
   res.json({ received: req.body as unknown });
+});
+api.post("/checked", (req, res) => {
+  const body = parseBody(
+    z.strictObject({ label: z.string().min(2), minutes: z.number() }),
+    req.body,
+  );
+  res.json({ received: body });
 });
 api.get("/headers", (req, res) => {
   res.json(req.headers);
@@ -267,6 +276,43 @@ describe("request bodies", () => {
     expect(await errorCodeOf(response)).toBe("unsupported_media_type");
   });
 
+  test("refuses a body that breaks its schema, listing every problem", async () => {
+    const response = await postJson(
+      "/api/checked",
+      JSON.stringify({ label: "V", colour: "red" }),
+    );
+    expect(response.status).toBe(400);
+    const body = ErrorResponse.parse(await response.json());
+    expect(body.error).toMatchObject({
+      code: "bad_request",
+      message: '"label" needs at least 2 characters. (And 2 more problems.)',
+      details: [
+        { path: "label", rule: "too_short" },
+        { path: "minutes", rule: "required" },
+        { path: "colour", rule: "unknown_field" },
+      ],
+    });
+  });
+
+  test("gives a route the body once it fits", async () => {
+    const response = await postJson(
+      "/api/checked",
+      JSON.stringify({ label: "Visitor", minutes: 30 }),
+    );
+    expect(await response.json()).toEqual({
+      received: { label: "Visitor", minutes: 30 },
+    });
+  });
+
+  test("refuses a missing body where one is needed", async () => {
+    const response = await send("/api/checked", { method: "POST" });
+    expect(response.status).toBe(400);
+    expect(ErrorResponse.parse(await response.json()).error).toMatchObject({
+      message: "The request needs a JSON body.",
+      details: [{ path: "", rule: "required" }],
+    });
+  });
+
   test("refuses malformed JSON without echoing the parser's message", async () => {
     const response = await postJson("/api/echo", "{not json");
     expect(response.status).toBe(400);
@@ -275,6 +321,7 @@ describe("request bodies", () => {
       "bad_request",
     );
     expect(text).not.toMatch(/Unexpected|position|SyntaxError/);
+    expect(text).not.toContain("details");
   });
 });
 

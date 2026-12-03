@@ -12,6 +12,7 @@ describe("the OpenAPI document", () => {
   test("names each schema as a component", () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
       "ErrorCode",
+      "ErrorDetail",
       "ErrorResponse",
       "HrtSyncStatus",
       "Me",

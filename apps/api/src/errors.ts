@@ -1,4 +1,8 @@
-import type { ErrorCode, ErrorResponse } from "@nextreception/contract";
+import type {
+  ErrorCode,
+  ErrorDetail,
+  ErrorResponse,
+} from "@nextreception/contract";
 import type { ErrorRequestHandler } from "express";
 import { type Logger, errorFields, runWithRequestId } from "./logger.js";
 
@@ -28,15 +32,22 @@ const MESSAGE: Record<ErrorCode, string> = {
   internal_error: "Something went wrong on the server.",
 };
 
+// details: for a refused request body, every problem found (parse-body.ts).
 export class HttpError extends Error {
   readonly code: ErrorCode;
   readonly status: number;
+  readonly details: ErrorDetail[] | undefined;
 
-  constructor(code: ErrorCode, message: string = MESSAGE[code]) {
+  constructor(
+    code: ErrorCode,
+    message: string = MESSAGE[code],
+    details?: ErrorDetail[],
+  ) {
     super(message);
     this.name = "HttpError";
     this.code = code;
     this.status = STATUS[code];
+    this.details = details;
   }
 }
 
@@ -65,7 +76,7 @@ export function createErrorHandler(
   onServerError: () => void = () => undefined,
 ): ErrorRequestHandler {
   return (error, _req, res, next) => {
-    const { code, status, message } = toHttpError(error);
+    const { code, status, message, details } = toHttpError(error);
 
     // A client mistake shows in the request's own log line. A server fault
     // is logged here with its real cause, which the client never sees.
@@ -82,7 +93,12 @@ export function createErrorHandler(
       return;
     }
     const body: ErrorResponse = {
-      error: { code, message, requestId: res.locals.requestId },
+      error: {
+        code,
+        message,
+        requestId: res.locals.requestId,
+        ...(details === undefined ? {} : { details }),
+      },
     };
     res.status(status).json(body);
   };

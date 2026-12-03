@@ -44,6 +44,13 @@
               },
               "requestId": {
                 "type": "string"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "description": "For a refused request body: every problem found. The message describes the first"
               }
             },
             "required": [
@@ -68,6 +75,23 @@
           "payload_too_large",
           "unsupported_media_type",
           "internal_error"
+        ]
+      },
+      "ErrorDetail": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Where in the request body, e.g. \"fields[2].options\"; empty for the whole body"
+          },
+          "rule": {
+            "type": "string",
+            "description": "Which rule it breaks, a stable name, e.g. \"required\" or \"choice_needs_two_options\""
+          }
+        },
+        "required": [
+          "path",
+          "rule"
         ]
       },
       "Organisation": {
