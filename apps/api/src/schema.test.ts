@@ -99,6 +99,29 @@ const addSite = (locationId: number) =>
     },
   });
 
+const colours = { background: "#0B5CAD", icon: "#FFFFFF", text: "#FFFFFF" };
+
+// A CHECK_IN button at a new site, with every field set.
+async function addButton(siteId?: number) {
+  const site = siteId ?? (await addSite((await addLocation()).id)).id;
+  return db.button.create({
+    data: {
+      siteId: site,
+      type: "CHECK_IN",
+      internalName: "Visitor",
+      label: "Visiting someone",
+      iconPreset: "person",
+      colours,
+      position: 0,
+      isActive: true,
+      hostScope: "BOTH",
+      thanksHeader: "Thanks",
+      thanksBody: "Someone will be with you soon.",
+      returningVisitors: false,
+    },
+  });
+}
+
 describe("the migrations", () => {
   test("build the tables on an empty file", async () => {
     const tables = await db.$queryRaw<{ name: string }[]>`
@@ -108,6 +131,8 @@ describe("the migrations", () => {
       ORDER BY name`;
     expect(tables.map((t) => t.name)).toEqual([
       "AuditEvent",
+      "Button",
+      "ButtonField",
       "Department",
       "DepartmentManager",
       "Location",
@@ -280,6 +305,107 @@ describe("sites", () => {
         where: { id: site.id },
         // @ts-expect-error: not a ThemeMode
         data: { themeMode: "SEPIA" },
+      }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("buttons", () => {
+  test("keep their colours and leave the optional fields empty", async () => {
+    const button = await addButton();
+    const found = await db.button.findUniqueOrThrow({
+      where: { id: button.id },
+    });
+    expect(found).toMatchObject({
+      colours,
+      description: null,
+      defaultVisitMinutes: null,
+      deliveryDirections: null,
+    });
+  });
+
+  test("refuse a site that doesn't exist", async () => {
+    await expect(addButton(999_999)).rejects.toMatchObject({ code: "P2003" });
+  });
+
+  test("keep their site from being deleted", async () => {
+    const button = await addButton();
+    await expect(
+      db.site.delete({ where: { id: button.siteId } }),
+    ).rejects.toThrow();
+  });
+
+  test("refuse a type or host scope the schema doesn't list", async () => {
+    const button = await addButton();
+    await expect(
+      db.button.update({
+        where: { id: button.id },
+        // @ts-expect-error: not a ButtonType, which the client refuses
+        data: { type: "COLLECTION" },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      db.button.update({
+        where: { id: button.id },
+        // @ts-expect-error: not a HostScope
+        data: { hostScope: "EVERYONE" },
+      }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("button fields", () => {
+  const addField = (buttonId: number, position = 0) =>
+    db.buttonField.create({
+      data: {
+        buttonId,
+        fieldType: "CHOICE",
+        position,
+        title: "Have you been inducted?",
+        required: true,
+        options: ["Yes", "No"],
+      },
+    });
+
+  test("keep their options in order, listed by position", async () => {
+    const button = await addButton();
+    await addField(button.id, 1);
+    await addField(button.id, 0);
+    const found = await db.button.findUniqueOrThrow({
+      where: { id: button.id },
+      include: { fields: { orderBy: { position: "asc" } } },
+    });
+    expect(found.fields.map((f) => f.position)).toEqual([0, 1]);
+    expect(found.fields[0]).toMatchObject({
+      options: ["Yes", "No"],
+      placeholder: null,
+    });
+  });
+
+  test("refuse a button that doesn't exist", async () => {
+    await expect(addField(999_999)).rejects.toMatchObject({ code: "P2003" });
+  });
+
+  test("keep their button from being deleted", async () => {
+    const button = await addButton();
+    await addField(button.id);
+    await expect(
+      db.button.delete({ where: { id: button.id } }),
+    ).rejects.toThrow();
+  });
+
+  test("refuse a field type the schema doesn't list", async () => {
+    const button = await addButton();
+    await expect(
+      db.buttonField.create({
+        data: {
+          buttonId: button.id,
+          // @ts-expect-error: not a FieldType
+          fieldType: "SIGNATURE",
+          position: 0,
+          title: "Sign here",
+          required: true,
+        },
       }),
     ).rejects.toThrow();
   });

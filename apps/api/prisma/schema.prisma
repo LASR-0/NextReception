@@ -169,6 +169,98 @@ model Site {
   idleTimeoutSeconds   Int
   // Shown on the kiosk when it's offline (D50).
   receptionPhone       String?
+
+  buttons Button[]
+}
+
+// What a visitor is here for, and so what the kiosk asks and who it tells.
+enum ButtonType {
+  // The visitor picks a person or a department to see.
+  CHECK_IN
+  // Fixed people are told (the button's recipients).
+  NOTIFY
+  // A courier: dispatch or the person the driver picks is told.
+  DELIVERY
+  // Signing out; asks nothing.
+  SIGN_OUT
+}
+
+// Who a CHECK_IN button lets the visitor search for.
+enum HostScope {
+  PEOPLE
+  DEPARTMENTS
+  BOTH
+}
+
+// The kinds of question a button can ask.
+enum FieldType {
+  FULL_NAME
+  COMPANY
+  EMAIL
+  PHONE
+  PHOTO
+  HOST
+  COURIER
+  TEXT
+  YES_NO
+  CHOICE
+  NUMBER
+  DATE
+}
+
+// One button on a site's kiosk. The rules a button must meet (brief 2,
+// section 4) span its fields and couriers, so the API checks them on the
+// whole button. Positions are kept 0, 1, 2… per site by the code that saves
+// them, not by a unique index, so a reorder is one update.
+model Button {
+  id                  Int        @id @default(autoincrement())
+  siteId              Int
+  site                Site       @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  type                ButtonType
+  // Shown in the visit log and exports; never sent to the kiosk.
+  internalName        String
+  // What visitors see, and the short line under it.
+  label               String
+  description         String?
+  // One of the contract's icon presets (lead 3). Uploaded icons come with
+  // uploads (D44).
+  iconPreset          String?
+  // Background, icon and text colours, as the contract describes them.
+  colours             Json
+  position            Int
+  isActive            Boolean
+  // CHECK_IN only.
+  hostScope           HostScope?
+  // Pre-fills the host's visit window; null signs out at the end of the day.
+  defaultVisitMinutes Int?
+  thanksHeader        String
+  thanksBody          String
+  // When on, email is the first question and a known visitor's details are
+  // filled in.
+  returningVisitors   Boolean
+  // DELIVERY only: shown to drivers before anyone is told (D52).
+  deliveryDirections  String?
+
+  fields ButtonField[]
+
+  @@index([siteId])
+}
+
+// The questions a button asks, in order.
+model ButtonField {
+  id          Int       @id @default(autoincrement())
+  buttonId    Int
+  button      Button    @relation(fields: [buttonId], references: [id], onDelete: Restrict)
+  fieldType   FieldType
+  position    Int
+  // The question.
+  title       String
+  placeholder String?
+  required    Boolean
+  // CHOICE only: the answers to pick from, as a list of strings.
+  options     Json?
+
+  @@index([buttonId])
 }
 
 // Settings an admin can change (in the dashboard, in a later brief), one row
