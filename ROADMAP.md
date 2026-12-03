@@ -10,7 +10,7 @@ Last updated: 3 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A to F built. E's code is done; its checks against the real HRT need the real key
-- **Next:** finish brief 1 locally against the real HRT, once HRT's maintainer has raised the key's limit (D8, reopened 3 Dec): press "Sync now" (the "twice in a row changes nothing" check); `people --preferred --logins`, then the rest of the 10-person email check by hand (lead 12); an override and a backup set on a person, then a re-sync. "Sync now" pressed twice quickly passed on 3 Dec. The on-server acceptance checks wait for the deployment (runbook). Then **brief 2** (sites, kiosk buttons, questions, department contacts; `handover/briefs/02-sites-buttons-questions-contacts.md`, local): section 8 confirmed by Luke on 3 Dec (D43 to D55); lead 1 checked 3 Dec (D56 unions, D57 config built for the kiosk's version); the commit map below drafted 3 Dec, waiting for Luke's review and its four questions. Also due: 6 Dec, update cross-spawn (D26); on or after 7 Dec, Node 26.14.0 as one change (D41)
+- **Next:** finish brief 1 locally against the real HRT, once HRT's maintainer has raised the key's limit (D8, reopened 3 Dec): press "Sync now" (the "twice in a row changes nothing" check); `people --preferred --logins`, then the rest of the 10-person email check by hand (lead 12); an override and a backup set on a person, then a re-sync. "Sync now" pressed twice quickly passed on 3 Dec. The on-server acceptance checks wait for the deployment (runbook). Then **brief 2** (sites, kiosk buttons, questions, department contacts; `handover/briefs/02-sites-buttons-questions-contacts.md`, local): section 8 confirmed by Luke on 3 Dec (D43 to D55); lead 1 checked 3 Dec (D56 unions, D57 config built for the kiosk's version); the commit map below drafted 3 Dec, agreed by Luke on 3 Dec with all four proposals; A1 done, next A2. Also due: 6 Dec, update cross-spawn (D26); on or after 7 Dec, Node 26.14.0 as one change (D41)
 
 ## Waiting on Luke
 
@@ -187,9 +187,9 @@ Then on the server (Luke's senior): the first deploy, and the acceptance checks 
 
 ## Brief 2 commit map
 
-Drafted 3 Dec for Luke's review; nothing started. Small commits, each tested before it's pushed; each schema change is one migration written with `db:new-migration`. Every configuration route is admin-only, behind the CSRF check, contract-first, and records one audit event in the change's transaction. Letters follow the brief's work packages.
+Drafted 3 Dec; Luke agreed it on 3 Dec with every proposal below. Small commits, each tested before it's pushed; each schema change is one migration written with `db:new-migration`. Every configuration route is admin-only, behind the CSRF check, contract-first, and records one audit event in the change's transaction. Letters follow the brief's work packages.
 
-**Questions for Luke before starting** (proposed default first):
+**Questions for Luke** (answered 3 Dec: every proposal, the first option in each):
 
 1. **How a button is saved.** Proposed: whole. `POST` and `PUT` take the button with its fields, couriers and recipients, checked against every rule at once; positions come from the order sent, so they're dense by construction; a field or courier sent with its `id` keeps it (brief 3's answers will point at field ids), one without is new, one left out is deleted (D54). The import script (D43) saves buttons the same way. Alternative: the brief's separate routes per field, courier and recipient (add, update, reorder, remove). With those, rules that span the button (a DELIVERY button needs a COURIER field *and* a courier) can't hold between two calls.
 2. **Which rule and which field, in errors.** Proposed: `ErrorResponse` gains an optional `details` list of `{ path, rule }` (`path` like `fields[2].options`, `rule` a stable name like `choice_needs_two_options`), so brief 5's pages can mark the field. The `message` stays the sentence for people. Alternative: the message only.
@@ -200,7 +200,7 @@ Drafted 3 Dec for Luke's review; nothing started. Small commits, each tested bef
 
 | # | Commit | Proves | Status |
 | --- | --- | --- | --- |
-| A1 | Site: the data model's fields, with `themeMode` (D47) for `theme`; `showSignOutButton`, `wakeEnabled`, `idleTimeoutSeconds` (D46); `receptionPhone` (D50). No logo or background columns until uploads (D44). `locationId` unique, refusing a Location delete | A second site for one location is refused; a delete that would orphan a site is refused |
+| A1 | Site: the data model's fields, with `themeMode` (D47) for `theme`; `showSignOutButton`, `wakeEnabled`, `idleTimeoutSeconds` (D46); `receptionPhone` (D50). No logo or background columns until uploads (D44). `locationId` unique, refusing a Location delete. `signOutReminderAt` is null when off | A second site for one location is refused; a delete that would orphan a site is refused | done `3de9190` |
 | A2 | Button and ButtonField, with their enums (type, host scope, field type); `colours` Json; `iconPreset` text, checked by the contract; `deliveryDirections` (D52); no `iconFileId` (D44) | The data model's fields round-trip; an unknown enum value is refused by the client |
 | A3 | ButtonRecipient (role RECIPIENT or FALLBACK) and DeliveryCompany (no logo, D44) | Both refuse a delete leaving rows pointing at nothing |
 | A4 | DepartmentContact (unique site, department and person) and SiteHiddenDepartment (D48) | A contact can't be listed twice; hiding at one site leaves the other |
