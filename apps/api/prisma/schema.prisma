@@ -111,8 +111,9 @@ model Person {
   backupPerson   Person?    @relation("Backup", fields: [backupPersonId], references: [id], onDelete: Restrict)
   syncedAt       DateTime
 
-  backupFor Person[]            @relation("Backup")
-  manages   DepartmentManager[]
+  backupFor        Person[]            @relation("Backup")
+  manages          DepartmentManager[]
+  buttonRecipients ButtonRecipient[]
 
   @@index([departmentId])
   @@index([locationId])
@@ -241,7 +242,9 @@ model Button {
   // DELIVERY only: shown to drivers before anyone is told (D52).
   deliveryDirections  String?
 
-  fields ButtonField[]
+  fields     ButtonField[]
+  recipients ButtonRecipient[]
+  couriers   DeliveryCompany[]
 
   @@index([siteId])
 }
@@ -259,6 +262,50 @@ model ButtonField {
   required    Boolean
   // CHOICE only: the answers to pick from, as a list of strings.
   options     Json?
+
+  @@index([buttonId])
+}
+
+// How a person is on a button's list.
+enum RecipientRole {
+  // Always told (NOTIFY and DELIVERY buttons).
+  RECIPIENT
+  // Told when a host's backup chain runs out.
+  FALLBACK
+}
+
+// Who a button tells. Anyone at any site can be listed (D49); someone the
+// sync makes inactive stays listed, flagged, until an admin removes them.
+model ButtonRecipient {
+  id       Int           @id @default(autoincrement())
+  buttonId Int
+  button   Button        @relation(fields: [buttonId], references: [id], onDelete: Restrict)
+  personId Int
+  person   Person        @relation(fields: [personId], references: [id], onDelete: Restrict)
+  role     RecipientRole
+
+  @@unique([buttonId, personId, role])
+  @@index([personId])
+}
+
+// Who a delivery is for, by courier.
+enum CourierRouting {
+  // The button's recipients (dispatch) are told.
+  DISPATCH
+  // The driver picks the person.
+  RECIPIENT
+}
+
+// The couriers on a DELIVERY button, in order. Logos come with uploads
+// (D44).
+model DeliveryCompany {
+  id       Int            @id @default(autoincrement())
+  buttonId Int
+  button   Button         @relation(fields: [buttonId], references: [id], onDelete: Restrict)
+  name     String
+  routing  CourierRouting
+  position Int
+  isActive Boolean
 
   @@index([buttonId])
 }

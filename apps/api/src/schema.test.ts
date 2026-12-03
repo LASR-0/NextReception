@@ -133,6 +133,8 @@ describe("the migrations", () => {
       "AuditEvent",
       "Button",
       "ButtonField",
+      "ButtonRecipient",
+      "DeliveryCompany",
       "Department",
       "DepartmentManager",
       "Location",
@@ -405,6 +407,127 @@ describe("button fields", () => {
           position: 0,
           title: "Sign here",
           required: true,
+        },
+      }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("button recipients", () => {
+  test("list a person once per role, and allow both roles", async () => {
+    const button = await addButton();
+    const person = await addPerson();
+    const recipient = {
+      buttonId: button.id,
+      personId: person.id,
+      role: "RECIPIENT",
+    } as const;
+    await db.buttonRecipient.create({ data: recipient });
+    await expect(
+      db.buttonRecipient.create({ data: recipient }),
+    ).rejects.toMatchObject({ code: "P2002" });
+    await db.buttonRecipient.create({
+      data: { ...recipient, role: "FALLBACK" },
+    });
+    const found = await db.button.findUniqueOrThrow({
+      where: { id: button.id },
+      include: { recipients: true },
+    });
+    expect(found.recipients.map((r) => r.role).sort()).toEqual([
+      "FALLBACK",
+      "RECIPIENT",
+    ]);
+  });
+
+  test("refuse a person or button that doesn't exist", async () => {
+    const button = await addButton();
+    const person = await addPerson();
+    await expect(
+      db.buttonRecipient.create({
+        data: { buttonId: button.id, personId: 999_999, role: "RECIPIENT" },
+      }),
+    ).rejects.toMatchObject({ code: "P2003" });
+    await expect(
+      db.buttonRecipient.create({
+        data: { buttonId: 999_999, personId: person.id, role: "RECIPIENT" },
+      }),
+    ).rejects.toMatchObject({ code: "P2003" });
+  });
+
+  test("keep their button and person from being deleted", async () => {
+    const button = await addButton();
+    const person = await addPerson();
+    await db.buttonRecipient.create({
+      data: { buttonId: button.id, personId: person.id, role: "FALLBACK" },
+    });
+    await expect(
+      db.button.delete({ where: { id: button.id } }),
+    ).rejects.toThrow();
+    await expect(
+      db.person.delete({ where: { id: person.id } }),
+    ).rejects.toThrow();
+  });
+
+  test("refuse a role the schema doesn't list", async () => {
+    const button = await addButton();
+    const person = await addPerson();
+    await expect(
+      db.buttonRecipient.create({
+        // @ts-expect-error: not a RecipientRole
+        data: { buttonId: button.id, personId: person.id, role: "CC" },
+      }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("couriers", () => {
+  const addCourier = (buttonId: number, position = 0) =>
+    db.deliveryCompany.create({
+      data: {
+        buttonId,
+        name: "Example Freight",
+        routing: "DISPATCH",
+        position,
+        isActive: true,
+      },
+    });
+
+  test("are listed on their button by position", async () => {
+    const button = await addButton();
+    await addCourier(button.id, 1);
+    await addCourier(button.id, 0);
+    const found = await db.button.findUniqueOrThrow({
+      where: { id: button.id },
+      include: { couriers: { orderBy: { position: "asc" } } },
+    });
+    expect(found.couriers.map((c) => c.position)).toEqual([0, 1]);
+  });
+
+  test("refuse a button that doesn't exist", async () => {
+    await expect(addCourier(999_999)).rejects.toMatchObject({
+      code: "P2003",
+    });
+  });
+
+  test("keep their button from being deleted", async () => {
+    const button = await addButton();
+    await addCourier(button.id);
+    await expect(
+      db.button.delete({ where: { id: button.id } }),
+    ).rejects.toThrow();
+  });
+
+  test("refuse a routing the schema doesn't list", async () => {
+    const button = await addButton();
+    await expect(
+      db.deliveryCompany.create({
+        data: {
+          buttonId: button.id,
+          name: "Example Freight",
+          // @ts-expect-error: not a CourierRouting
+          routing: "RECEPTION",
+          position: 0,
+          isActive: true,
         },
       }),
     ).rejects.toThrow();
