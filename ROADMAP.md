@@ -10,7 +10,7 @@ Last updated: 3 Dec 2026
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A to F built. E's code is done; its checks against the real HRT need the real key
-- **Next:** brief 1's local checks against the real HRT are done (3 Dec) but for Luke looking up 5 preferred-name people with no HRT login (lead 12, optional: 47 of 50 logins already match); the on-server acceptance checks wait for the deployment (runbook). **Brief 2** (sites, kiosk buttons, questions, department contacts; `handover/briefs/02-sites-buttons-questions-contacts.md`, local): section 8 confirmed by Luke on 3 Dec (D43 to D55); lead 1 checked 3 Dec (D56 unions, D57 config built for the kiosk's version); the commit map below drafted 3 Dec, agreed by Luke on 3 Dec with all four proposals; work package A (schema) done, next B1. Also due: 6 Dec, update cross-spawn (D26); on or after 7 Dec, Node 26.14.0 as one change (D41)
+- **Next:** brief 1's local checks against the real HRT are done (3 Dec) but for Luke looking up 5 preferred-name people with no HRT login (lead 12, optional: 47 of 50 logins already match); the on-server acceptance checks wait for the deployment (runbook). **Brief 2** (sites, kiosk buttons, questions, department contacts; `handover/briefs/02-sites-buttons-questions-contacts.md`, local): section 8 confirmed by Luke on 3 Dec (D43 to D55); lead 1 checked 3 Dec (D56 unions, D57 config built for the kiosk's version); the commit map below drafted 3 Dec, agreed by Luke on 3 Dec with all four proposals; work package A (schema) and B1 done, next B2. Also due: 6 Dec, update cross-spawn (D26); on or after 7 Dec, Node 26.14.0 as one change (D41)
 
 ## Waiting on Luke
 
@@ -209,7 +209,7 @@ Drafted 3 Dec; Luke agreed it on 3 Dec with every proposal below. Small commits,
 
 | # | Commit | Proves | Status |
 | --- | --- | --- | --- |
-| B1 | A contract test for the Swift client (lead 1): no named schema is nullable, no property is `anyOf` with `null`, no number choice is a union of literals | Each bad form, added to a test document, fails |
+| B1 | A contract test for the Swift client (lead 1): no named schema is nullable, no nullable reference to one (`allOf` or `anyOf` with `null`), no other union with `null`, no union of literals, no number enum or single-value integer enum (zod writes `z.literal([30, 60, 120])` as `enum: [30]`) | Each bad form, written in zod and put through zod-to-openapi, fails; the forms that work pass | done `55c4ff6` |
 | B2 | Request bodies: `parseBody(schema)` in the API, giving 400 `bad_request` naming the field; `details` on `ErrorResponse` if question 2 says so | A wrong type, a missing field and an unknown field are refused, each naming it |
 | B3 | Shared pieces: local time `HH:MM`, IANA time zone, plain admin text (trimmed, a length limit, no control characters), colours, and the enums. Icon presets from lead 3 (each found in both Octicons and SF Symbols, before this commit) | `25:00`, `9am`, an unknown zone and a control character are refused |
 | B4 | `KioskConfig` (D56): the site's home screen and its active buttons in order, with fields and active couriers; no emails, internal names or recipients. The version list (D57): each type and enum value with the version that introduced it. `openapi.json` regenerated | The schema refuses an email or `internalName`; every type and value has a version |
