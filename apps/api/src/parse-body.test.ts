@@ -1,3 +1,4 @@
+import { plainText, TimeOfDay, TimeZone } from "@nextreception/contract";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { HttpError } from "./errors.js";
@@ -162,4 +163,51 @@ test("never repeats what was sent", () => {
   const error = refusal({ ...good, label: "secret-value-1234", scope: "x9" });
   expect(JSON.stringify(error.details)).not.toMatch(/secret|x9/);
   expect(error.message).not.toMatch(/secret|x9/);
+});
+
+describe("the contract's shared pieces (B3), naming the field", () => {
+  const Settings = z.strictObject({
+    endOfDaySignOut: TimeOfDay,
+    timezone: TimeZone,
+    welcomeText: plainText({ max: 200, multiline: true }),
+  });
+  const settings = {
+    endOfDaySignOut: "23:59",
+    timezone: "Australia/Brisbane",
+    welcomeText: "  Welcome.\r\nPlease sign in.  ",
+  };
+
+  const refused = (change: object) => {
+    try {
+      parseBody(Settings, { ...settings, ...change });
+    } catch (error) {
+      if (error instanceof HttpError) return error;
+      throw error;
+    }
+    throw new Error("parseBody accepted it");
+  };
+
+  test("gives back the text trimmed, with its line breaks as \\n", () => {
+    expect(parseBody(Settings, settings).welcomeText).toBe(
+      "Welcome.\nPlease sign in.",
+    );
+  });
+
+  test.each([
+    [{ endOfDaySignOut: "25:00" }, "endOfDaySignOut", "time_of_day"],
+    [{ endOfDaySignOut: "9am" }, "endOfDaySignOut", "time_of_day"],
+    [{ timezone: "Australia/Atlantis" }, "timezone", "time_zone"],
+    [{ welcomeText: "Hi\u0007" }, "welcomeText", "control_character"],
+    [{ welcomeText: "Hi\u202E" }, "welcomeText", "invisible_character"],
+  ])("%j", (change, path, rule) => {
+    const error = refused(change);
+    expect(error.status).toBe(400);
+    expect(error.details).toEqual([{ path, rule }]);
+  });
+
+  test("describes the rule in its own words", () => {
+    expect(refused({ endOfDaySignOut: "9am" }).message).toBe(
+      "A time of day is 24-hour HH:MM, like 09:00 or 17:30.",
+    );
+  });
 });

@@ -108,7 +108,7 @@ async function addButton(siteId?: number) {
       type: "CHECK_IN",
       internalName: "Visitor",
       label: "Visiting someone",
-      iconPreset: "person",
+      iconPreset: "PERSON",
       position: 0,
       isActive: true,
       hostScope: "BOTH",

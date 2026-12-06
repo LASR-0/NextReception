@@ -4,6 +4,20 @@ import {
 } from "@asteasolutions/zod-to-openapi";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
+import {
+  ButtonType,
+  CourierRouting,
+  FieldType,
+  HomeLayout,
+  HostScope,
+  IconPreset,
+  integerChoice,
+  plainText,
+  RecipientRole,
+  ThemeMode,
+  TimeOfDay,
+  TimeZone,
+} from "./index.js";
 import { buildOpenApiDocument } from "./openapi.js";
 import { swiftClientProblems } from "./swift-rules.js";
 
@@ -136,6 +150,27 @@ describe("accepts", () => {
           .object({ type: z.literal("CHOICE"), options: z.array(z.string()) })
           .meta({ id: "Choice" }),
       ]),
+    ],
+    [
+      "the shared pieces (B3), the time of day also nullable",
+      z.object({
+        endOfDaySignOut: TimeOfDay,
+        signOutReminderAt: TimeOfDay.nullable(),
+        timezone: TimeZone,
+        label: plainText({ max: 40 }).min(1),
+        notice: plainText({ max: 2000, multiline: true }),
+        idleTimeoutSeconds: integerChoice([30, 60, 120]),
+        enums: z.object({
+          ButtonType,
+          CourierRouting,
+          FieldType,
+          HomeLayout,
+          HostScope,
+          IconPreset,
+          RecipientRole,
+          ThemeMode,
+        }),
+      }),
     ],
   ])("%s", (_case, property) => {
     expect(swiftClientProblems(documentFor(property))).toEqual([]);
