@@ -4,13 +4,13 @@ The working state of the project, kept up to date between Claude sessions. Read 
 
 No deployment-specific details here (staff names, sites, addresses, secrets). Those stay in the local `handover/` folder.
 
-Last updated: 3 Dec 2026
+Last updated: 7 Dec 2026
 
 ## Now
 
 - **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
 - **Step:** work packages A to F built. E's code is done; its checks against the real HRT need the real key
-- **Next:** brief 1's local checks against the real HRT are done (3 Dec) but for Luke looking up 5 preferred-name people with no HRT login (lead 12, optional: 47 of 50 logins already match); the on-server acceptance checks wait for the deployment (runbook). **Brief 2** (sites, kiosk buttons, questions, department contacts; `handover/briefs/02-sites-buttons-questions-contacts.md`, local): section 8 confirmed by Luke on 3 Dec (D43 to D55); lead 1 checked 3 Dec (D56 unions, D57 config built for the kiosk's version); the commit map below drafted 3 Dec, agreed by Luke on 3 Dec with all four proposals; work package A (schema), B1 and B2 done; lead 3 checked 3 Dec (D58), with D59 (publish) and D60 (descriptions required) from the designs; next A5, then B3. Also due: 6 Dec, update cross-spawn (D26); on or after 7 Dec, Node 26.14.0 as one change (D41)
+- **Next:** brief 1's local checks against the real HRT are done (3 Dec) but for Luke looking up 5 preferred-name people with no HRT login (lead 12, optional: 47 of 50 logins already match); the on-server acceptance checks wait for the deployment (runbook). **Brief 2** (sites, kiosk buttons, questions, department contacts; `handover/briefs/02-sites-buttons-questions-contacts.md`, local): section 8 confirmed by Luke on 3 Dec (D43 to D55); lead 1 checked 3 Dec (D56 unions, D57 config built for the kiosk's version); the commit map below drafted 3 Dec, agreed by Luke on 3 Dec with all four proposals; work package A (schema, A5 added for D59 and done 7 Dec), B1 and B2 done; lead 3 checked 3 Dec (D58), with D59 (publish) and D60 (descriptions required) from the designs; next B3. Also due: 6 Dec, update cross-spawn (D26); on or after 7 Dec, Node 26.14.0 as one change (D41)
 
 ## Waiting on Luke
 
@@ -207,7 +207,7 @@ Drafted 3 Dec; Luke agreed it on 3 Dec with every proposal below. Small commits,
 | A2 | Button and ButtonField, with their enums (type, host scope, field type); `colours` Json; `iconPreset` text, checked by the contract; `deliveryDirections` (D52); no `iconFileId` (D44) | The data model's fields round-trip; an unknown enum value is refused by the client | done `935ceba` |
 | A3 | ButtonRecipient (role RECIPIENT or FALLBACK; a person once per role on a button) and DeliveryCompany (no logo, D44) | Both refuse a delete leaving rows pointing at nothing | done `15045e3` |
 | A4 | DepartmentContact (unique site, department and person) and SiteHiddenDepartment (D48) | A contact can't be listed twice; hiding at one site leaves the other | done `f7c4b3f` |
-| A5 | PublishedSiteSetup (D59): one per site, the published setup (JSON, F2's schema), when and by whom. Added 3 Dec | One snapshot per site; refuses a delete of its site | planned |
+| A5 | PublishedSiteSetup (D59): one per site, the published setup (JSON, F2's schema), when and by whom. Added 3 Dec | One snapshot per site; refuses a delete of its site | done `3bf83af` |
 
 ### B. Contract
 
