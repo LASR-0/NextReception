@@ -215,10 +215,12 @@ enum FieldType {
   DATE
 }
 
-// One button on a site's kiosk. The rules a button must meet (brief 2,
-// section 4) span its fields and couriers, so the API checks them on the
-// whole button. Positions are kept 0, 1, 2… per site by the code that saves
-// them, not by a unique index, so a reorder is one update.
+// One button on a site's kiosk. Its tile takes its colours from the site's
+// theme, as the design system's KioskButton does: buttons have none of their
+// own (D61). The rules a button must meet (brief 2, section 4) span its
+// fields and couriers, so the API checks them on the whole button. Positions
+// are kept 0, 1, 2… per site by the code that saves them, not by a unique
+// index, so a reorder is one update.
 model Button {
   id                  Int        @id @default(autoincrement())
   siteId              Int
@@ -232,8 +234,6 @@ model Button {
   // One of the contract's icon presets (lead 3). Uploaded icons come with
   // uploads (D44).
   iconPreset          String?
-  // Background, icon and text colours, as the contract describes them.
-  colours             Json
   position            Int
   isActive            Boolean
   // CHECK_IN only.

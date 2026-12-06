@@ -99,8 +99,6 @@ const addSite = (locationId: number) =>
     },
   });
 
-const colours = { background: "#0B5CAD", icon: "#FFFFFF", text: "#FFFFFF" };
-
 // A CHECK_IN button at a new site, with every field set.
 async function addButton(siteId?: number) {
   const site = siteId ?? (await addSite((await addLocation()).id)).id;
@@ -111,7 +109,6 @@ async function addButton(siteId?: number) {
       internalName: "Visitor",
       label: "Visiting someone",
       iconPreset: "person",
-      colours,
       position: 0,
       isActive: true,
       hostScope: "BOTH",
@@ -316,13 +313,12 @@ describe("sites", () => {
 });
 
 describe("buttons", () => {
-  test("keep their colours and leave the optional fields empty", async () => {
+  test("leave the optional fields empty", async () => {
     const button = await addButton();
     const found = await db.button.findUniqueOrThrow({
       where: { id: button.id },
     });
     expect(found).toMatchObject({
-      colours,
       description: null,
       defaultVisitMinutes: null,
       deliveryDirections: null,
