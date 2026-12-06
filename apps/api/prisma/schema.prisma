@@ -177,6 +177,7 @@ model Site {
   buttons            Button[]
   departmentContacts DepartmentContact[]
   hiddenDepartments  SiteHiddenDepartment[]
+  published          PublishedSiteSetup?
 }
 
 // What a visitor is here for, and so what the kiosk asks and who it tells.
@@ -343,6 +344,20 @@ model SiteHiddenDepartment {
 
   @@unique([siteId, departmentId])
   @@index([departmentId])
+}
+
+// What a site's kiosk shows: its whole setup as last published (D59). Admins
+// edit the tables above; publishing stores them here, in the setup file's
+// form (the contract's), and the kiosk's configuration is built from this.
+// Discarding puts the tables back from it. A site never published has none.
+model PublishedSiteSetup {
+  id          Int      @id @default(autoincrement())
+  siteId      Int      @unique
+  site        Site     @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  setup       Json
+  publishedAt DateTime
+  // The admin's email.
+  publishedBy String
 }
 
 // Settings an admin can change (in the dashboard, in a later brief), one row

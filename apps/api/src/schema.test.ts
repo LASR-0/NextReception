@@ -140,6 +140,7 @@ describe("the migrations", () => {
       "DepartmentManager",
       "Location",
       "Person",
+      "PublishedSiteSetup",
       "Setting",
       "Site",
       "SiteHiddenDepartment",
@@ -636,5 +637,62 @@ describe("hidden departments", () => {
     await expect(
       db.department.delete({ where: { id: department.id } }),
     ).rejects.toThrow();
+  });
+});
+
+describe("published setups", () => {
+  // A stand-in for the setup file (F2): any JSON is stored as it is.
+  const setup = {
+    settings: { displayName: "Example North", idleTimeoutSeconds: 30 },
+    buttons: [{ type: "SIGN_OUT", label: "Signing out", fields: [] }],
+    hiddenDepartments: [],
+  };
+  const publishedAt = new Date("2026-12-07T01:00:00Z");
+
+  const publish = (siteId: number) =>
+    db.publishedSiteSetup.create({
+      data: { siteId, setup, publishedAt, publishedBy: "admin@example.org" },
+    });
+
+  test("keep the setup as it was stored, with when and by whom", async () => {
+    const site = await addSite((await addLocation()).id);
+    await publish(site.id);
+    const published = await db.publishedSiteSetup.findUniqueOrThrow({
+      where: { siteId: site.id },
+    });
+    expect(published).toMatchObject({
+      setup,
+      publishedAt,
+      publishedBy: "admin@example.org",
+    });
+  });
+
+  test("are one per site: publishing again replaces it", async () => {
+    const site = await addSite((await addLocation()).id);
+    await publish(site.id);
+    await expect(publish(site.id)).rejects.toMatchObject({ code: "P2002" });
+    const later = new Date("2026-12-08T01:00:00Z");
+    await db.publishedSiteSetup.update({
+      where: { siteId: site.id },
+      data: { setup: { ...setup, buttons: [] }, publishedAt: later },
+    });
+    const rows = await db.publishedSiteSetup.findMany({
+      where: { siteId: site.id },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      setup: { buttons: [] },
+      publishedAt: later,
+    });
+  });
+
+  test("refuse a site that doesn't exist", async () => {
+    await expect(publish(999_999)).rejects.toMatchObject({ code: "P2003" });
+  });
+
+  test("keep their site from being deleted", async () => {
+    const site = await addSite((await addLocation()).id);
+    await publish(site.id);
+    await expect(db.site.delete({ where: { id: site.id } })).rejects.toThrow();
   });
 });
