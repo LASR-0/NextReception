@@ -62,6 +62,7 @@ model Department {
   managers DepartmentManager[]
   contacts DepartmentContact[]
   hiddenAt SiteHiddenDepartment[]
+  visits   Visit[]
 
   @@index([parentId])
 }
@@ -117,6 +118,8 @@ model Person {
   manages          DepartmentManager[]
   buttonRecipients ButtonRecipient[]
   contactFor       DepartmentContact[]
+  hostFor          Visit[]             @relation("VisitHost")
+  claimed          Visit[]             @relation("VisitClaimedBy")
 
   @@index([departmentId])
   @@index([locationId])
@@ -179,6 +182,8 @@ model Site {
   hiddenDepartments  SiteHiddenDepartment[]
   published          PublishedSiteSetup?
   devices            Device[]
+  visits             Visit[]
+  visitors           Visitor[]
 }
 
 // What a visitor is here for, and so what the kiosk asks and who it tells.
@@ -252,6 +257,7 @@ model Button {
   fields     ButtonField[]
   recipients ButtonRecipient[]
   couriers   DeliveryCompany[]
+  visits     Visit[]
 
   @@index([siteId])
 }
@@ -269,6 +275,8 @@ model ButtonField {
   required    Boolean
   // CHOICE only: the answers to pick from, as a list of strings.
   options     Json?
+
+  answers VisitAnswer[]
 
   @@index([buttonId])
 }
@@ -313,6 +321,8 @@ model DeliveryCompany {
   routing  CourierRouting
   position Int
   isActive Boolean
+
+  visits Visit[]
 
   @@index([buttonId])
 }
@@ -395,6 +405,8 @@ model Device {
   offlineAlertSentAt DateTime?
   createdAt          DateTime  @default(now())
 
+  visits Visit[]
+
   @@index([siteId])
 }
 
@@ -421,7 +433,144 @@ model StoredFile {
   // visitor uses it again (D64).
   deleteAfter DateTime?
 
+  visits   Visit[]   @relation("VisitPhoto")
+  visitors Visitor[]
+
   @@index([deleteAfter])
+}
+
+// A returning visitor (brief 3), remembered by email at one site, for that
+// site's returningVisitorDays after their last visit. Only the details the
+// kiosk fills back in are kept: the latest answers, and the latest photo
+// until its own retention ends (D64).
+model Visitor {
+  id              Int         @id @default(autoincrement())
+  siteId          Int
+  site            Site        @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  // Lowercased.
+  email           String
+  fullName        String
+  company         String?
+  phone           String?
+  // Null once the photo is deleted, which the kiosk calls expired (D64).
+  lastPhotoFileId Int?
+  lastPhoto       StoredFile? @relation(fields: [lastPhotoFileId], references: [id], onDelete: SetNull)
+  firstVisitAt    DateTime
+  lastVisitAt     DateTime
+  // lastVisitAt plus the site's returningVisitorDays; moves on with each
+  // visit.
+  deleteAfter     DateTime
+
+  visits Visit[]
+
+  @@unique([siteId, email])
+  @@index([deleteAfter])
+}
+
+// Whether a visitor is still on site. The evacuation list is every visit at
+// a site that is SIGNED_IN.
+enum VisitStatus {
+  SIGNED_IN
+  SIGNED_OUT
+}
+
+// How a visit ended.
+enum SignOutMethod {
+  // The visitor, at the kiosk.
+  KIOSK
+  // A host, from a link in an email (brief 4).
+  HOST_LINK
+  // Someone allowed to, in the dashboard (D69).
+  DASHBOARD
+  // The end of the visit window (brief 4).
+  VISIT_WINDOW
+  // The site's end-of-day sign-out (brief 4).
+  END_OF_DAY
+}
+
+// One sign-in at a kiosk, deliveries included. A visit keeps snapshots of
+// what it showed (data model rule 1), so the log reads the same after a
+// button, question or courier is renamed or deleted. It links to those
+// while they exist; deleting one clears the link (D67, D68). People,
+// departments and devices are never deleted from under a visit: HRT records
+// are only made inactive, and a device with visits can't be deleted (D70).
+model Visit {
+  id                Int              @id @default(autoincrement())
+  siteId            Int
+  site              Site             @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  buttonId          Int?
+  button            Button?          @relation(fields: [buttonId], references: [id], onDelete: SetNull)
+  // Snapshots of the button: its internal name for the visit log, its label
+  // for the kiosk's signed-in list, and its type.
+  buttonName        String
+  buttonLabel       String
+  buttonType        ButtonType
+  // Snapshots of the visitor's answers, for the log and the evacuation list.
+  visitorName       String
+  visitorCompany    String?
+  // The person picked, or the recipient of a personal parcel.
+  hostPersonId      Int?
+  hostPerson        Person?          @relation("VisitHost", fields: [hostPersonId], references: [id], onDelete: Restrict)
+  // The department picked.
+  hostDepartmentId  Int?
+  hostDepartment    Department?      @relation(fields: [hostDepartmentId], references: [id], onDelete: Restrict)
+  // Snapshot of the host's or department's name.
+  hostName          String?
+  // DELIVERY only: the courier picked, and its name as it was.
+  deliveryCompanyId Int?
+  deliveryCompany   DeliveryCompany? @relation(fields: [deliveryCompanyId], references: [id], onDelete: SetNull)
+  courierName       String?
+  photoFileId       Int?
+  photo             StoredFile?      @relation("VisitPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
+  status            VisitStatus
+  signedInAt        DateTime
+  signInDeviceId    Int
+  signInDevice      Device           @relation(fields: [signInDeviceId], references: [id], onDelete: Restrict)
+  // The random key the kiosk sends with each sign-in, so a retry returns
+  // the first visit instead of making a second (D76).
+  signInKey         String
+  // When the visit window ends (D79); brief 4 signs out then.
+  expectedOutAt     DateTime?
+  // Deliveries are signed out when they're made.
+  signedOutAt       DateTime?
+  signOutMethod     SignOutMethod?
+  // A staff member's email, or the device's name.
+  signedOutBy       String?
+  // The first host to claim it (brief 4).
+  claimedByPersonId Int?
+  claimedByPerson   Person?          @relation("VisitClaimedBy", fields: [claimedByPersonId], references: [id], onDelete: Restrict)
+  claimedAt         DateTime?
+  // When the retention job (brief 7) deletes it: VISIT_RETENTION_DAYS after
+  // sign-in.
+  deleteAfter       DateTime
+  // The returning-visitor record, when the button remembers visitors.
+  visitorId         Int?
+  visitor           Visitor?         @relation(fields: [visitorId], references: [id], onDelete: SetNull)
+
+  answers VisitAnswer[]
+
+  @@unique([signInDeviceId, signInKey])
+  @@index([siteId, signedInAt])
+  @@index([siteId, status])
+  @@index([deleteAfter])
+}
+
+// One answered question, in the order the kiosk asked them. The question's
+// type and wording are snapshots; the link to it clears if it's deleted
+// (D67). The retention job deletes a visit's answers with it.
+model VisitAnswer {
+  id        Int          @id @default(autoincrement())
+  visitId   Int
+  visit     Visit        @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  fieldId   Int?
+  field     ButtonField? @relation(fields: [fieldId], references: [id], onDelete: SetNull)
+  fieldType FieldType
+  title     String
+  position  Int
+  // As text: brief 3's sign-in (E2) settles each type's form.
+  value     String
+
+  @@index([visitId])
 }
 
 // Settings an admin can change (in the dashboard, in a later brief), one row

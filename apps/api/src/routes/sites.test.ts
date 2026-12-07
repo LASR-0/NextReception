@@ -753,6 +753,52 @@ describe("DELETE /api/sites/:id", () => {
     });
   });
 
+  test.each([
+    ["a visit", "visit"],
+    ["only a returning visitor", "visitor"],
+  ])("refuses a site with %s on record", async (_case, what) => {
+    const site = await newSite();
+    const at = new Date("2026-12-08T00:30:00Z");
+    if (what === "visit") {
+      const device = await db.device.create({
+        data: { siteId: site.id, name: "Front desk" },
+      });
+      await db.visit.create({
+        data: {
+          siteId: site.id,
+          buttonName: "Visitor",
+          buttonLabel: "Visiting someone",
+          buttonType: "NOTIFY",
+          visitorName: "Alex Sample",
+          status: "SIGNED_OUT",
+          signedInAt: at,
+          signInDeviceId: device.id,
+          signInKey: "key",
+          deleteAfter: at,
+        },
+      });
+    } else {
+      await db.visitor.create({
+        data: {
+          siteId: site.id,
+          email: "alex@example.com",
+          fullName: "Alex Sample",
+          firstVisitAt: at,
+          lastVisitAt: at,
+          deleteAfter: at,
+        },
+      });
+    }
+    const response = await siteUnchanged(site.id, () => remove(site.id));
+    expect(response.status).toBe(409);
+    expect(await errorOf(response)).toMatchObject({
+      code: "conflict",
+      message:
+        "This site has visits on record. It can be deleted once they've all reached the end of their retention.",
+      details: [{ path: "", rule: "site_has_visits" }],
+    });
+  });
+
   test("answers 404 for a site that doesn't exist, recording nothing", async () => {
     const before = await db.auditEvent.count();
     expect((await remove(999_999)).status).toBe(404);

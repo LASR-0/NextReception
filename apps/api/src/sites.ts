@@ -234,10 +234,11 @@ export async function updateSite(
   });
 }
 
-// Deletes a site that has no buttons, active or not (brief 2, C3), and no
-// devices, paired or not (brief 3, A1), with what's only its own: its
-// department contacts, hidden departments and published setup. Brief 3 will
-// also refuse a site with visits.
+// Deletes a site that has no visits or returning visitors on record (brief
+// 3, A3: they stay until retention deletes them), no buttons, active or not
+// (brief 2, C3), and no devices, paired or not (brief 3, A1), with what's
+// only its own: its department contacts, hidden departments and published
+// setup.
 export async function deleteSite(
   db: Database,
   id: number,
@@ -246,9 +247,26 @@ export async function deleteSite(
   await db.$transaction(async (tx) => {
     const site = await tx.site.findUnique({
       where: { id },
-      include: { _count: { select: { buttons: true, devices: true } } },
+      include: {
+        _count: {
+          select: {
+            buttons: true,
+            devices: true,
+            visits: true,
+            visitors: true,
+          },
+        },
+      },
     });
     if (site === null) throw noSite();
+    // First, as nobody can clear them: the other two only wait on an admin.
+    if (site._count.visits + site._count.visitors > 0) {
+      throw new HttpError(
+        "conflict",
+        "This site has visits on record. It can be deleted once they've all reached the end of their retention.",
+        [{ path: "", rule: "site_has_visits" }],
+      );
+    }
     const stillHas = (
       count: number,
       one: string,

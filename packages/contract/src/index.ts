@@ -90,3 +90,4 @@ export {
   SetupRecipient,
   SiteSetup,
 } from "./schemas/site-setup.js";
+export { SignOutMethod, VisitStatus } from "./schemas/visit.js";

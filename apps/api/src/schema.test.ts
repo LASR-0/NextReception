@@ -10,7 +10,7 @@ import {
 } from "./test-support/database.js";
 
 // The tables (brief 1's HRT tables, work package D3; brief 2's kiosk
-// configuration; brief 3's devices and files), on a database built from the committed migrations. Every
+// configuration; brief 3's devices, files and visits), on a database built from the committed migrations. Every
 // name and place here is invented.
 
 let testDb: TestDatabase;
@@ -143,6 +143,9 @@ describe("the migrations", () => {
       "Site",
       "SiteHiddenDepartment",
       "StoredFile",
+      "Visit",
+      "VisitAnswer",
+      "Visitor",
     ]);
   });
 
@@ -802,5 +805,259 @@ describe("stored files", () => {
         },
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe("visits", () => {
+  const at = new Date("2026-12-08T00:30:00Z");
+  const later = new Date("2027-12-08T00:30:00Z");
+  let nextKey = 0;
+
+  // A site with a device, a DELIVERY-shaped button with a question and a
+  // courier, a person, a department and a photo, all for one visit.
+  async function setting() {
+    const site = await addSite((await addLocation()).id);
+    const device = await db.device.create({
+      data: { siteId: site.id, name: "Front desk" },
+    });
+    const button = await addButton(site.id);
+    const field = await db.buttonField.create({
+      data: {
+        buttonId: button.id,
+        fieldType: "FULL_NAME",
+        position: 0,
+        title: "Your name",
+        required: true,
+      },
+    });
+    const courier = await db.deliveryCompany.create({
+      data: {
+        buttonId: button.id,
+        name: "Example Freight",
+        routing: "DISPATCH",
+        position: 0,
+        isActive: true,
+      },
+    });
+    const person = await addPerson();
+    const photo = await db.storedFile.create({
+      data: {
+        kind: "VISITOR_PHOTO",
+        path: `visit-${String((nextKey += 1))}.jpg`,
+        mimeType: "image/jpeg",
+        bytes: 1,
+      },
+    });
+    return { site, device, button, field, courier, person, photo };
+  }
+
+  const addVisit = (
+    s: Awaited<ReturnType<typeof setting>>,
+    overrides: { signInKey?: string; visitorId?: number } = {},
+  ) =>
+    db.visit.create({
+      data: {
+        siteId: s.site.id,
+        buttonId: s.button.id,
+        buttonName: "Visitor",
+        buttonLabel: "Visiting someone",
+        buttonType: "CHECK_IN",
+        visitorName: "Alex Sample",
+        hostPersonId: s.person.id,
+        hostDepartmentId: s.person.departmentId,
+        hostName: "Sam Example",
+        deliveryCompanyId: s.courier.id,
+        courierName: "Example Freight",
+        photoFileId: s.photo.id,
+        status: "SIGNED_IN",
+        signedInAt: at,
+        signInDeviceId: s.device.id,
+        signInKey: overrides.signInKey ?? `key-${String((nextKey += 1))}`,
+        deleteAfter: later,
+        visitorId: overrides.visitorId,
+        answers: {
+          create: {
+            fieldId: s.field.id,
+            fieldType: "FULL_NAME",
+            title: "Your name",
+            position: 0,
+            value: "Alex Sample",
+          },
+        },
+      },
+    });
+
+  test("leave the optional fields empty", async () => {
+    const s = await setting();
+    const visit = await db.visit.create({
+      data: {
+        siteId: s.site.id,
+        buttonName: "Visitor",
+        buttonLabel: "Visiting someone",
+        buttonType: "NOTIFY",
+        visitorName: "Alex Sample",
+        status: "SIGNED_IN",
+        signedInAt: at,
+        signInDeviceId: s.device.id,
+        signInKey: "key-optional",
+        deleteAfter: later,
+      },
+    });
+    expect(visit).toMatchObject({
+      buttonId: null,
+      visitorCompany: null,
+      hostPersonId: null,
+      hostDepartmentId: null,
+      hostName: null,
+      deliveryCompanyId: null,
+      courierName: null,
+      photoFileId: null,
+      expectedOutAt: null,
+      signedOutAt: null,
+      signOutMethod: null,
+      signedOutBy: null,
+      claimedByPersonId: null,
+      claimedAt: null,
+      visitorId: null,
+    });
+  });
+
+  test("keep their snapshots when the button, question, courier and photo are deleted (D67)", async () => {
+    const s = await setting();
+    const visit = await addVisit(s);
+    await db.deliveryCompany.delete({ where: { id: s.courier.id } });
+    await db.buttonField.delete({ where: { id: s.field.id } });
+    await db.button.delete({ where: { id: s.button.id } });
+    await db.storedFile.delete({ where: { id: s.photo.id } });
+
+    const found = await db.visit.findUniqueOrThrow({
+      where: { id: visit.id },
+      include: { answers: true },
+    });
+    expect(found).toMatchObject({
+      buttonId: null,
+      buttonName: "Visitor",
+      buttonLabel: "Visiting someone",
+      buttonType: "CHECK_IN",
+      deliveryCompanyId: null,
+      courierName: "Example Freight",
+      photoFileId: null,
+    });
+    expect(found.answers).toMatchObject([
+      { fieldId: null, fieldType: "FULL_NAME", title: "Your name" },
+    ]);
+  });
+
+  test("keep their site, device, host and department from being deleted", async () => {
+    const s = await setting();
+    await addVisit(s);
+    await expect(
+      db.device.delete({ where: { id: s.device.id } }),
+    ).rejects.toThrow();
+    await expect(
+      db.person.delete({ where: { id: s.person.id } }),
+    ).rejects.toThrow();
+    await expect(
+      db.department.delete({ where: { id: s.person.departmentId } }),
+    ).rejects.toThrow();
+    await expect(
+      db.site.delete({ where: { id: s.site.id } }),
+    ).rejects.toThrow();
+  });
+
+  test("keep a visit from being deleted before its answers", async () => {
+    const s = await setting();
+    const visit = await addVisit(s);
+    await expect(
+      db.visit.delete({ where: { id: visit.id } }),
+    ).rejects.toThrow();
+    await db.visitAnswer.deleteMany({ where: { visitId: visit.id } });
+    await db.visit.delete({ where: { id: visit.id } });
+  });
+
+  test("take each sign-in key once per device (D76)", async () => {
+    const s = await setting();
+    await addVisit(s, { signInKey: "retry" });
+    await expect(addVisit(s, { signInKey: "retry" })).rejects.toMatchObject({
+      code: "P2002",
+    });
+    const other = await setting();
+    await addVisit(other, { signInKey: "retry" });
+  });
+
+  test("refuse a status or sign-out method the schema doesn't list", async () => {
+    const s = await setting();
+    const visit = await addVisit(s);
+    await expect(
+      db.visit.update({
+        where: { id: visit.id },
+        // @ts-expect-error: not a VisitStatus
+        data: { status: "WAITING" },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      db.visit.update({
+        where: { id: visit.id },
+        // @ts-expect-error: not a SignOutMethod
+        data: { signOutMethod: "FIRE_DRILL" },
+      }),
+    ).rejects.toThrow();
+  });
+
+  describe("returning visitors", () => {
+    const addVisitor = (siteId: number, email: string, photoId?: number) =>
+      db.visitor.create({
+        data: {
+          siteId,
+          email,
+          fullName: "Alex Sample",
+          lastPhotoFileId: photoId,
+          firstVisitAt: at,
+          lastVisitAt: at,
+          deleteAfter: later,
+        },
+      });
+
+    test("are one per email at a site, and differ by site", async () => {
+      const s = await setting();
+      await addVisitor(s.site.id, "alex@example.com");
+      await expect(
+        addVisitor(s.site.id, "alex@example.com"),
+      ).rejects.toMatchObject({ code: "P2002" });
+      const other = await setting();
+      await addVisitor(other.site.id, "alex@example.com");
+    });
+
+    test("lose their photo, not their details, when it's deleted (D64)", async () => {
+      const s = await setting();
+      const visitor = await addVisitor(
+        s.site.id,
+        "photo@example.com",
+        s.photo.id,
+      );
+      await db.storedFile.delete({ where: { id: s.photo.id } });
+      expect(
+        await db.visitor.findUniqueOrThrow({ where: { id: visitor.id } }),
+      ).toMatchObject({ lastPhotoFileId: null, fullName: "Alex Sample" });
+    });
+
+    test("leave their visits when deleted, which keep their snapshots", async () => {
+      const s = await setting();
+      const visitor = await addVisitor(s.site.id, "gone@example.com");
+      const visit = await addVisit(s, { visitorId: visitor.id });
+      await db.visitor.delete({ where: { id: visitor.id } });
+      expect(
+        await db.visit.findUniqueOrThrow({ where: { id: visit.id } }),
+      ).toMatchObject({ visitorId: null, visitorName: "Alex Sample" });
+    });
+
+    test("keep their site from being deleted", async () => {
+      const s = await setting();
+      await addVisitor(s.site.id, "site@example.com");
+      await db.device.delete({ where: { id: s.device.id } });
+      await expect(
+        db.site.delete({ where: { id: s.site.id } }),
+      ).rejects.toThrow();
+    });
   });
 });

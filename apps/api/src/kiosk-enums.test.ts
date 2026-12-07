@@ -2,7 +2,7 @@ import * as contract from "@nextreception/contract";
 import { expect, test } from "vitest";
 import * as database from "./generated/prisma/enums.js";
 
-// The contract's configuration enums (brief 2's B3) and the database's
+// The contract's enums (brief 2's B3, brief 3's visits) and the database's
 // (schema.prisma) must list the same values, or the API would store a value
 // it can't send, or refuse one it holds. Every enum in the database has one
 // in the contract of the same name, except those only the API uses.
@@ -31,7 +31,9 @@ test("finds the database's enums", () => {
     "HomeLayout",
     "HostScope",
     "RecipientRole",
+    "SignOutMethod",
     "ThemeMode",
+    "VisitStatus",
   ]);
 });
 
