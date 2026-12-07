@@ -18,6 +18,7 @@ const STATUS: Record<ErrorCode, number> = {
   conflict: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
+  too_many_requests: 429,
   internal_error: 500,
 };
 
@@ -29,6 +30,7 @@ const MESSAGE: Record<ErrorCode, string> = {
   conflict: "Something else is already in progress. Try again shortly.",
   payload_too_large: "The request is too large.",
   unsupported_media_type: "Requests must send uncompressed JSON.",
+  too_many_requests: "Too many requests. Wait a moment and try again.",
   internal_error: "Something went wrong on the server.",
 };
 

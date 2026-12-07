@@ -13,6 +13,7 @@ export const ErrorCode = z
     "conflict",
     "payload_too_large",
     "unsupported_media_type",
+    "too_many_requests",
     "internal_error",
   ])
   .meta({ id: "ErrorCode" });
