@@ -1,6 +1,17 @@
 // The zod schemas for every request and response. The API validates against
 // them, the dashboard imports their types, and openapi.json is generated
 // from them for the Swift kiosk client.
+export {
+  BUTTON_LIST_LIMITS,
+  BUTTON_TEXT_LIMITS,
+  ButtonFieldInput,
+  ButtonInput,
+  type ButtonProblem,
+  buttonProblems,
+  CourierInput,
+  RecipientInput,
+  SaveButtonRequest,
+} from "./schemas/button.js";
 export { ErrorCode, ErrorDetail, ErrorResponse } from "./schemas/error.js";
 export { HrtSyncStatus } from "./schemas/hrt-sync.js";
 export {
