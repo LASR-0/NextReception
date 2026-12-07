@@ -2,6 +2,7 @@ import {
   OpenAPIRegistry,
   OpenApiGeneratorV31,
 } from "@asteasolutions/zod-to-openapi";
+import { Button, ButtonList, SaveButtonRequest } from "./schemas/button.js";
 import { ErrorResponse } from "./schemas/error.js";
 import { HrtSyncStatus } from "./schemas/hrt-sync.js";
 import { KioskConfig } from "./schemas/kiosk-config.js";
@@ -238,6 +239,88 @@ export function buildOpenApiDocument(): OpenApiDocument {
         description: "The site still has buttons (rule site_has_buttons)",
         content: json(ErrorResponse),
       },
+      ...errorResponses,
+    },
+  });
+
+  const buttonId = z.object({
+    id: z.number().int().positive().describe("The button's id"),
+  });
+  const noButton = {
+    404: { description: "No button has that id", content: json(ErrorResponse) },
+  };
+  const brokenRules = {
+    400: {
+      description:
+        "The button breaks one or more rules: every one is in details, as a path and a rule",
+      content: json(ErrorResponse),
+    },
+  };
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/sites/{id}/buttons",
+    operationId: "listButtons",
+    summary: "A site's buttons, in order, active or not",
+    request: { params: siteId },
+    responses: {
+      200: { description: "The buttons", content: json(ButtonList) },
+      ...adminOnly,
+      ...noSite,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/sites/{id}/buttons",
+    operationId: "createButton",
+    summary: "Add a button to the end of a site's list",
+    description:
+      "The whole button, with its questions, couriers and recipients. Questions and couriers are new, so have no id.",
+    request: {
+      params: siteId,
+      body: { required: true, content: json(SaveButtonRequest) },
+    },
+    responses: {
+      201: { description: "The new button", content: json(Button) },
+      ...brokenRules,
+      ...adminOnly,
+      ...noSite,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/buttons/{id}",
+    operationId: "getButton",
+    summary: "A button, with its questions, couriers and recipients",
+    request: { params: buttonId },
+    responses: {
+      200: { description: "The button", content: json(Button) },
+      ...adminOnly,
+      ...noButton,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "put",
+    path: "/api/buttons/{id}",
+    operationId: "saveButton",
+    summary: "Save a whole button",
+    description:
+      "A question or courier sent with its id keeps it; one without is new; one left out is deleted. Recipients are replaced. Positions follow the order sent.",
+    request: {
+      params: buttonId,
+      body: { required: true, content: json(SaveButtonRequest) },
+    },
+    responses: {
+      200: { description: "The button, as saved", content: json(Button) },
+      ...brokenRules,
+      ...adminOnly,
+      ...noButton,
       ...errorResponses,
     },
   });

@@ -23,27 +23,33 @@ export function parseBody<Schema extends z.ZodType>(
   const result = schema.safeParse(body, { reportInput: true });
   if (result.success) return result.data;
 
-  const problems = result.error.issues.flatMap(describe);
+  throw refusal(result.error.issues.flatMap(describe));
+}
+
+export interface Problem extends ErrorDetail {
+  sentence: string;
+}
+
+// A 400 refusing a request for these problems, in parseBody's shape: every
+// path and rule in `details`, the first described in the message. Also for
+// the rules a route checks against the database.
+export function refusal(problems: readonly Problem[]): HttpError {
   const [first] = problems;
-  if (first === undefined) throw new HttpError("bad_request");
+  if (first === undefined) return new HttpError("bad_request");
   const more = problems.length - 1;
   const message =
     more === 0
       ? first.sentence
       : `${first.sentence} (And ${String(more)} more ${more === 1 ? "problem" : "problems"}.)`;
-  throw new HttpError(
+  return new HttpError(
     "bad_request",
     message,
     problems.map(({ path, rule }) => ({ path, rule })),
   );
 }
 
-interface Problem extends ErrorDetail {
-  sentence: string;
-}
-
 // "fields[2].options" from ["fields", 2, "options"].
-function pathText(path: readonly PropertyKey[]): string {
+export function pathText(path: readonly PropertyKey[]): string {
   return path
     .map((key, i) =>
       typeof key === "number"

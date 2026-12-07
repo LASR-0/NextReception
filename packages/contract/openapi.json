@@ -966,6 +966,502 @@
           }
         },
         "additionalProperties": false
+      },
+      "ButtonList": {
+        "type": "object",
+        "properties": {
+          "buttons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Button"
+            }
+          }
+        },
+        "required": [
+          "buttons"
+        ]
+      },
+      "Button": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "siteId": {
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ButtonType"
+          },
+          "internalName": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "iconPreset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "BRIEFCASE",
+              "PEOPLE",
+              "PACKAGE",
+              "INFO",
+              "SIGN_OUT",
+              "PERSON",
+              "TOOLS",
+              "CALENDAR",
+              "QUESTION",
+              "ID_BADGE",
+              null
+            ]
+          },
+          "position": {
+            "type": "integer",
+            "description": "Its place in the site's list, from 0"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Inactive buttons aren't on the kiosk"
+          },
+          "hostScope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PEOPLE",
+              "DEPARTMENTS",
+              "BOTH",
+              null
+            ]
+          },
+          "defaultVisitMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "thanksHeader": {
+            "type": "string"
+          },
+          "thanksBody": {
+            "type": "string"
+          },
+          "returningVisitors": {
+            "type": "boolean"
+          },
+          "deliveryDirections": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ButtonField"
+            },
+            "description": "In the order they're asked"
+          },
+          "couriers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Courier"
+            },
+            "description": "In the order they're shown"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ButtonRecipient"
+            },
+            "description": "Recipients, then the fallback group, each by name"
+          }
+        },
+        "required": [
+          "id",
+          "siteId",
+          "type",
+          "internalName",
+          "label",
+          "description",
+          "iconPreset",
+          "position",
+          "isActive",
+          "hostScope",
+          "defaultVisitMinutes",
+          "thanksHeader",
+          "thanksBody",
+          "returningVisitors",
+          "deliveryDirections",
+          "fields",
+          "couriers",
+          "recipients"
+        ]
+      },
+      "ButtonType": {
+        "type": "string",
+        "enum": [
+          "CHECK_IN",
+          "NOTIFY",
+          "DELIVERY",
+          "SIGN_OUT"
+        ]
+      },
+      "ButtonField": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FieldType"
+          },
+          "title": {
+            "type": "string"
+          },
+          "placeholder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "CHOICE only: the answers to pick from, in order"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "title",
+          "placeholder",
+          "required"
+        ]
+      },
+      "FieldType": {
+        "type": "string",
+        "enum": [
+          "FULL_NAME",
+          "COMPANY",
+          "EMAIL",
+          "PHONE",
+          "PHOTO",
+          "HOST",
+          "COURIER",
+          "TEXT",
+          "YES_NO",
+          "CHOICE",
+          "NUMBER",
+          "DATE"
+        ]
+      },
+      "Courier": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "routing": {
+            "$ref": "#/components/schemas/CourierRouting"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "routing",
+          "isActive"
+        ]
+      },
+      "ButtonRecipient": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/RecipientRole"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonSummary"
+          }
+        },
+        "required": [
+          "role",
+          "person"
+        ]
+      },
+      "RecipientRole": {
+        "type": "string",
+        "enum": [
+          "RECIPIENT",
+          "FALLBACK"
+        ]
+      },
+      "PersonSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "description": "Preferred first and last name"
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "locationName": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "False once HRT lists them as inactive or finished"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "departmentName",
+          "locationName",
+          "isActive"
+        ]
+      },
+      "SaveButtonRequest": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ButtonType"
+          },
+          "internalName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Shown in the visit log and exports; never on the kiosk"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 80,
+            "description": "The line under the label; required but on SIGN_OUT (D60)"
+          },
+          "iconPreset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "BRIEFCASE",
+              "PEOPLE",
+              "PACKAGE",
+              "INFO",
+              "SIGN_OUT",
+              "PERSON",
+              "TOOLS",
+              "CALENDAR",
+              "QUESTION",
+              "ID_BADGE",
+              null
+            ]
+          },
+          "hostScope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PEOPLE",
+              "DEPARTMENTS",
+              "BOTH",
+              null
+            ],
+            "description": "CHECK_IN only"
+          },
+          "defaultVisitMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 5,
+            "maximum": 1440,
+            "description": "Pre-fills the host's visit window; null signs out at the end of the day"
+          },
+          "thanksHeader": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "thanksBody": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "returningVisitors": {
+            "type": "boolean"
+          },
+          "deliveryDirections": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "DELIVERY only: shown to drivers before anyone is told"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ButtonFieldInput"
+            },
+            "maxItems": 20
+          },
+          "couriers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourierInput"
+            },
+            "maxItems": 30,
+            "description": "DELIVERY only"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecipientInput"
+            },
+            "maxItems": 50
+          }
+        },
+        "required": [
+          "type",
+          "internalName",
+          "label",
+          "description",
+          "iconPreset",
+          "hostScope",
+          "defaultVisitMinutes",
+          "thanksHeader",
+          "thanksBody",
+          "returningVisitors",
+          "deliveryDirections",
+          "fields",
+          "couriers",
+          "recipients"
+        ],
+        "additionalProperties": false
+      },
+      "ButtonFieldInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Left out for a new question"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FieldType"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "The question"
+          },
+          "placeholder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 80
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "maxItems": 20,
+            "description": "CHOICE only: the answers to pick from, in order"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "placeholder",
+          "required"
+        ],
+        "additionalProperties": false
+      },
+      "CourierInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Left out for a new courier"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "routing": {
+            "$ref": "#/components/schemas/CourierRouting"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "routing",
+          "isActive"
+        ],
+        "additionalProperties": false
+      },
+      "RecipientInput": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "role": {
+            "$ref": "#/components/schemas/RecipientRole"
+          }
+        },
+        "required": [
+          "personId",
+          "role"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -1547,6 +2043,328 @@
           },
           "409": {
             "description": "The site still has buttons (rule site_has_buttons)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites/{id}/buttons": {
+      "get": {
+        "operationId": "listButtons",
+        "summary": "A site's buttons, in order, active or not",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The site's id"
+            },
+            "required": true,
+            "description": "The site's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The buttons",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ButtonList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No site has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createButton",
+        "summary": "Add a button to the end of a site's list",
+        "description": "The whole button, with its questions, couriers and recipients. Questions and couriers are new, so have no id.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The site's id"
+            },
+            "required": true,
+            "description": "The site's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveButtonRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new button",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Button"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The button breaks one or more rules: every one is in details, as a path and a rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No site has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buttons/{id}": {
+      "get": {
+        "operationId": "getButton",
+        "summary": "A button, with its questions, couriers and recipients",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The button's id"
+            },
+            "required": true,
+            "description": "The button's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The button",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Button"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No button has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveButton",
+        "summary": "Save a whole button",
+        "description": "A question or courier sent with its id keeps it; one without is new; one left out is deleted. Recipients are replaced. Positions follow the order sent.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The button's id"
+            },
+            "required": true,
+            "description": "The button's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveButtonRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The button, as saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Button"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The button breaks one or more rules: every one is in details, as a path and a rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No button has that id",
             "content": {
               "application/json": {
                 "schema": {

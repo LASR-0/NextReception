@@ -2,6 +2,7 @@ import { Router } from "express";
 import type { Branding } from "../branding.js";
 import type { Database } from "../db.js";
 import type { SyncRunner } from "../hrt/runner.js";
+import { buttonRoutes } from "./buttons.js";
 import { hrtSyncRoutes } from "./hrt-sync.js";
 import { meRoutes } from "./me.js";
 import { organisationRoutes } from "./organisation.js";
@@ -24,5 +25,6 @@ export function apiRoutes({
   router.use(organisationRoutes(branding));
   router.use(hrtSyncRoutes(hrtSync));
   router.use(siteRoutes(db));
+  router.use(buttonRoutes(db));
   return router;
 }

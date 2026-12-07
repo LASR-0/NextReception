@@ -11,11 +11,20 @@ describe("the OpenAPI document", () => {
 
   test("names each schema as a component", () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
+      "Button",
+      "ButtonField",
+      "ButtonFieldInput",
+      "ButtonList",
+      "ButtonRecipient",
+      "ButtonType",
+      "Courier",
+      "CourierInput",
       "CourierRouting",
       "CreateSiteRequest",
       "ErrorCode",
       "ErrorDetail",
       "ErrorResponse",
+      "FieldType",
       "HomeLayout",
       "HostScope",
       "HrtSyncStatus",
@@ -34,6 +43,10 @@ describe("the OpenAPI document", () => {
       "KioskSite",
       "Me",
       "Organisation",
+      "PersonSummary",
+      "RecipientInput",
+      "RecipientRole",
+      "SaveButtonRequest",
       "Site",
       "SiteList",
       "SiteLocation",
@@ -84,6 +97,24 @@ describe("the OpenAPI document", () => {
       "409",
       "500",
     ]);
+  });
+
+  test("describes the button routes by reference to their schemas", () => {
+    const ref = (name: string) => ({
+      content: {
+        "application/json": {
+          schema: { $ref: `#/components/schemas/${name}` },
+        },
+      },
+    });
+    const forSite = doc.paths?.["/api/sites/{id}/buttons"];
+    const one = doc.paths?.["/api/buttons/{id}"];
+    expect(forSite?.get?.responses?.["200"]).toMatchObject(ref("ButtonList"));
+    expect(forSite?.post?.requestBody).toMatchObject(ref("SaveButtonRequest"));
+    expect(forSite?.post?.responses?.["201"]).toMatchObject(ref("Button"));
+    expect(one?.get?.responses?.["200"]).toMatchObject(ref("Button"));
+    expect(one?.put?.requestBody).toMatchObject(ref("SaveButtonRequest"));
+    expect(one?.put?.responses?.["200"]).toMatchObject(ref("Button"));
   });
 
   test("describes GET /api/me by reference to the Me schema", () => {

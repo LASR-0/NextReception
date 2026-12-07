@@ -2,12 +2,17 @@
 // them, the dashboard imports their types, and openapi.json is generated
 // from them for the Swift kiosk client.
 export {
+  Button,
   BUTTON_LIST_LIMITS,
   BUTTON_TEXT_LIMITS,
+  ButtonField,
   ButtonFieldInput,
   ButtonInput,
   type ButtonProblem,
   buttonProblems,
+  ButtonList,
+  ButtonRecipient,
+  Courier,
   CourierInput,
   RecipientInput,
   SaveButtonRequest,
@@ -45,6 +50,7 @@ export {
 } from "./schemas/kiosk-enums.js";
 export { Me } from "./schemas/me.js";
 export { Organisation } from "./schemas/organisation.js";
+export { PersonSummary } from "./schemas/person.js";
 export {
   CreateSiteRequest,
   Site,

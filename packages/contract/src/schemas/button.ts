@@ -7,6 +7,7 @@ import {
   IconPreset,
   RecipientRole,
 } from "./kiosk-enums.js";
+import { PersonSummary } from "./person.js";
 import { plainText } from "./shared.js";
 
 // A button as an admin saves it: whole, with its questions, couriers and
@@ -41,6 +42,11 @@ export const BUTTON_LIST_LIMITS = {
 } as const;
 
 const id = z.number().int().positive();
+
+// Nullable enums, written inline rather than as their named schema, which
+// mustn't be nullable (swift-rules.ts).
+const NullableIconPreset = z.enum(IconPreset.options).nullable();
+const NullableHostScope = z.enum(HostScope.options).nullable();
 
 export const ButtonFieldInput = z
   .strictObject({
@@ -87,8 +93,8 @@ export const ButtonInput = z.strictObject({
   description: plainText({ max: BUTTON_TEXT_LIMITS.description })
     .nullable()
     .describe("The line under the label; required but on SIGN_OUT (D60)"),
-  iconPreset: IconPreset.nullable(),
-  hostScope: HostScope.nullable().describe("CHECK_IN only"),
+  iconPreset: NullableIconPreset,
+  hostScope: NullableHostScope.describe("CHECK_IN only"),
   defaultVisitMinutes: z
     .number()
     .int()
@@ -399,3 +405,70 @@ export const SaveButtonRequest = ButtonInput.superRefine((button, ctx) => {
   }
 }).meta({ id: "SaveButtonRequest" });
 export type SaveButtonRequest = z.infer<typeof SaveButtonRequest>;
+
+// A button as the dashboard reads it: the same fields, with ids, its place
+// in the site's list, and who each recipient is.
+export const ButtonField = z
+  .object({
+    id: z.number().int(),
+    type: FieldType,
+    title: z.string(),
+    placeholder: z.string().nullable(),
+    required: z.boolean(),
+    options: z
+      .array(z.string())
+      .optional()
+      .describe("CHOICE only: the answers to pick from, in order"),
+  })
+  .meta({ id: "ButtonField" });
+export type ButtonField = z.infer<typeof ButtonField>;
+
+export const Courier = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    routing: CourierRouting,
+    isActive: z.boolean(),
+  })
+  .meta({ id: "Courier" });
+export type Courier = z.infer<typeof Courier>;
+
+export const ButtonRecipient = z
+  .object({
+    role: RecipientRole,
+    person: PersonSummary,
+  })
+  .meta({ id: "ButtonRecipient" });
+export type ButtonRecipient = z.infer<typeof ButtonRecipient>;
+
+export const Button = z
+  .object({
+    id: z.number().int(),
+    siteId: z.number().int(),
+    type: ButtonType,
+    internalName: z.string(),
+    label: z.string(),
+    description: z.string().nullable(),
+    iconPreset: NullableIconPreset,
+    position: z.number().int().describe("Its place in the site's list, from 0"),
+    isActive: z.boolean().describe("Inactive buttons aren't on the kiosk"),
+    hostScope: NullableHostScope,
+    defaultVisitMinutes: z.number().int().nullable(),
+    thanksHeader: z.string(),
+    thanksBody: z.string(),
+    returningVisitors: z.boolean(),
+    deliveryDirections: z.string().nullable(),
+    fields: z.array(ButtonField).describe("In the order they're asked"),
+    couriers: z.array(Courier).describe("In the order they're shown"),
+    recipients: z
+      .array(ButtonRecipient)
+      .describe("Recipients, then the fallback group, each by name"),
+  })
+  .meta({ id: "Button" });
+export type Button = z.infer<typeof Button>;
+
+// GET /api/sites/:id/buttons: the site's buttons in order, active or not.
+export const ButtonList = z
+  .object({ buttons: z.array(Button) })
+  .meta({ id: "ButtonList" });
+export type ButtonList = z.infer<typeof ButtonList>;
