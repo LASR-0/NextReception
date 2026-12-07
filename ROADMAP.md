@@ -9,7 +9,7 @@ Last updated: 7 Dec 2026
 ## Now
 
 - **Brief:** 3, visitors and visits, device pairing and kiosk tokens, photos (`handover/briefs/03-visitors-visits-devices-photos.md`, local). Section 8 settled with Luke on 7 Dec (D63 to D80), the commit map agreed the same day.
-- **Step:** package A done (A1 to A5); B1 next.
+- **Step:** package A done (A1 to A5), and B1; B2 next.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed), lead 5 (who answers for the 8 departments with no linked HRT manager), the list of choices to confirm (log, 7 Dec), D58's SF Symbols.
 - **Also due:** Node 26.14.0 as one change (D41), from 10:20 AEST on 8 Dec, when both the release (30 Nov 23:01 UTC) and its `node:26.14.0-trixie-slim` image (1 Dec 00:20 UTC) are 7 days old.
 
@@ -303,7 +303,7 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 
 | # | Commit | Status |
 | --- | --- | --- |
-| B1 | Switched-off questions count for no rule and never reach the kiosk | |
+| B1 | Switched-off questions count for no rule and never reach the kiosk | done `920a851` |
 | B2 | A host question on DELIVERY buttons with its own scope, required when an active courier goes to the person picked (D66): button saves, setup file, kiosk configuration | |
 
 ### C. Devices
@@ -445,3 +445,4 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 - 7 Dec 2026: A3 committed (`a2a024d`): Visitor, Visit, VisitAnswer, and `site_has_visits`. Added to the data model, for Luke to confirm: `Visit.buttonLabel` beside `buttonName` (the internal name is for the log, and the kiosk's signed-in list may only show the label); `Visit.courierName` (the brief's courier snapshot); `VisitAnswer.position` (the order asked); `signInKey` (D76). Links that clear on delete: button, question, courier, photo, returning visitor; links that refuse a delete: site, device, person, department. Answers must be deleted before their visit (brief 7's job), as everywhere else nothing cascades. A site with returning visitors but no visits left is refused as well, since nothing but retention can clear them; that check comes first in the site delete, as an admin can't act on it.
 - 7 Dec 2026: A4 committed (`634dbcf`): `Site.workdayEndsAt` (optional, in settings, PATCH, the site response and the setup file, where a file without it gets none so older files import), `ButtonField.isActive` (a database default of on, so existing questions are on; brief 3's B1 gives it meaning), and new sites' `returningVisitorDays` 183. Existing sites keep their value; Luke's files set it themselves. Chosen, for Luke to confirm: no rule that the working day ends before the end-of-day sign-out (a later working day end just never applies, as the sign-out comes first). The ButtonField rebuild was checked by hand, as A6's was: rows, ids and an answer's link kept, no foreign key broken.
 - 7 Dec 2026: A5 committed (`9f49887`): `VISIT_RETENTION_DAYS` (365), `PHOTO_RETENTION_DAYS` (183), `DEVICE_ONLINE_MINUTES` (3) in the Setting list, with `readNumberSetting`; `WARDEN_EMAILS` and `SUPER_USER_EMAILS`, optional, in configuration, `.env.example` and the runbook. Limits chosen, for Luke to confirm: retention 1 to 3650 days; the online threshold 2 to 60 minutes (2 at least, so one late check-in doesn't show a device offline).
+- 7 Dec 2026: B1 committed (`920a851`): a question's `isActive` in saves, responses, copies and setup files (on if left out, so existing files import). Chosen, for Luke to confirm: every rule about what a button asks counts only questions that are on, including "only on" rules, so a switched-off host question can sit on a notify button, or a question on a sign-out button, until someone switches it on; a question's own shape (a choice's answers, ids listed twice) is checked either way. A switched-off question of a newer type no longer keeps its button from an older kiosk (D57).
