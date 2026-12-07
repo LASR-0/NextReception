@@ -1,20 +1,28 @@
 import { Router } from "express";
 import type { Branding } from "../branding.js";
+import type { Database } from "../db.js";
 import type { SyncRunner } from "../hrt/runner.js";
 import { hrtSyncRoutes } from "./hrt-sync.js";
 import { meRoutes } from "./me.js";
 import { organisationRoutes } from "./organisation.js";
+import { siteRoutes } from "./sites.js";
 
 export interface RouteDependencies {
   branding: Branding;
+  db: Database;
   hrtSync: Pick<SyncRunner, "runNow" | "status">;
 }
 
 // Every dashboard route under /api. Each work package adds its routes here.
-export function apiRoutes({ branding, hrtSync }: RouteDependencies): Router {
+export function apiRoutes({
+  branding,
+  db,
+  hrtSync,
+}: RouteDependencies): Router {
   const router = Router();
   router.use(meRoutes());
   router.use(organisationRoutes(branding));
   router.use(hrtSyncRoutes(hrtSync));
+  router.use(siteRoutes(db));
   return router;
 }

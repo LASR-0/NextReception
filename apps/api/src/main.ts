@@ -85,7 +85,7 @@ const serverErrors = createErrorAlert({ logger });
 
 const server = createApp(config, {
   logger,
-  api: apiRoutes({ branding, hrtSync }),
+  api: apiRoutes({ branding, db, hrtSync }),
   isHealthy: () => databaseAnswers(db),
   onServerError: serverErrors.record,
 }).listen(config.port, (error) => {

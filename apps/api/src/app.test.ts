@@ -16,6 +16,7 @@ import { apiRoutes } from "./routes/index.js";
 import { parseBody } from "./parse-body.js";
 import { organisationRoutes } from "./routes/organisation.js";
 import { PROXY_SECRET_HEADER } from "./proxy-secret.js";
+import { migratedDatabase } from "./test-support/database.js";
 
 const LIMIT = 1024;
 const config: Config = {
@@ -79,7 +80,10 @@ const noSync = {
       lastRun: null,
     }),
 };
-api.use(apiRoutes({ branding, hrtSync: noSync }));
+// The site routes have their own tests (routes/sites.test.ts); here they
+// only need a database.
+const testDb = await migratedDatabase();
+api.use(apiRoutes({ branding, db: testDb.db, hrtSync: noSync }));
 api.use("/no-logo", organisationRoutes({ name: "Example Org", logo: null }));
 api.get("/admin-only", requireAdmin(), (_req, res) => {
   res.json({ ok: true });
@@ -139,8 +143,9 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
 });
 
-afterAll(() => {
+afterAll(async () => {
   server.close();
+  await testDb.close();
 });
 
 // Sends a request with these headers added, unless the test set its own.

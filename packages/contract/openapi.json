@@ -701,6 +701,190 @@
           "lastSucceededAt",
           "lastRun"
         ]
+      },
+      "SiteList": {
+        "type": "object",
+        "properties": {
+          "sites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteSummary"
+            },
+            "description": "By name"
+          },
+          "locationsWithoutSite": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteLocation"
+            },
+            "description": "Active locations with no site yet, by name: the ones a site can be made from"
+          }
+        },
+        "required": [
+          "sites",
+          "locationsWithoutSite"
+        ]
+      },
+      "SiteSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "location": {
+            "$ref": "#/components/schemas/SiteLocation"
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "timezone",
+          "location"
+        ]
+      },
+      "SiteLocation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "HRT's abbreviation, e.g. QLD"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The location's IANA time zone, from its state; a new site starts with it"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "False once HRT stops listing the location"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "state",
+          "timezone",
+          "isActive"
+        ]
+      },
+      "Site": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "location": {
+            "$ref": "#/components/schemas/SiteLocation"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone: times people see, and the end-of-day sign-out"
+          },
+          "endOfDaySignOut": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "When visitors still signed in are signed out, in the site's time zone",
+            "example": "17:30"
+          },
+          "signOutReminderAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "When hosts whose visitor is still signed in are reminded; null is off",
+            "example": "17:30"
+          },
+          "welcomeText": {
+            "type": "string"
+          },
+          "buttonScreenText": {
+            "type": "string"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/HomeLayout"
+          },
+          "startButtonLabel": {
+            "type": "string"
+          },
+          "themeMode": {
+            "$ref": "#/components/schemas/ThemeMode"
+          },
+          "collectionNotice": {
+            "type": "string",
+            "description": "The privacy collection notice shown before signing in"
+          },
+          "returningVisitorDays": {
+            "type": "integer",
+            "description": "How long a returning visitor is remembered"
+          },
+          "showSignOutButton": {
+            "type": "boolean"
+          },
+          "wakeEnabled": {
+            "type": "boolean"
+          },
+          "idleTimeoutSeconds": {
+            "type": "integer",
+            "enum": [
+              30,
+              60,
+              120
+            ]
+          },
+          "receptionPhone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "location",
+          "displayName",
+          "timezone",
+          "endOfDaySignOut",
+          "signOutReminderAt",
+          "welcomeText",
+          "buttonScreenText",
+          "layout",
+          "startButtonLabel",
+          "themeMode",
+          "collectionNotice",
+          "returningVisitorDays",
+          "showSignOutButton",
+          "wakeEnabled",
+          "idleTimeoutSeconds",
+          "receptionPhone"
+        ]
+      },
+      "CreateSiteRequest": {
+        "type": "object",
+        "properties": {
+          "locationId": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "locationId"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -923,6 +1107,131 @@
           },
           "409": {
             "description": "A sync is already running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites": {
+      "get": {
+        "operationId": "listSites",
+        "summary": "Every kiosk site, and the locations a new one can be made from",
+        "responses": {
+          "200": {
+            "description": "The sites",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createSite",
+        "summary": "Make a site from an HRT location, with the defaults",
+        "description": "The name and time zone come from the location. The location must be active and have no site yet.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSiteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Site"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body isn't valid, or the location doesn't exist or isn't active (see details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The location already has a site",
             "content": {
               "application/json": {
                 "schema": {

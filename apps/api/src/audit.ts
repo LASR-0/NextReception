@@ -16,6 +16,8 @@ export const AUDIT_ACTIONS = [
   // The HRT sync (work package E): one event per run, either way.
   "hrt.sync.succeeded",
   "hrt.sync.failed",
+  // Kiosk configuration (brief 2): one event per change, by an admin.
+  "site.created",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

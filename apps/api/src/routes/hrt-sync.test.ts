@@ -69,6 +69,7 @@ beforeAll(async () => {
   });
   const api = apiRoutes({
     branding: { name: "Example Org", logo: null },
+    db,
     hrtSync: runner,
   });
   server = createApp(config, { logger, api }).listen(0, "127.0.0.1");

@@ -35,6 +35,13 @@ export {
 export { Me } from "./schemas/me.js";
 export { Organisation } from "./schemas/organisation.js";
 export {
+  CreateSiteRequest,
+  Site,
+  SiteList,
+  SiteLocation,
+  SiteSummary,
+} from "./schemas/site.js";
+export {
   integerChoice,
   plainText,
   TimeOfDay,

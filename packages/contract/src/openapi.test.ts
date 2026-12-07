@@ -12,6 +12,7 @@ describe("the OpenAPI document", () => {
   test("names each schema as a component", () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
       "CourierRouting",
+      "CreateSiteRequest",
       "ErrorCode",
       "ErrorDetail",
       "ErrorResponse",
@@ -33,7 +34,36 @@ describe("the OpenAPI document", () => {
       "KioskSite",
       "Me",
       "Organisation",
+      "Site",
+      "SiteList",
+      "SiteLocation",
+      "SiteSummary",
       "ThemeMode",
+    ]);
+  });
+
+  test("describes the site routes by reference to their schemas", () => {
+    const sites = doc.paths?.["/api/sites"];
+    const ref = (name: string) => ({
+      content: {
+        "application/json": {
+          schema: { $ref: `#/components/schemas/${name}` },
+        },
+      },
+    });
+    expect(sites?.get?.responses?.["200"]).toMatchObject(ref("SiteList"));
+    expect(sites?.post?.requestBody).toMatchObject({
+      required: true,
+      ...ref("CreateSiteRequest"),
+    });
+    expect(sites?.post?.responses?.["201"]).toMatchObject(ref("Site"));
+    expect(Object.keys(sites?.post?.responses ?? {}).sort()).toEqual([
+      "201",
+      "400",
+      "401",
+      "403",
+      "409",
+      "500",
     ]);
   });
 

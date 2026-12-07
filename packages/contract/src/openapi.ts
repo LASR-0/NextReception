@@ -7,6 +7,8 @@ import { HrtSyncStatus } from "./schemas/hrt-sync.js";
 import { KioskConfig } from "./schemas/kiosk-config.js";
 import { Me } from "./schemas/me.js";
 import { Organisation } from "./schemas/organisation.js";
+import { CreateSiteRequest, Site, SiteList } from "./schemas/site.js";
+import type { z } from "zod";
 
 // Builds the OpenAPI document from the schemas. Only the generator and the
 // tests import this module, so the API never loads zod-to-openapi.
@@ -14,13 +16,7 @@ import { Organisation } from "./schemas/organisation.js";
 // OpenAPI 3.1.0, because swift-openapi-generator supports 3.0 and 3.1 but
 // only part of 3.2.
 
-const json = (
-  schema:
-    | typeof ErrorResponse
-    | typeof HrtSyncStatus
-    | typeof Me
-    | typeof Organisation,
-) => ({
+const json = (schema: z.ZodType) => ({
   "application/json": { schema },
 });
 
@@ -129,6 +125,53 @@ export function buildOpenApiDocument(): OpenApiDocument {
 
   // The kiosk's configuration, before its routes exist (F1 for admins, brief
   // 3 for the kiosk), so the Swift client can be generated from it now.
+  // Brief 2: kiosk configuration, admins only. Changes must come from the
+  // dashboard's own pages (the CSRF check), and each records an audit event.
+  const adminOnly = {
+    403: {
+      description: "Not an admin, or not from the dashboard's own pages",
+      content: json(ErrorResponse),
+    },
+  };
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/sites",
+    operationId: "listSites",
+    summary: "Every kiosk site, and the locations a new one can be made from",
+    responses: {
+      200: { description: "The sites", content: json(SiteList) },
+      ...adminOnly,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/sites",
+    operationId: "createSite",
+    summary: "Make a site from an HRT location, with the defaults",
+    description:
+      "The name and time zone come from the location. The location must be active and have no site yet.",
+    request: {
+      body: { required: true, content: json(CreateSiteRequest) },
+    },
+    responses: {
+      201: { description: "The new site", content: json(Site) },
+      400: {
+        description:
+          "The body isn't valid, or the location doesn't exist or isn't active (see details)",
+        content: json(ErrorResponse),
+      },
+      ...adminOnly,
+      409: {
+        description: "The location already has a site",
+        content: json(ErrorResponse),
+      },
+      ...errorResponses,
+    },
+  });
+
   return new OpenApiGeneratorV31([
     ...registry.definitions,
     { type: "schema", schema: KioskConfig },
