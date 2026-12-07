@@ -6,6 +6,7 @@ import { buttonRoutes } from "./buttons.js";
 import { hrtSyncRoutes } from "./hrt-sync.js";
 import { meRoutes } from "./me.js";
 import { organisationRoutes } from "./organisation.js";
+import { peopleRoutes } from "./people.js";
 import { siteRoutes } from "./sites.js";
 
 export interface RouteDependencies {
@@ -26,5 +27,6 @@ export function apiRoutes({
   router.use(hrtSyncRoutes(hrtSync));
   router.use(siteRoutes(db));
   router.use(buttonRoutes(db));
+  router.use(peopleRoutes(db));
   return router;
 }

@@ -8,6 +8,7 @@ import type { Database } from "./db.js";
 import { HttpError } from "./errors.js";
 import { Prisma } from "./generated/prisma/client.js";
 import { type Problem, pathText, refusal } from "./parse-body.js";
+import { toPersonSummary } from "./people.js";
 
 // A site's buttons (brief 2, D2), saved whole: the button with its
 // questions, couriers and recipients (the commit map's question 1). The
@@ -33,13 +34,7 @@ export function toButton(button: ButtonRow): Button {
   const recipients = button.recipients
     .map((recipient) => ({
       role: recipient.role,
-      person: {
-        id: recipient.person.id,
-        name: `${recipient.person.firstName} ${recipient.person.lastName}`,
-        departmentName: recipient.person.department.name,
-        locationName: recipient.person.location.name,
-        isActive: recipient.person.isActive,
-      },
+      person: toPersonSummary(recipient.person),
     }))
     .sort(
       (a, b) =>

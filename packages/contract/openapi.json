@@ -1481,6 +1481,26 @@
         ],
         "additionalProperties": false
       },
+      "PeopleSearchResult": {
+        "type": "object",
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonSummary"
+            },
+            "description": "Active people first and inactive ones last; in each, the site's own first, then by name"
+          },
+          "more": {
+            "type": "boolean",
+            "description": "More people matched than are listed"
+          }
+        },
+        "required": [
+          "people",
+          "more"
+        ]
+      },
       "CopyButtonRequest": {
         "type": "object",
         "properties": {
@@ -2715,6 +2735,90 @@
           },
           "404": {
             "description": "No button has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people": {
+      "get": {
+        "operationId": "searchPeople",
+        "summary": "Search for people to choose as recipients or contacts",
+        "description": "Anyone HRT lists, active or not (D49), matched on preferred and legal names, ignoring case, accents and punctuation. Names, department and location only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "description": "Words from a person's preferred or legal name; each must be found in it"
+            },
+            "required": true,
+            "description": "Words from a person's preferred or legal name; each must be found in it",
+            "name": "query",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The site whose own people come first"
+            },
+            "required": false,
+            "description": "The site whose own people come first",
+            "name": "siteId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The people found, at most 20",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleSearchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No search text or too much, or no site with that id (see details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
             "content": {
               "application/json": {
                 "schema": {

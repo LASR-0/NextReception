@@ -52,7 +52,12 @@ export {
 } from "./schemas/kiosk-enums.js";
 export { Me } from "./schemas/me.js";
 export { Organisation } from "./schemas/organisation.js";
-export { PersonSummary } from "./schemas/person.js";
+export {
+  PEOPLE_SEARCH,
+  PeopleQuery,
+  PeopleSearchResult,
+  PersonSummary,
+} from "./schemas/person.js";
 export {
   CreateSiteRequest,
   Site,

@@ -44,6 +44,7 @@ describe("the OpenAPI document", () => {
       "KioskSite",
       "Me",
       "Organisation",
+      "PeopleSearchResult",
       "PersonSummary",
       "RecipientInput",
       "RecipientRole",
@@ -133,6 +134,12 @@ describe("the OpenAPI document", () => {
       expect(post?.requestBody).toBeUndefined();
       expect(post?.responses?.["200"]).toMatchObject(ref("Button"));
     }
+    const people = doc.paths?.["/api/people"]?.get;
+    expect(people?.parameters).toMatchObject([
+      { name: "query", in: "query", required: true },
+      { name: "siteId", in: "query", required: false },
+    ]);
+    expect(people?.responses?.["200"]).toMatchObject(ref("PeopleSearchResult"));
     const copy = doc.paths?.["/api/buttons/{id}/copy"]?.post;
     expect(copy?.requestBody).toMatchObject(ref("CopyButtonRequest"));
     expect(copy?.responses?.["201"]).toMatchObject(ref("Button"));

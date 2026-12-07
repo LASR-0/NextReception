@@ -14,6 +14,7 @@ import { HrtSyncStatus } from "./schemas/hrt-sync.js";
 import { KioskConfig } from "./schemas/kiosk-config.js";
 import { Me } from "./schemas/me.js";
 import { Organisation } from "./schemas/organisation.js";
+import { PeopleQuery, PeopleSearchResult } from "./schemas/person.js";
 import {
   CreateSiteRequest,
   Site,
@@ -384,6 +385,29 @@ export function buildOpenApiDocument(): OpenApiDocument {
       },
     });
   }
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/people",
+    operationId: "searchPeople",
+    summary: "Search for people to choose as recipients or contacts",
+    description:
+      "Anyone HRT lists, active or not (D49), matched on preferred and legal names, ignoring case, accents and punctuation. Names, department and location only.",
+    request: { query: PeopleQuery },
+    responses: {
+      200: {
+        description: "The people found, at most 20",
+        content: json(PeopleSearchResult),
+      },
+      400: {
+        description:
+          "No search text or too much, or no site with that id (see details)",
+        content: json(ErrorResponse),
+      },
+      ...adminOnly,
+      ...errorResponses,
+    },
+  });
 
   registry.registerPath({
     method: "post",
