@@ -9,7 +9,7 @@ Last updated: 7 Dec 2026
 ## Now
 
 - **Brief:** 3, visitors and visits, device pairing and kiosk tokens, photos (`handover/briefs/03-visitors-visits-devices-photos.md`, local). Section 8 settled with Luke on 7 Dec (D63 to D80), the commit map agreed the same day.
-- **Step:** A1 done; A2 next.
+- **Step:** A1 and A2 done; A3 next.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed), lead 5 (who answers for the 8 departments with no linked HRT manager), the list of choices to confirm (log, 7 Dec), D58's SF Symbols.
 - **Also due:** Node 26.14.0 as one change (D41), from 10:20 AEST on 8 Dec, when both the release (30 Nov 23:01 UTC) and its `node:26.14.0-trixie-slim` image (1 Dec 00:20 UTC) are 7 days old.
 
@@ -294,7 +294,7 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 | # | Commit | Status |
 | --- | --- | --- |
 | A1 | Device, as the data model gives it; deleting a site with a device is refused | done `1d6d66a` |
-| A2 | StoredFile | |
+| A2 | StoredFile | done `48f598c` |
 | A3 | Visitor, Visit and VisitAnswer with their enums; links to a button, question or courier become null when it's deleted (D67, D68); the sign-in key unique per device (D76); deleting a site with visits refused (C3) | |
 | A4 | Configuration: `isActive` on questions, the site's working day end (D79), new sites' `returningVisitorDays` 183 (D64) | |
 | A5 | Settings `VISIT_RETENTION_DAYS`, `PHOTO_RETENTION_DAYS`, `DEVICE_ONLINE_MINUTES`; configuration `WARDEN_EMAILS`, `SUPER_USER_EMAILS` | |
@@ -441,3 +441,4 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 - 7 Dec 2026: brief 3's section 8 gone through with Luke: D63 to D80. Changed from the proposals: returning visitors keep their last photo, offered back while kept, with photos and returning visitors both kept 6 months by default (D64, replacing D55's 90 days); deliveries to a person are configured, not built in (D66), with the standing rule that kiosk flows are the admin's to design; anything can be switched off or deleted, visits keeping their snapshots (D67, replacing D54); who sees visits by role and by part in a visit, with a super-user list (D69, four points open); the online threshold is a setting (D77); a visit's default sign-out time falls back through the button, the site's working day and the end of the day (D79). Lead 2 settled (the iPads get certificates through Intune); applying lead 3's Caddy change waits for deployment. Staff names removed from two older roadmap lines.
 - 7 Dec 2026: D69's four open points settled as proposed (sites from HRT locations, HRT managers only at their own site, a recipient sees the site's whole history, photos with the visit).
 - 7 Dec 2026: A1 committed (`1d6d66a`): the Device table and `site_has_devices`. Added to the data model's fields: `createdAt`; unique indexes on `tokenHash` and `pairingCodeHash`, so a token or code names one device (two devices can't be handed the same live code). The code's hash is SHA-256 like the token's: a six-digit code could be found from it, so its protection is the expiry, single use and D71's limit. A site with an unpaired device is refused too, so its devices are deleted first (D70 allows that only for one no visit came from).
+- 7 Dec 2026: A2 committed (`48f598c`): StoredFile. Chosen: `StoredFileKind` has only VISITOR_PHOTO until uploads (D44), and stays out of the contract (files are served by route, so the kind is never sent); the enum check now names such API-only enums. `path` unique, `deleteAfter` indexed for brief 7's job.
