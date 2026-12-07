@@ -2852,6 +2852,172 @@
         }
       }
     },
+    "/api/sites/{id}/departments/{departmentId}/hide": {
+      "post": {
+        "operationId": "hideSiteDepartment",
+        "summary": "Leave a department off a site's kiosk",
+        "description": "Visitors there can't pick it (D48); it stays in the dashboard's list, with its contacts. Other sites are unchanged.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The site's id"
+            },
+            "required": true,
+            "description": "The site's id",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The department's id"
+            },
+            "required": true,
+            "description": "The department's id",
+            "name": "departmentId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The department",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteDepartment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No site has that id, or no active department",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites/{id}/departments/{departmentId}/show": {
+      "post": {
+        "operationId": "showSiteDepartment",
+        "summary": "Put a department back on a site's kiosk",
+        "description": "Undoes hide; other sites are unchanged.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The site's id"
+            },
+            "required": true,
+            "description": "The site's id",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The department's id"
+            },
+            "required": true,
+            "description": "The department's id",
+            "name": "departmentId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The department",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteDepartment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No site has that id, or no active department",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sites/{id}/buttons/order": {
       "put": {
         "operationId": "reorderButtons",

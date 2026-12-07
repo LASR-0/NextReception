@@ -231,3 +231,39 @@ export async function resetDepartmentContacts(
   });
   return siteDepartment(db, siteId, departmentId);
 }
+
+// Hides a department on a site's kiosk, or shows it again (brief 2, E3;
+// D48). The dashboard still lists it, contacts and all. Hiding a hidden
+// department, or showing a shown one, changes nothing and records nothing.
+export async function setDepartmentHidden(
+  db: Database,
+  siteId: number,
+  departmentId: number,
+  hidden: boolean,
+  actor: string,
+): Promise<SiteDepartment> {
+  await db.$transaction(async (tx) => {
+    const { site, department } = await siteAndDepartment(
+      tx,
+      siteId,
+      departmentId,
+    );
+    const where = { siteId_departmentId: { siteId, departmentId } };
+    const current = await tx.siteHiddenDepartment.findUnique({ where });
+    if ((current !== null) === hidden) return;
+    if (hidden) {
+      await tx.siteHiddenDepartment.create({ data: { siteId, departmentId } });
+    } else {
+      await tx.siteHiddenDepartment.delete({ where });
+    }
+    await recordAudit(tx, {
+      actor,
+      action: hidden ? "department.hidden" : "department.shown",
+      entity: "Department",
+      entityId: departmentId,
+      summary: `Department "${department.name}" ${hidden ? "hidden on" : "shown on"} the kiosk at site "${site.displayName}"`,
+      details: { siteId },
+    });
+  });
+  return siteDepartment(db, siteId, departmentId);
+}

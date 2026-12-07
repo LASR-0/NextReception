@@ -514,6 +514,87 @@ describe("DELETE /api/sites/:id/departments/:departmentId/contacts", () => {
   });
 });
 
+describe("POST .../hide and .../show (D48)", () => {
+  const act = (
+    siteId: number,
+    departmentId: number,
+    action: string,
+    email?: string,
+  ) =>
+    call(
+      `/api/sites/${String(siteId)}/departments/${String(departmentId)}/${action}`,
+      email,
+      { method: "POST" },
+    );
+
+  test("hides a department at one site, still listed with its contacts, and shows it again, each with an audit event", async () => {
+    const { here, there, department, manager } =
+      await managedDepartment("Hiding");
+    const before = await db.auditEvent.count();
+
+    const hidden = await act(here.id, department.id, "hide");
+    expect(hidden.status).toBe(200);
+    expect(SiteDepartment.parse(await hidden.json())).toMatchObject({
+      hidden: true,
+      contactSource: "HRT_MANAGERS",
+      contacts: [{ id: manager.id }],
+    });
+    expect(await lastEvent()).toMatchObject({
+      action: "department.hidden",
+      entityId: String(department.id),
+      details: { siteId: here.id },
+    });
+    expect((await departmentsAt(here.id, [department.id]))[0]?.hidden).toBe(
+      true,
+    );
+    expect((await departmentsAt(there.id, [department.id]))[0]?.hidden).toBe(
+      false,
+    );
+
+    const shown = await act(here.id, department.id, "show");
+    expect(SiteDepartment.parse(await shown.json()).hidden).toBe(false);
+    expect(await lastEvent()).toMatchObject({ action: "department.shown" });
+    expect(await db.auditEvent.count()).toBe(before + 2);
+  });
+
+  test("changes nothing for a department already so", async () => {
+    const { here, department } = await managedDepartment("Already");
+    const before = await db.siteHiddenDepartment.count();
+    const events = await db.auditEvent.count();
+    expect((await act(here.id, department.id, "show")).status).toBe(200);
+    await act(here.id, department.id, "hide");
+    expect((await act(here.id, department.id, "hide")).status).toBe(200);
+    expect(await db.siteHiddenDepartment.count()).toBe(before + 1);
+    expect(await db.auditEvent.count()).toBe(events + 1);
+  });
+
+  test("answers 404 for a site or department that doesn't exist, or a department that isn't active", async () => {
+    const { here, department } = await managedDepartment("Nowhere");
+    const closed = await addDepartment("Closed", { isActive: false });
+    for (const [siteId, departmentId] of [
+      [999_999, department.id],
+      [here.id, 999_999],
+      [here.id, closed.id],
+    ] as const) {
+      expect((await act(siteId, departmentId, "hide")).status).toBe(404);
+    }
+  });
+
+  test("refuses a staff member who isn't an admin", async () => {
+    const { here, department } = await managedDepartment("Staff hiding");
+    const response = await act(
+      here.id,
+      department.id,
+      "hide",
+      "staff@example.org",
+    );
+    expect(response.status).toBe(403);
+    expect((await departmentsAt(here.id, [department.id]))[0]?.hidden).toBe(
+      false,
+    );
+  });
+});
+
 describe("E2's routes are for admins only, from the dashboard", () => {
   test("refuses a staff member who isn't an admin", async () => {
     const { here, department, manager } = await managedDepartment("Staff");

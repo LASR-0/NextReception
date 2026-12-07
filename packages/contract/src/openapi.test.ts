@@ -152,6 +152,13 @@ describe("the OpenAPI document", () => {
     expect(contacts?.delete?.responses?.["200"]).toMatchObject(
       ref("SiteDepartment"),
     );
+    for (const action of ["hide", "show"]) {
+      const post =
+        doc.paths?.[`/api/sites/{id}/departments/{departmentId}/${action}`]
+          ?.post;
+      expect(post?.requestBody).toBeUndefined();
+      expect(post?.responses?.["200"]).toMatchObject(ref("SiteDepartment"));
+    }
     const people = doc.paths?.["/api/people"]?.get;
     expect(people?.parameters).toMatchObject([
       { name: "query", in: "query", required: true },

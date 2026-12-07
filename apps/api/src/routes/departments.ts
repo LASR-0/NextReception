@@ -9,6 +9,7 @@ import {
   listSiteDepartments,
   resetDepartmentContacts,
   setDepartmentContacts,
+  setDepartmentHidden,
 } from "../departments.js";
 import { requireAdmin, staffOf } from "../identity.js";
 import { parseBody } from "../parse-body.js";
@@ -53,6 +54,28 @@ export function departmentRoutes(db: Database): Router {
     );
     sendValid(res, SiteDepartment, department);
   });
+
+  for (const [action, hidden] of [
+    ["hide", true],
+    ["show", false],
+  ] as const) {
+    router.post(
+      `/sites/:id/departments/:departmentId/${action}`,
+      admin,
+      async (req, res) => {
+        const siteId = pathId(req, NO_SITE);
+        const departmentId = pathId(req, NO_DEPARTMENT, "departmentId");
+        const department = await setDepartmentHidden(
+          db,
+          siteId,
+          departmentId,
+          hidden,
+          staffOf(res).email,
+        );
+        sendValid(res, SiteDepartment, department);
+      },
+    );
+  }
 
   return router;
 }

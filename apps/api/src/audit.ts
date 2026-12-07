@@ -29,6 +29,8 @@ export const AUDIT_ACTIONS = [
   "buttons.reordered",
   "contacts.saved",
   "contacts.reset",
+  "department.hidden",
+  "department.shown",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

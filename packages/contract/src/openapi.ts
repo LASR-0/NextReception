@@ -365,7 +365,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     },
   });
 
-  const departmentContacts = {
+  const departmentPath = {
     params: z.object({
       id: z.number().int().positive().describe("The site's id"),
       departmentId: z.number().int().positive().describe("The department's id"),
@@ -386,7 +386,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     description:
       "Replaces its contacts at this site, and its HRT managers there; other sites are unchanged. Someone HRT has made inactive can stay but can't be added.",
     request: {
-      ...departmentContacts,
+      ...departmentPath,
       body: { required: true, content: json(SetDepartmentContactsRequest) },
     },
     responses: {
@@ -411,7 +411,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     summary: "Go back to a department's HRT managers at a site",
     description:
       "Removes its contacts at this site; other sites are unchanged.",
-    request: departmentContacts,
+    request: departmentPath,
     responses: {
       200: {
         description: "The department, with its HRT managers as its contacts",
@@ -422,6 +422,34 @@ export function buildOpenApiDocument(): OpenApiDocument {
       ...errorResponses,
     },
   });
+
+  for (const [action, summary, description] of [
+    [
+      "hide",
+      "Leave a department off a site's kiosk",
+      "Visitors there can't pick it (D48); it stays in the dashboard's list, with its contacts. Other sites are unchanged.",
+    ],
+    [
+      "show",
+      "Put a department back on a site's kiosk",
+      "Undoes hide; other sites are unchanged.",
+    ],
+  ] as const) {
+    registry.registerPath({
+      method: "post",
+      path: `/api/sites/{id}/departments/{departmentId}/${action}`,
+      operationId: `${action}SiteDepartment`,
+      summary,
+      description,
+      request: departmentPath,
+      responses: {
+        200: { description: "The department", content: json(SiteDepartment) },
+        ...adminOnly,
+        ...noDepartment,
+        ...errorResponses,
+      },
+    });
+  }
 
   registry.registerPath({
     method: "put",
