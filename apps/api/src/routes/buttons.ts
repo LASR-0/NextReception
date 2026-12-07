@@ -1,11 +1,13 @@
 import {
   Button,
   ButtonList,
+  CopyButtonRequest,
   ReorderButtonsRequest,
   SaveButtonRequest,
 } from "@nextreception/contract";
 import { Router } from "express";
 import {
+  copyButton,
   createButton,
   deleteButton,
   getButton,
@@ -74,6 +76,13 @@ export function buttonRoutes(db: Database): Router {
       sendValid(res, Button, button);
     });
   }
+
+  router.post("/buttons/:id/copy", admin, async (req, res) => {
+    const id = pathId(req, NO_BUTTON);
+    const { siteId } = parseBody(CopyButtonRequest, req.body);
+    const copy = await copyButton(db, id, siteId, staffOf(res).email);
+    sendValid(res, Button, copy, 201);
+  });
 
   router.delete("/buttons/:id", admin, async (req, res) => {
     await deleteButton(db, pathId(req, NO_BUTTON), staffOf(res).email);

@@ -488,3 +488,104 @@ async function keepAWayToSignOut(tx: Tx, button: ButtonRow): Promise<void> {
     );
   }
 }
+
+// Copies a button, with its questions, couriers and recipients, to the end
+// of a site's list (brief 2, D4; architecture decision 11). The copy is the
+// same but for its ids, active or not as the button is, recipients HRT has
+// since made inactive included (still flagged). To the same site, it's a
+// duplicate. A site still has one sign-out button at most.
+export async function copyButton(
+  db: Database,
+  id: number,
+  siteId: number,
+  actor: string,
+): Promise<Button> {
+  return db.$transaction(async (tx) => {
+    const source = await tx.button.findUnique({ where: { id }, include });
+    if (source === null) throw noButton();
+    const site = await tx.site.findUnique({ where: { id: siteId } });
+    if (site === null) {
+      throw refusal([
+        {
+          path: "siteId",
+          rule: "site_not_found",
+          sentence: "There's no site with that id.",
+        },
+      ]);
+    }
+    if (source.type === "SIGN_OUT") {
+      const signOuts = await tx.button.count({
+        where: { siteId, type: "SIGN_OUT" },
+      });
+      if (signOuts > 0) {
+        throw refusal([
+          {
+            path: "siteId",
+            rule: "one_sign_out_per_site",
+            sentence:
+              "That site already has a sign-out button. A site has one at most.",
+          },
+        ]);
+      }
+    }
+
+    const position = await tx.button.count({ where: { siteId } });
+    const { id: copyId } = await tx.button.create({
+      data: {
+        ...buttonColumns(asInput(source)),
+        siteId,
+        position,
+        isActive: source.isActive,
+      },
+    });
+    const copy = await writeLists(tx, copyId, asInput(source));
+    await recordAudit(tx, {
+      actor,
+      action: "button.copied",
+      entity: "Button",
+      entityId: copyId,
+      summary: `Button "${copy.label}" copied to site "${site.displayName}"`,
+      details: {
+        ...listCounts(copy),
+        fromButtonId: id,
+        fromSiteId: source.siteId,
+      },
+    });
+    return toButton(copy);
+  });
+}
+
+// A saved button as the input that would make it again, without ids, so
+// writeLists makes new questions and couriers.
+function asInput(button: ButtonRow): SaveButtonRequest {
+  const saved = toButton(button);
+  return {
+    type: saved.type,
+    internalName: saved.internalName,
+    label: saved.label,
+    description: saved.description,
+    iconPreset: saved.iconPreset,
+    hostScope: saved.hostScope,
+    defaultVisitMinutes: saved.defaultVisitMinutes,
+    thanksHeader: saved.thanksHeader,
+    thanksBody: saved.thanksBody,
+    returningVisitors: saved.returningVisitors,
+    deliveryDirections: saved.deliveryDirections,
+    fields: saved.fields.map((field) => ({
+      type: field.type,
+      title: field.title,
+      placeholder: field.placeholder,
+      required: field.required,
+      ...(field.options === undefined ? {} : { options: field.options }),
+    })),
+    couriers: saved.couriers.map(({ name, routing, isActive }) => ({
+      name,
+      routing,
+      isActive,
+    })),
+    recipients: button.recipients.map(({ personId, role }) => ({
+      personId,
+      role,
+    })),
+  };
+}

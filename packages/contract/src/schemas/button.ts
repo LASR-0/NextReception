@@ -495,3 +495,10 @@ export const ReorderButtonsRequest = z
   })
   .meta({ id: "ReorderButtonsRequest" });
 export type ReorderButtonsRequest = z.infer<typeof ReorderButtonsRequest>;
+
+// POST /api/buttons/:id/copy: the site the copy goes to, at the end of its
+// list. The same site makes a duplicate.
+export const CopyButtonRequest = z
+  .strictObject({ siteId: id })
+  .meta({ id: "CopyButtonRequest" });
+export type CopyButtonRequest = z.infer<typeof CopyButtonRequest>;

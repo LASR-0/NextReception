@@ -25,6 +25,7 @@ export const AUDIT_ACTIONS = [
   "button.deactivated",
   "button.reactivated",
   "button.deleted",
+  "button.copied",
   "buttons.reordered",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

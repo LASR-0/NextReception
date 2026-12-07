@@ -12,6 +12,7 @@ export {
   buttonProblems,
   ButtonList,
   ButtonRecipient,
+  CopyButtonRequest,
   Courier,
   CourierInput,
   RecipientInput,

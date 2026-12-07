@@ -955,3 +955,159 @@ describe("D3's routes are for admins only, from the dashboard", () => {
     expect(response.status).toBe(403);
   });
 });
+
+describe("POST /api/buttons/:id/copy", () => {
+  const copy = (id: number, siteId: unknown, options?: object) =>
+    call("POST", `/api/buttons/${String(id)}/copy`, { siteId }, options);
+  // A button with its ids and place blanked, to compare a copy with it.
+  const withoutIds = (b: Button) => ({
+    ...b,
+    id: 0,
+    siteId: 0,
+    position: 0,
+    fields: b.fields.map((f) => ({ ...f, id: 0 })),
+    couriers: b.couriers.map((c) => ({ ...c, id: 0 })),
+  });
+
+  test("copies a button and its lists to the end of a site's list, with one audit event", async () => {
+    const from = await addSite();
+    const to = await addSite();
+    const sam = await addPerson("Sam");
+    const alex = await addPerson("Alex");
+    const there = await created(to.id, checkIn());
+    const source = await created(from.id, {
+      ...delivery(sam.id),
+      couriers: [
+        { name: "Example Freight", routing: "DISPATCH", isActive: true },
+        { name: "Example Food", routing: "RECIPIENT", isActive: false },
+      ],
+      recipients: [
+        { personId: sam.id, role: "RECIPIENT" },
+        { personId: alex.id, role: "FALLBACK" },
+      ],
+    });
+    await call("POST", `/api/buttons/${String(source.id)}/deactivate`);
+    await db.person.update({
+      where: { id: alex.id },
+      data: { isActive: false },
+    });
+    const before = await db.auditEvent.count();
+
+    const response = await copy(source.id, to.id);
+    expect(response.status).toBe(201);
+    const made = Button.parse(await response.json());
+    const again = Button.parse(
+      await (await call("GET", `/api/buttons/${String(source.id)}`)).json(),
+    );
+    expect(made.siteId).toBe(to.id);
+    expect(made.position).toBe(1);
+    expect(made.isActive).toBe(false);
+    expect(withoutIds(made)).toEqual(withoutIds(again));
+    expect(
+      made.recipients.map((r) => [r.person.id, r.person.isActive]),
+    ).toEqual([
+      [sam.id, true],
+      [alex.id, false],
+    ]);
+    expect(made.fields.map((f) => f.id)).not.toContain(again.fields[0]?.id);
+    expect(made.couriers.map((c) => c.id)).not.toContain(again.couriers[0]?.id);
+    expect(await positions(to.id)).toEqual([
+      [there.id, 0],
+      [made.id, 1],
+    ]);
+    expect(await db.auditEvent.count()).toBe(before + 1);
+    expect(
+      await db.auditEvent.findFirst({ orderBy: { id: "desc" } }),
+    ).toMatchObject({
+      action: "button.copied",
+      entityId: String(made.id),
+      summary: 'Button "A delivery" copied to site "Example North"',
+      details: {
+        fromButtonId: source.id,
+        fromSiteId: from.id,
+        fields: 2,
+        couriers: 2,
+        recipients: 2,
+      },
+    });
+    // The button it came from is as it was.
+    expect(
+      Button.parse(
+        await (await call("GET", `/api/buttons/${String(source.id)}`)).json(),
+      ),
+    ).toEqual(again);
+  });
+
+  test("copies a button within its own site, as a duplicate at the end", async () => {
+    const { site, ids } = await threeButtons();
+    const response = await copy(ids[0], site.id);
+    expect(response.status).toBe(201);
+    const made = Button.parse(await response.json());
+    expect(await positions(site.id)).toEqual([
+      [ids[0], 0],
+      [ids[1], 1],
+      [ids[2], 2],
+      [made.id, 3],
+    ]);
+  });
+
+  test("copies a sign-out button to a site without one", async () => {
+    const { ids } = await threeButtons();
+    const to = await addSite();
+    const response = await copy(ids[2], to.id);
+    expect(response.status).toBe(201);
+    expect(Button.parse(await response.json()).type).toBe("SIGN_OUT");
+  });
+
+  test("refuses a second sign-out button at a site, active or not", async () => {
+    const { site, ids } = await threeButtons();
+    await call("POST", `/api/buttons/${String(ids[2])}/deactivate`);
+    const response = await nothingSaved(() => copy(ids[2], site.id));
+    expect(response.status).toBe(400);
+    expect(await errorOf(response)).toMatchObject({
+      code: "bad_request",
+      details: [{ path: "siteId", rule: "one_sign_out_per_site" }],
+    });
+  });
+
+  test("refuses a site that doesn't exist", async () => {
+    const { ids } = await threeButtons();
+    for (const siteId of [999_999, 2_147_483_648]) {
+      const response = await nothingSaved(() => copy(ids[0], siteId));
+      expect(response.status).toBe(400);
+      expect((await errorOf(response)).details?.[0]?.path).toBe("siteId");
+    }
+  });
+
+  test("refuses a request without a site, or with more", async () => {
+    const { ids } = await threeButtons();
+    const id = String(ids[0]);
+    for (const body of [{}, { siteId: "1" }, { siteId: 1, position: 0 }]) {
+      const response = await nothingSaved(() =>
+        call("POST", `/api/buttons/${id}/copy`, body),
+      );
+      expect(response.status).toBe(400);
+    }
+  });
+
+  test("answers 404 for a button that doesn't exist", async () => {
+    const site = await addSite();
+    expect((await copy(999_999, site.id)).status).toBe(404);
+  });
+
+  test("refuses a staff member who isn't an admin", async () => {
+    const { site, ids } = await threeButtons();
+    const response = await nothingSaved(() =>
+      copy(ids[0], site.id, { email: "staff@example.org" }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  test("refuses a copy from another site (CSRF)", async () => {
+    const { site, ids } = await threeButtons();
+    const response = await nothingSaved(() =>
+      copy(ids[0], site.id, { headers: { "Sec-Fetch-Site": "cross-site" } }),
+    );
+    expect(response.status).toBe(403);
+  });
+});

@@ -5,6 +5,7 @@ import {
 import {
   Button,
   ButtonList,
+  CopyButtonRequest,
   ReorderButtonsRequest,
   SaveButtonRequest,
 } from "./schemas/button.js";
@@ -383,6 +384,30 @@ export function buildOpenApiDocument(): OpenApiDocument {
       },
     });
   }
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/buttons/{id}/copy",
+    operationId: "copyButton",
+    summary: "Copy a button to the end of a site's list",
+    description:
+      "Its questions, couriers and recipients too, with new ids; active or not as it is. To the same site, a duplicate.",
+    request: {
+      params: buttonId,
+      body: { required: true, content: json(CopyButtonRequest) },
+    },
+    responses: {
+      201: { description: "The copy", content: json(Button) },
+      400: {
+        description:
+          "The site doesn't exist, or already has a sign-out button (see details)",
+        content: json(ErrorResponse),
+      },
+      ...adminOnly,
+      ...noButton,
+      ...errorResponses,
+    },
+  });
 
   registry.registerPath({
     method: "delete",

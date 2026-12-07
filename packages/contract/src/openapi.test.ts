@@ -17,6 +17,7 @@ describe("the OpenAPI document", () => {
       "ButtonList",
       "ButtonRecipient",
       "ButtonType",
+      "CopyButtonRequest",
       "Courier",
       "CourierInput",
       "CourierRouting",
@@ -132,6 +133,9 @@ describe("the OpenAPI document", () => {
       expect(post?.requestBody).toBeUndefined();
       expect(post?.responses?.["200"]).toMatchObject(ref("Button"));
     }
+    const copy = doc.paths?.["/api/buttons/{id}/copy"]?.post;
+    expect(copy?.requestBody).toMatchObject(ref("CopyButtonRequest"));
+    expect(copy?.responses?.["201"]).toMatchObject(ref("Button"));
   });
 
   test("describes GET /api/me by reference to the Me schema", () => {
