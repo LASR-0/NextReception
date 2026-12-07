@@ -11,12 +11,29 @@ describe("the OpenAPI document", () => {
 
   test("names each schema as a component", () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
+      "CourierRouting",
       "ErrorCode",
       "ErrorDetail",
       "ErrorResponse",
+      "HomeLayout",
+      "HostScope",
       "HrtSyncStatus",
+      "IconPreset",
+      "KioskButton",
+      "KioskCheckInButton",
+      "KioskChoiceField",
+      "KioskConfig",
+      "KioskCourier",
+      "KioskDeliveryButton",
+      "KioskDepartment",
+      "KioskField",
+      "KioskNotifyButton",
+      "KioskSignOutButton",
+      "KioskSimpleField",
+      "KioskSite",
       "Me",
       "Organisation",
+      "ThemeMode",
     ]);
   });
 

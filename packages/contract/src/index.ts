@@ -4,6 +4,23 @@
 export { ErrorCode, ErrorDetail, ErrorResponse } from "./schemas/error.js";
 export { HrtSyncStatus } from "./schemas/hrt-sync.js";
 export {
+  IDLE_TIMEOUT_SECONDS,
+  introducedIn,
+  KIOSK_CONFIG_VERSION,
+  KioskButton,
+  KioskCheckInButton,
+  KioskChoiceField,
+  KioskConfig,
+  KioskCourier,
+  KioskDeliveryButton,
+  KioskDepartment,
+  KioskField,
+  KioskNotifyButton,
+  KioskSignOutButton,
+  KioskSimpleField,
+  KioskSite,
+} from "./schemas/kiosk-config.js";
+export {
   ButtonType,
   CourierRouting,
   FieldType,

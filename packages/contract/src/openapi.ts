@@ -4,6 +4,7 @@ import {
 } from "@asteasolutions/zod-to-openapi";
 import { ErrorResponse } from "./schemas/error.js";
 import { HrtSyncStatus } from "./schemas/hrt-sync.js";
+import { KioskConfig } from "./schemas/kiosk-config.js";
 import { Me } from "./schemas/me.js";
 import { Organisation } from "./schemas/organisation.js";
 
@@ -126,7 +127,12 @@ export function buildOpenApiDocument(): OpenApiDocument {
     },
   });
 
-  return new OpenApiGeneratorV31(registry.definitions).generateDocument({
+  // The kiosk's configuration, before its routes exist (F1 for admins, brief
+  // 3 for the kiosk), so the Swift client can be generated from it now.
+  return new OpenApiGeneratorV31([
+    ...registry.definitions,
+    { type: "schema", schema: KioskConfig },
+  ]).generateDocument({
     openapi: "3.1.0",
     info: {
       title: "NextReception API",

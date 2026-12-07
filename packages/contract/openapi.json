@@ -6,6 +6,536 @@
   },
   "components": {
     "schemas": {
+      "KioskConfig": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The configuration version this was built for (D57)"
+          },
+          "site": {
+            "$ref": "#/components/schemas/KioskSite"
+          },
+          "buttons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KioskButton"
+            },
+            "description": "The site's active buttons, in order"
+          },
+          "departments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KioskDepartment"
+            },
+            "description": "The departments a visitor can pick, by name"
+          }
+        },
+        "required": [
+          "version",
+          "site",
+          "buttons",
+          "departments"
+        ]
+      },
+      "KioskSite": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/HomeLayout"
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to fetch the organisation's logo, on this server; null when none is set"
+          },
+          "welcomeText": {
+            "type": "string"
+          },
+          "buttonScreenText": {
+            "type": "string"
+          },
+          "startButtonLabel": {
+            "type": "string"
+          },
+          "themeMode": {
+            "$ref": "#/components/schemas/ThemeMode"
+          },
+          "collectionNotice": {
+            "type": "string",
+            "description": "The privacy collection notice shown before signing in"
+          },
+          "showSignOutButton": {
+            "type": "boolean",
+            "description": "Whether the home screen shows \"Leaving? Sign out\""
+          },
+          "wakeEnabled": {
+            "type": "boolean",
+            "description": "Whether to wake the screen when someone walks up"
+          },
+          "idleTimeoutSeconds": {
+            "type": "integer",
+            "enum": [
+              30,
+              60,
+              120
+            ],
+            "description": "Back to the home screen after this long with no face in view"
+          },
+          "receptionPhone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shown when the kiosk is offline; null when none is set"
+          }
+        },
+        "required": [
+          "displayName",
+          "timezone",
+          "layout",
+          "logoUrl",
+          "welcomeText",
+          "buttonScreenText",
+          "startButtonLabel",
+          "themeMode",
+          "collectionNotice",
+          "showSignOutButton",
+          "wakeEnabled",
+          "idleTimeoutSeconds",
+          "receptionPhone"
+        ]
+      },
+      "HomeLayout": {
+        "type": "string",
+        "enum": [
+          "LOGO",
+          "TEXT",
+          "LOGO_TEXT",
+          "TEXT_LOGO",
+          "EMPTY"
+        ]
+      },
+      "ThemeMode": {
+        "type": "string",
+        "enum": [
+          "LIGHT",
+          "DARK"
+        ]
+      },
+      "KioskButton": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/KioskCheckInButton"
+          },
+          {
+            "$ref": "#/components/schemas/KioskNotifyButton"
+          },
+          {
+            "$ref": "#/components/schemas/KioskDeliveryButton"
+          },
+          {
+            "$ref": "#/components/schemas/KioskSignOutButton"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "CHECK_IN": "#/components/schemas/KioskCheckInButton",
+            "NOTIFY": "#/components/schemas/KioskNotifyButton",
+            "DELIVERY": "#/components/schemas/KioskDeliveryButton",
+            "SIGN_OUT": "#/components/schemas/KioskSignOutButton"
+          }
+        }
+      },
+      "KioskCheckInButton": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "CHECK_IN"
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "iconPreset": {
+            "$ref": "#/components/schemas/IconPreset"
+          },
+          "thanksHeader": {
+            "type": "string"
+          },
+          "thanksBody": {
+            "type": "string"
+          },
+          "returningVisitors": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KioskField"
+            }
+          },
+          "hostScope": {
+            "$ref": "#/components/schemas/HostScope"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "label",
+          "description",
+          "thanksHeader",
+          "thanksBody",
+          "returningVisitors",
+          "fields",
+          "hostScope"
+        ]
+      },
+      "IconPreset": {
+        "type": "string",
+        "enum": [
+          "BRIEFCASE",
+          "PEOPLE",
+          "PACKAGE",
+          "INFO",
+          "SIGN_OUT",
+          "PERSON",
+          "TOOLS",
+          "CALENDAR",
+          "QUESTION",
+          "ID_BADGE"
+        ]
+      },
+      "KioskField": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/KioskSimpleField"
+          },
+          {
+            "$ref": "#/components/schemas/KioskChoiceField"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "FULL_NAME": "#/components/schemas/KioskSimpleField",
+            "COMPANY": "#/components/schemas/KioskSimpleField",
+            "EMAIL": "#/components/schemas/KioskSimpleField",
+            "PHONE": "#/components/schemas/KioskSimpleField",
+            "PHOTO": "#/components/schemas/KioskSimpleField",
+            "HOST": "#/components/schemas/KioskSimpleField",
+            "COURIER": "#/components/schemas/KioskSimpleField",
+            "TEXT": "#/components/schemas/KioskSimpleField",
+            "YES_NO": "#/components/schemas/KioskSimpleField",
+            "NUMBER": "#/components/schemas/KioskSimpleField",
+            "DATE": "#/components/schemas/KioskSimpleField",
+            "CHOICE": "#/components/schemas/KioskChoiceField"
+          }
+        }
+      },
+      "KioskSimpleField": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "FULL_NAME",
+              "COMPANY",
+              "EMAIL",
+              "PHONE",
+              "PHOTO",
+              "HOST",
+              "COURIER",
+              "TEXT",
+              "YES_NO",
+              "NUMBER",
+              "DATE"
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "placeholder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "title",
+          "placeholder",
+          "required"
+        ]
+      },
+      "KioskChoiceField": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "CHOICE"
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "placeholder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The answers to pick from"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "title",
+          "placeholder",
+          "required",
+          "options"
+        ]
+      },
+      "HostScope": {
+        "type": "string",
+        "enum": [
+          "PEOPLE",
+          "DEPARTMENTS",
+          "BOTH"
+        ]
+      },
+      "KioskNotifyButton": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "NOTIFY"
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "iconPreset": {
+            "$ref": "#/components/schemas/IconPreset"
+          },
+          "thanksHeader": {
+            "type": "string"
+          },
+          "thanksBody": {
+            "type": "string"
+          },
+          "returningVisitors": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KioskField"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "label",
+          "description",
+          "thanksHeader",
+          "thanksBody",
+          "returningVisitors",
+          "fields"
+        ]
+      },
+      "KioskDeliveryButton": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "DELIVERY"
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "iconPreset": {
+            "$ref": "#/components/schemas/IconPreset"
+          },
+          "thanksHeader": {
+            "type": "string"
+          },
+          "thanksBody": {
+            "type": "string"
+          },
+          "returningVisitors": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KioskField"
+            }
+          },
+          "couriers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KioskCourier"
+            },
+            "description": "The active couriers, in order"
+          },
+          "deliveryDirections": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shown to drivers before anyone is told; null when none"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "label",
+          "description",
+          "thanksHeader",
+          "thanksBody",
+          "returningVisitors",
+          "fields",
+          "couriers",
+          "deliveryDirections"
+        ]
+      },
+      "KioskCourier": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "routing": {
+            "$ref": "#/components/schemas/CourierRouting"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "routing"
+        ]
+      },
+      "CourierRouting": {
+        "type": "string",
+        "enum": [
+          "DISPATCH",
+          "RECIPIENT"
+        ]
+      },
+      "KioskSignOutButton": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "SIGN_OUT"
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "iconPreset": {
+            "$ref": "#/components/schemas/IconPreset"
+          },
+          "thanksHeader": {
+            "type": "string"
+          },
+          "thanksBody": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "label",
+          "description",
+          "thanksHeader",
+          "thanksBody"
+        ]
+      },
+      "KioskDepartment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
       "Me": {
         "type": "object",
         "properties": {
