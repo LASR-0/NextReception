@@ -8,14 +8,9 @@ Last updated: 7 Dec 2026
 
 ## Now
 
-- **Brief:** 2, sites, kiosk buttons, questions and department contacts (`handover/briefs/02-sites-buttons-questions-contacts.md`, local). Section 8 confirmed by Luke on 3 Dec (D43 to D55), the commit map agreed the same day.
-- **Step:** every package of the commit map (A to F) built and committed by 7 Dec; the log below has each commit and the choices made in it.
-- **Next, with Luke:**
-  - Lead 4: both real sites set up from his files with `site-setup` (runbook, "Setting a site up"), published, and their `KioskConfig` read back; then the on-server checks once deployed. Brief 1's on-server checks wait for the deployment too, and lead 12's 5 preferred-name people are his to look up (optional).
-  - Lead 5: who answers for the 8 active departments with no linked HRT manager (names given in chat on 7 Dec; until then, the button's fallback group).
-  - To confirm, each chosen where no decision said (details in the log, 7 Dec): the text and list limits (C2, D1, E2, D5); the LOGO_TEXT and LIGHT defaults; D1's added rules; whether a reminder must come before the end-of-day sign-out; a whole button save always recording an event; copying within a site and copying inactive recipients (D4); the people search's matching and order (D5); E1's flat list; F1's fallbacks for newer values; departments by name in setup files (F2); F3's `add` command and no-op imports; F5's discard putting deleted rows back with their ids.
-  - D58: the SF Symbol names, in the SF Symbols app on the Mac.
-  - Brief 3 (visitors and visits, device pairing and kiosk tokens, photos) drafted 7 Dec as `handover/briefs/03-visitors-visits-devices-photos.md` (local), and its section 8 reviewed with Luke the same day (D63 to D80, all settled). Next: the commit map, for Luke to agree.
+- **Brief:** 3, visitors and visits, device pairing and kiosk tokens, photos (`handover/briefs/03-visitors-visits-devices-photos.md`, local). Section 8 settled with Luke on 7 Dec (D63 to D80), the commit map agreed the same day.
+- **Step:** A1 next.
+- **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed), lead 5 (who answers for the 8 departments with no linked HRT manager), the list of choices to confirm (log, 7 Dec), D58's SF Symbols.
 - **Also due:** Node 26.14.0 as one change (D41), from 10:20 AEST on 8 Dec, when both the release (30 Nov 23:01 UTC) and its `node:26.14.0-trixie-slim` image (1 Dec 00:20 UTC) are 7 days old.
 
 ## Waiting on Luke
@@ -282,6 +277,71 @@ Drafted 3 Dec; Luke agreed it on 3 Dec with every proposal below. Small commits,
 | F5 | Publish and discard (D59): `POST /api/sites/:id/publish` stores the site's setup as its snapshot; `POST /api/sites/:id/discard` restores the tables from it; the site says whether it has unpublished changes; the published `KioskConfig` comes from the snapshot. Added 3 Dec | A change isn't in the published `KioskConfig` until published; discard brings the tables back; one audit event each | done `010ea8d` |
 
 Then with Luke: both real sites set up from his files (lead 4) and their `KioskConfig` read back; on the server once it's deployed.
+
+## Brief 3 commit map
+
+Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits, each tested before it's pushed; each schema change is one migration written with `db:new-migration`. Each commit carries its own contract schemas and the regenerated `openapi.json`. Letters follow the brief's work packages.
+
+**Questions for Luke** (answered 7 Dec: every proposal):
+
+1. **Where the contract goes.** Each commit carries its own schemas, rather than a contract package up front.
+2. **The kiosk configuration version** stays 1 although delivery buttons gain a host question: no kiosk app has shipped, so D57's counting starts at the app's first release.
+3. **A returning visitor's photo** reaches the kiosk in the confirmation's response, as base64 (as D63).
+4. **Setup files:** a question's on/off switch is optional and defaults to on, so existing files still import; the format stays 1.
+
+### A. Schema
+
+| # | Commit | Status |
+| --- | --- | --- |
+| A1 | Device, as the data model gives it; deleting a site with a device is refused | |
+| A2 | StoredFile | |
+| A3 | Visitor, Visit and VisitAnswer with their enums; links to a button, question or courier become null when it's deleted (D67, D68); the sign-in key unique per device (D76); deleting a site with visits refused (C3) | |
+| A4 | Configuration: `isActive` on questions, the site's working day end (D79), new sites' `returningVisitorDays` 183 (D64) | |
+| A5 | Settings `VISIT_RETENTION_DAYS`, `PHOTO_RETENTION_DAYS`, `DEVICE_ONLINE_MINUTES`; configuration `WARDEN_EMAILS`, `SUPER_USER_EMAILS` | |
+
+### B. Rules
+
+| # | Commit | Status |
+| --- | --- | --- |
+| B1 | Switched-off questions count for no rule and never reach the kiosk | |
+| B2 | A host question on DELIVERY buttons with its own scope, required when an active courier goes to the person picked (D66): button saves, setup file, kiosk configuration | |
+
+### C. Devices
+
+| # | Commit | Status |
+| --- | --- | --- |
+| C1 | The rate limiter (D72) | |
+| C2 | Admin device routes: list with status, add (code), pair again, rename, unpair, delete (D70), each audited | |
+| C3 | Kiosk pairing with the guessing limit (D71); the token check on `/api/kiosk` replacing the reserved refusal | |
+| C4 | The one-minute check-in | |
+| C5 | The Caddy block for `/api/kiosk/*`, checked in a local Caddy, and the runbook's pairing section (lead 3) | |
+
+### D. What the kiosk reads
+
+| # | Commit | Status |
+| --- | --- | --- |
+| D1 | The kiosk's configuration (version header, published setup) and its logo route | |
+| D2 | Host search (D78), after lead 6 | |
+
+### E. Signing in and out
+
+| # | Commit | Status |
+| --- | --- | --- |
+| E1 | The photo pipeline: sharp after lead 1's checks, the files volume, StoredFile writes | |
+| E2 | Sign-in without the photo: the published-setup checks, snapshots, answers, deliveries, D79, `deleteAfter`, the sign-in key; `Check.swift` builds a sign-in (lead 4) | |
+| E3 | The photo in the sign-in (D63); a refused sign-in leaves no file | |
+| E4 | Returning visitors: the record at sign-in, the lookup, the confirmation with the photo, the "photo expired" prompt (D64, D65) | |
+| E5 | The signed-in list and the kiosk's sign-out | |
+
+### F. Dashboard
+
+| # | Commit | Status |
+| --- | --- | --- |
+| F1 | Admin settings routes, audited | |
+| F2 | Who sees which visits (D69): roles, recipients' sites, responsibility through backup chains; a test per row of the brief's table | |
+| F3 | Visit list, detail and photo | |
+| F4 | Dashboard sign-out, audited | |
+| F5 | The whole-visit test and the runbook's curl steps (D80) | |
 
 ## Later briefs
 
