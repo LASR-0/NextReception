@@ -53,6 +53,11 @@ export {
 export { Me } from "./schemas/me.js";
 export { Organisation } from "./schemas/organisation.js";
 export {
+  ContactSource,
+  SiteDepartment,
+  SiteDepartmentList,
+} from "./schemas/department.js";
+export {
   PEOPLE_SEARCH,
   PeopleQuery,
   PeopleSearchResult,

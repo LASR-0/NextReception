@@ -9,6 +9,7 @@ import {
   ReorderButtonsRequest,
   SaveButtonRequest,
 } from "./schemas/button.js";
+import { SiteDepartmentList } from "./schemas/department.js";
 import { ErrorResponse } from "./schemas/error.js";
 import { HrtSyncStatus } from "./schemas/hrt-sync.js";
 import { KioskConfig } from "./schemas/kiosk-config.js";
@@ -340,6 +341,25 @@ export function buildOpenApiDocument(): OpenApiDocument {
       content: json(ErrorResponse),
     },
   };
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/sites/{id}/departments",
+    operationId: "listSiteDepartments",
+    summary: "A site's departments with their contacts",
+    description:
+      "Every active department in HRT, in tree order, with who is emailed at this site: its custom contacts, or else its HRT managers. Hidden ones too.",
+    request: { params: siteId },
+    responses: {
+      200: {
+        description: "The departments",
+        content: json(SiteDepartmentList),
+      },
+      ...adminOnly,
+      ...noSite,
+      ...errorResponses,
+    },
+  });
 
   registry.registerPath({
     method: "put",

@@ -17,6 +17,7 @@ describe("the OpenAPI document", () => {
       "ButtonList",
       "ButtonRecipient",
       "ButtonType",
+      "ContactSource",
       "CopyButtonRequest",
       "Courier",
       "CourierInput",
@@ -51,6 +52,8 @@ describe("the OpenAPI document", () => {
       "ReorderButtonsRequest",
       "SaveButtonRequest",
       "Site",
+      "SiteDepartment",
+      "SiteDepartmentList",
       "SiteList",
       "SiteLocation",
       "SiteSummary",
@@ -134,6 +137,9 @@ describe("the OpenAPI document", () => {
       expect(post?.requestBody).toBeUndefined();
       expect(post?.responses?.["200"]).toMatchObject(ref("Button"));
     }
+    expect(
+      doc.paths?.["/api/sites/{id}/departments"]?.get?.responses?.["200"],
+    ).toMatchObject(ref("SiteDepartmentList"));
     const people = doc.paths?.["/api/people"]?.get;
     expect(people?.parameters).toMatchObject([
       { name: "query", in: "query", required: true },

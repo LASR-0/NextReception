@@ -4,12 +4,23 @@ import {
   type PersonSummary,
 } from "@nextreception/contract";
 import type { Database } from "./db.js";
+import type { Prisma } from "./generated/prisma/client.js";
 import { refusal } from "./parse-body.js";
 
 // People as configuration shows them (brief 2, D5): to choose a button's
 // recipients or a department's contacts. Anyone HRT lists can be chosen
 // (D49); someone made inactive stays findable, flagged, since they may
 // still be listed somewhere.
+
+// The columns a PersonSummary needs, and no others (never a mobile).
+export const personSummarySelect = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  isActive: true,
+  department: { select: { name: true } },
+  location: { select: { name: true } },
+} as const satisfies Prisma.PersonSelect;
 
 interface PersonWithPlaces {
   id: number;
@@ -18,6 +29,11 @@ interface PersonWithPlaces {
   isActive: boolean;
   department: { name: string };
   location: { name: string };
+}
+
+// People by name, then id, as every list of them is shown.
+export function byName(a: PersonSummary, b: PersonSummary): number {
+  return a.name.localeCompare(b.name, "en-AU") || a.id - b.id;
 }
 
 export function toPersonSummary(person: PersonWithPlaces): PersonSummary {
@@ -74,15 +90,10 @@ export async function searchPeople(
     .filter((word) => word !== "");
   const people = await db.person.findMany({
     select: {
-      id: true,
-      firstName: true,
-      lastName: true,
+      ...personSummarySelect,
       legalFirstName: true,
       legalLastName: true,
-      isActive: true,
       locationId: true,
-      department: { select: { name: true } },
-      location: { select: { name: true } },
     },
   });
   const found = people
@@ -105,8 +116,7 @@ export async function searchPeople(
       (a, b) =>
         Number(b.summary.isActive) - Number(a.summary.isActive) ||
         Number(b.own) - Number(a.own) ||
-        a.summary.name.localeCompare(b.summary.name, "en-AU") ||
-        a.summary.id - b.summary.id,
+        byName(a.summary, b.summary),
     );
   return {
     people: found.slice(0, PEOPLE_SEARCH.results).map(({ summary }) => summary),

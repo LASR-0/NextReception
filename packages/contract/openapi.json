@@ -1463,6 +1463,73 @@
         ],
         "additionalProperties": false
       },
+      "SiteDepartmentList": {
+        "type": "object",
+        "properties": {
+          "departments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteDepartment"
+            }
+          }
+        },
+        "required": [
+          "departments"
+        ]
+      },
+      "SiteDepartment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The department above it in this list; null at the top"
+          },
+          "depth": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How far down the tree it sits in this list, from 0"
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Left off this site's kiosk (D48); still listed here"
+          },
+          "contactSource": {
+            "$ref": "#/components/schemas/ContactSource"
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonSummary"
+            },
+            "description": "Who is emailed when a visitor picks it, by name; none means the button's fallback group"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "parentId",
+          "depth",
+          "hidden",
+          "contactSource",
+          "contacts"
+        ]
+      },
+      "ContactSource": {
+        "type": "string",
+        "enum": [
+          "CUSTOM",
+          "HRT_MANAGERS"
+        ]
+      },
       "ReorderButtonsRequest": {
         "type": "object",
         "properties": {
@@ -2489,6 +2556,78 @@
           },
           "409": {
             "description": "It's the site's only way to sign out (rule needs_a_way_to_sign_out)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites/{id}/departments": {
+      "get": {
+        "operationId": "listSiteDepartments",
+        "summary": "A site's departments with their contacts",
+        "description": "Every active department in HRT, in tree order, with who is emailed at this site: its custom contacts, or else its HRT managers. Hidden ones too.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The site's id"
+            },
+            "required": true,
+            "description": "The site's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The departments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteDepartmentList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No site has that id",
             "content": {
               "application/json": {
                 "schema": {

@@ -8,7 +8,7 @@ import type { Database } from "./db.js";
 import { HttpError } from "./errors.js";
 import { Prisma } from "./generated/prisma/client.js";
 import { type Problem, pathText, refusal } from "./parse-body.js";
-import { toPersonSummary } from "./people.js";
+import { byName, toPersonSummary } from "./people.js";
 
 // A site's buttons (brief 2, D2), saved whole: the button with its
 // questions, couriers and recipients (the commit map's question 1). The
@@ -38,9 +38,7 @@ export function toButton(button: ButtonRow): Button {
     }))
     .sort(
       (a, b) =>
-        ROLE_ORDER[a.role] - ROLE_ORDER[b.role] ||
-        a.person.name.localeCompare(b.person.name, "en-AU") ||
-        a.person.id - b.person.id,
+        ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || byName(a.person, b.person),
     );
   return {
     id: button.id,
