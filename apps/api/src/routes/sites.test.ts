@@ -585,3 +585,153 @@ describe("PATCH /api/sites/:id", () => {
     expect(response.status).toBe(403);
   });
 });
+
+describe("DELETE /api/sites/:id", () => {
+  const remove = (
+    id: number,
+    options?: { email?: string; headers?: Record<string, string> },
+  ) => siteRequest(id, "DELETE", undefined, options);
+
+  test("deletes a site with no buttons, freeing its location", async () => {
+    const site = await newSite();
+    const before = await db.auditEvent.count();
+    const response = await remove(site.id);
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    expect((await siteRequest(site.id)).status).toBe(404);
+
+    const list = SiteList.parse(await (await request("GET")).json());
+    expect(list.locationsWithoutSite.map((l) => l.id)).toContain(
+      site.location.id,
+    );
+    expect((await create(site.location.id)).status).toBe(201);
+
+    const events = await db.auditEvent.findMany({ orderBy: { id: "asc" } });
+    expect(events).toHaveLength(before + 2);
+    expect(events[before]).toMatchObject({
+      actor: "admin@example.org",
+      action: "site.deleted",
+      entity: "Site",
+      entityId: String(site.id),
+      summary: `Site "${site.displayName}" deleted`,
+      details: {
+        locationId: site.location.id,
+        departmentContacts: 0,
+        hiddenDepartments: 0,
+        wasPublished: false,
+      },
+    });
+  });
+
+  test("takes its contacts, hidden departments and published setup with it, and nothing else", async () => {
+    const site = await newSite();
+    const department = await db.department.create({
+      data: {
+        hrtId: (nextHrtId += 1),
+        name: "Workshop",
+        level: 0,
+        isActive: true,
+        syncedAt: new Date("2026-12-01T00:00:00Z"),
+      },
+    });
+    const person = await db.person.create({
+      data: {
+        hrtId: (nextHrtId += 1),
+        firstName: "Sam",
+        lastName: "Example",
+        legalFirstName: "Sam",
+        legalLastName: "Example",
+        title: "Technician",
+        departmentId: department.id,
+        locationId: site.location.id,
+        isActive: true,
+        derivedEmail: "sam.example@example.org",
+        syncedAt: new Date("2026-12-01T00:00:00Z"),
+      },
+    });
+    const other = await newSite();
+    for (const siteId of [site.id, other.id]) {
+      await db.departmentContact.create({
+        data: { siteId, departmentId: department.id, personId: person.id },
+      });
+      await db.siteHiddenDepartment.create({
+        data: { siteId, departmentId: department.id },
+      });
+    }
+    await db.publishedSiteSetup.create({
+      data: {
+        siteId: site.id,
+        setup: {},
+        publishedAt: new Date(),
+        publishedBy: "admin@example.org",
+      },
+    });
+
+    expect((await remove(site.id)).status).toBe(204);
+    const event = await db.auditEvent.findFirst({ orderBy: { id: "desc" } });
+    expect(event?.details).toEqual({
+      locationId: site.location.id,
+      departmentContacts: 1,
+      hiddenDepartments: 1,
+      wasPublished: true,
+    });
+    expect(
+      await db.departmentContact.count({ where: { siteId: other.id } }),
+    ).toBe(1);
+    expect(
+      await db.siteHiddenDepartment.count({ where: { siteId: other.id } }),
+    ).toBe(1);
+    expect(await db.department.count({ where: { id: department.id } })).toBe(1);
+    expect(await db.person.count({ where: { id: person.id } })).toBe(1);
+  });
+
+  test.each([
+    [
+      "an active button",
+      [true],
+      "This site still has 1 button. Delete it first.",
+    ],
+    [
+      "only an inactive button",
+      [false],
+      "This site still has 1 button. Delete it first.",
+    ],
+    [
+      "two buttons",
+      [true, false],
+      "This site still has 2 buttons. Delete them first.",
+    ],
+  ])("refuses a site with %s", async (_case, buttons, message) => {
+    const site = await newSite();
+    for (const isActive of buttons) await addSignOutButton(site.id, isActive);
+    const response = await siteUnchanged(site.id, () => remove(site.id));
+    expect(response.status).toBe(409);
+    expect(await errorOf(response)).toMatchObject({
+      code: "conflict",
+      message,
+      details: [{ path: "", rule: "site_has_buttons" }],
+    });
+  });
+
+  test("answers 404 for a site that doesn't exist, recording nothing", async () => {
+    const before = await db.auditEvent.count();
+    expect((await remove(999_999)).status).toBe(404);
+    expect(await db.auditEvent.count()).toBe(before);
+  });
+
+  test("refuses a staff member who isn't an admin", async () => {
+    const site = await newSite();
+    const response = await siteUnchanged(site.id, () =>
+      remove(site.id, { email: "staff@example.org" }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  test("refuses a delete from another site (CSRF)", async () => {
+    const site = await newSite();
+    const response = await siteUnchanged(site.id, () =>
+      remove(site.id, { headers: { "Sec-Fetch-Site": "cross-site" } }),
+    );
+    expect(response.status).toBe(403);
+  });
+});

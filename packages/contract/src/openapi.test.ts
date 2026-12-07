@@ -65,6 +65,17 @@ describe("the OpenAPI document", () => {
     expect(site?.patch?.parameters).toMatchObject([
       { name: "id", in: "path", required: true, schema: { type: "integer" } },
     ]);
+    expect(site?.delete?.responses?.["204"]).toEqual({
+      description: "The site is deleted",
+    });
+    expect(Object.keys(site?.delete?.responses ?? {}).sort()).toEqual([
+      "204",
+      "401",
+      "403",
+      "404",
+      "409",
+      "500",
+    ]);
     expect(Object.keys(sites?.post?.responses ?? {}).sort()).toEqual([
       "201",
       "400",

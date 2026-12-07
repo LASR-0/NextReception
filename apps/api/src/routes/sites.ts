@@ -10,7 +10,13 @@ import type { Database } from "../db.js";
 import { requireAdmin, staffOf } from "../identity.js";
 import { parseBody } from "../parse-body.js";
 import { sendValid } from "../respond.js";
-import { createSite, getSite, listSites, updateSite } from "../sites.js";
+import {
+  createSite,
+  deleteSite,
+  getSite,
+  listSites,
+  updateSite,
+} from "../sites.js";
 
 // Kiosk sites (brief 2, C), for admins only (D45). The CSRF check in front
 // of /api covers the changes.
@@ -36,6 +42,11 @@ export function siteRoutes(db: Database): Router {
     const id = siteIdOf(req);
     const update = parseBody(UpdateSiteRequest, req.body);
     sendValid(res, Site, await updateSite(db, id, update, staffOf(res).email));
+  });
+
+  router.delete("/sites/:id", async (req, res) => {
+    await deleteSite(db, siteIdOf(req), staffOf(res).email);
+    res.status(204).end();
   });
 
   return router;

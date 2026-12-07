@@ -19,6 +19,7 @@ export const AUDIT_ACTIONS = [
   // Kiosk configuration (brief 2): one event per change, by an admin.
   "site.created",
   "site.updated",
+  "site.deleted",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

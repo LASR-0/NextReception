@@ -222,6 +222,26 @@ export function buildOpenApiDocument(): OpenApiDocument {
     },
   });
 
+  registry.registerPath({
+    method: "delete",
+    path: "/api/sites/{id}",
+    operationId: "deleteSite",
+    summary: "Delete a site that has no buttons",
+    description:
+      "Its department contacts, hidden departments and published setup go with it.",
+    request: { params: siteId },
+    responses: {
+      204: { description: "The site is deleted" },
+      ...adminOnly,
+      ...noSite,
+      409: {
+        description: "The site still has buttons (rule site_has_buttons)",
+        content: json(ErrorResponse),
+      },
+      ...errorResponses,
+    },
+  });
+
   return new OpenApiGeneratorV31([
     ...registry.definitions,
     { type: "schema", schema: KioskConfig },

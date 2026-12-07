@@ -226,3 +226,52 @@ export async function updateSite(
     return toSite(saved);
   });
 }
+
+// Deletes a site that has no buttons, active or not (brief 2, C3), with
+// what's only its own: its department contacts, hidden departments and
+// published setup. Brief 3 will also refuse a site with visits.
+export async function deleteSite(
+  db: Database,
+  id: number,
+  actor: string,
+): Promise<void> {
+  await db.$transaction(async (tx) => {
+    const site = await tx.site.findUnique({
+      where: { id },
+      include: { _count: { select: { buttons: true } } },
+    });
+    if (site === null) throw noSite();
+    const buttons = site._count.buttons;
+    if (buttons > 0) {
+      throw new HttpError(
+        "conflict",
+        `This site still has ${String(buttons)} ${buttons === 1 ? "button" : "buttons"}. Delete ${buttons === 1 ? "it" : "them"} first.`,
+        [{ path: "", rule: "site_has_buttons" }],
+      );
+    }
+
+    const contacts = await tx.departmentContact.deleteMany({
+      where: { siteId: id },
+    });
+    const hidden = await tx.siteHiddenDepartment.deleteMany({
+      where: { siteId: id },
+    });
+    const published = await tx.publishedSiteSetup.deleteMany({
+      where: { siteId: id },
+    });
+    await tx.site.delete({ where: { id } });
+    await recordAudit(tx, {
+      actor,
+      action: "site.deleted",
+      entity: "Site",
+      entityId: id,
+      summary: `Site "${site.displayName}" deleted`,
+      details: {
+        locationId: site.locationId,
+        departmentContacts: contacts.count,
+        hiddenDepartments: hidden.count,
+        wasPublished: published.count > 0,
+      },
+    });
+  });
+}
