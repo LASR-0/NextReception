@@ -201,7 +201,8 @@ enum ButtonType {
   SIGN_OUT
 }
 
-// Who a CHECK_IN button lets the visitor search for.
+// Who a HOST question searches: on CHECK_IN buttons, and DELIVERY buttons
+// that ask it (D66).
 enum HostScope {
   PEOPLE
   DEPARTMENTS
@@ -245,7 +246,8 @@ model Button {
   iconPreset          String?
   position            Int
   isActive            Boolean
-  // CHECK_IN only.
+  // Who the HOST question searches: CHECK_IN, and DELIVERY buttons that ask
+  // it (D66).
   hostScope           HostScope?
   // Pre-fills the host's visit window; null signs out at the end of the day.
   defaultVisitMinutes Int?

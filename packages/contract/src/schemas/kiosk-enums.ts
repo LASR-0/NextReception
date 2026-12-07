@@ -24,7 +24,8 @@ export const ButtonType = z
   .meta({ id: "ButtonType" });
 export type ButtonType = z.infer<typeof ButtonType>;
 
-// Who a CHECK_IN button lets the visitor search for.
+// Who a HOST question searches: on CHECK_IN buttons, and DELIVERY buttons
+// that ask it (D66).
 export const HostScope = z
   .enum(["PEOPLE", "DEPARTMENTS", "BOTH"])
   .meta({ id: "HostScope" });
@@ -57,7 +58,7 @@ export const RecipientRole = z
 export type RecipientRole = z.infer<typeof RecipientRole>;
 
 // Who a delivery is for, by courier: DISPATCH, the button's recipients;
-// RECIPIENT, the person the driver picks.
+// RECIPIENT, the person or department the driver picks (D66).
 export const CourierRouting = z
   .enum(["DISPATCH", "RECIPIENT"])
   .meta({ id: "CourierRouting" });

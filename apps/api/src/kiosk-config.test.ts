@@ -86,7 +86,13 @@ const setup: KioskSetup = {
     }),
     button(2, "NOTIFY", { isActive: false }),
     button(3, "DELIVERY", {
-      fields: [question(31, "FULL_NAME"), question(32, "COURIER")],
+      // For Example Parts, which goes to the person picked (D66).
+      hostScope: "PEOPLE",
+      fields: [
+        question(31, "FULL_NAME"),
+        question(32, "COURIER"),
+        question(33, "HOST"),
+      ],
       couriers: [
         { id: 4, name: "Example Freight", routing: "DISPATCH", isActive: true },
         { id: 5, name: "Example Food", routing: "RECIPIENT", isActive: false },
@@ -164,6 +170,25 @@ describe("buildKioskConfig", () => {
     expect(config.buttons[2]).not.toHaveProperty("iconPreset");
   });
 
+  test("gives a delivery button's host scope only when it asks who it's for (D66)", () => {
+    const delivery = config.buttons.find((b) => b.type === "DELIVERY");
+    expect(delivery).toMatchObject({ hostScope: "PEOPLE" });
+
+    const noHostQuestion = buildKioskConfig(
+      {
+        ...setup,
+        buttons: setup.buttons.map((b) =>
+          b.type === "DELIVERY"
+            ? { ...b, fields: b.fields.filter((f) => f.type !== "HOST") }
+            : b,
+        ),
+      },
+      1,
+    ).buttons.find((b) => b.type === "DELIVERY");
+    expect(noHostQuestion).toBeDefined();
+    expect(noHostQuestion).not.toHaveProperty("hostScope");
+  });
+
   test("gives the departments not hidden, by name", () => {
     expect(config.departments).toEqual([
       { id: 1, name: "Accounts" },
@@ -198,6 +223,10 @@ describe("for an older kiosk (D57)", () => {
 
   test("keeps a button whose newer question is switched off (D67)", () => {
     expect(ids(withVersion2("FieldType", "DATE"), 1)).toEqual([1, 3, 4, 5]);
+  });
+
+  test("leaves out a delivery button whose host question has a newer scope", () => {
+    expect(ids(withVersion2("HostScope", "PEOPLE"), 1)).toEqual([1, 4, 5]);
   });
 
   test("leaves out a sign-in button with a newer host scope", () => {

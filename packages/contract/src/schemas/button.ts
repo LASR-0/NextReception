@@ -187,19 +187,41 @@ export function buttonProblems(button: ButtonInput): ButtonProblem[] {
         'A sign-in button needs a "Who are you here to see?" question.',
       );
     }
+  } else if (type === "DELIVERY") {
+    // DELIVERY: a HOST question for the couriers that go to the person
+    // picked (D66), and who it searches. The kiosk asks it only after such a
+    // courier.
+    const hostQuestions = fieldsOfType("HOST");
+    if (hostQuestions.length > 0 && button.hostScope === null) {
+      add(
+        ["hostScope"],
+        "host_question_needs_scope",
+        'The "Who are you here to see?" question needs to say whether drivers pick a person, a department or either.',
+      );
+    }
+    if (
+      hostQuestions.length === 0 &&
+      activeCouriers.some((c) => c.routing === "RECIPIENT")
+    ) {
+      add(
+        ["fields"],
+        "recipient_courier_needs_host_question",
+        'A courier goes to the person picked, so the button needs a "Who are you here to see?" question.',
+      );
+    }
   } else {
     if (button.hostScope !== null) {
       add(
         ["hostScope"],
-        "host_scope_only_on_check_in",
-        "Only a sign-in button asks who the visitor is seeing.",
+        "host_scope_only_on_check_in_or_delivery",
+        "Only a sign-in or delivery button asks who the visitor is here to see.",
       );
     }
     for (const i of fieldsOfType("HOST")) {
       add(
         ["fields", i, "type"],
-        "host_question_only_on_check_in",
-        `${label(type)} can't ask who the visitor is seeing. Use a sign-in button.`,
+        "host_question_only_on_check_in_or_delivery",
+        `${label(type)} can't ask who the visitor is here to see. Use a sign-in or delivery button.`,
       );
     }
   }

@@ -197,7 +197,9 @@ const delivery = (personId: number): SaveButtonRequest => ({
   type: "DELIVERY",
   internalName: "Delivery",
   label: "A delivery",
-  fields: [question("FULL_NAME"), question("COURIER")],
+  // Example Food goes to the person the driver picks (D66).
+  hostScope: "BOTH",
+  fields: [question("FULL_NAME"), question("COURIER"), question("HOST")],
   couriers: [
     { name: "Example Freight", routing: "DISPATCH", isActive: true },
     { name: "Example Food", routing: "RECIPIENT", isActive: true },
@@ -276,7 +278,8 @@ describe("POST /api/sites/:id/buttons", () => {
       type: "DELIVERY",
       isActive: true,
       deliveryDirections: "Drive round to the back.",
-      fields: [{ type: "FULL_NAME" }, { type: "COURIER" }],
+      hostScope: "BOTH",
+      fields: [{ type: "FULL_NAME" }, { type: "COURIER" }, { type: "HOST" }],
       couriers: [
         { name: "Example Freight", routing: "DISPATCH", isActive: true },
         { name: "Example Food", routing: "RECIPIENT", isActive: true },
@@ -306,7 +309,7 @@ describe("POST /api/sites/:id/buttons", () => {
       details: {
         siteId: site.id,
         type: "DELIVERY",
-        fields: 2,
+        fields: 3,
         couriers: 2,
         recipients: 1,
       },
@@ -375,7 +378,7 @@ describe("refuses a button breaking a rule, naming it, with nothing saved", () =
         couriers: [
           { name: "Example Food", routing: "RECIPIENT", isActive: true },
         ],
-        fields: [question("FULL_NAME")],
+        fields: [question("FULL_NAME"), question("HOST")],
       }),
       "fields",
     ],
@@ -921,7 +924,7 @@ describe("DELETE /api/buttons/:id", () => {
       details: {
         siteId: site.id,
         type: "DELIVERY",
-        fields: 2,
+        fields: 3,
         couriers: 2,
         recipients: 1,
       },
@@ -1048,7 +1051,7 @@ describe("POST /api/buttons/:id/copy", () => {
       details: {
         fromButtonId: source.id,
         fromSiteId: from.id,
-        fields: 2,
+        fields: 3,
         couriers: 2,
         recipients: 2,
       },

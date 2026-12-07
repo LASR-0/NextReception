@@ -434,6 +434,9 @@
             },
             "description": "The active couriers, in order"
           },
+          "hostScope": {
+            "$ref": "#/components/schemas/HostScope"
+          },
           "deliveryDirections": {
             "type": [
               "string",

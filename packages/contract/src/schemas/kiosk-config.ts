@@ -199,6 +199,10 @@ export const KioskDeliveryButton = z
     ...buttonBase,
     ...asksQuestions,
     couriers: z.array(KioskCourier).describe("The active couriers, in order"),
+    // Who the HOST question searches, when the button has one: asked only
+    // after a courier that goes to the person picked (D66). Not described
+    // here, as for iconPreset.
+    hostScope: HostScope.optional(),
     deliveryDirections: z
       .string()
       .nullable()

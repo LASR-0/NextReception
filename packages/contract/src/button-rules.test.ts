@@ -105,16 +105,32 @@ const cases: [string, ButtonInput, (string | number)[]][] = [
     ["fields"],
   ],
   [
-    "host_scope_only_on_check_in",
+    "host_scope_only_on_check_in_or_delivery",
     { ...good.NOTIFY, hostScope: "PEOPLE" },
     ["hostScope"],
   ],
   [
-    "host_question_only_on_check_in",
+    "host_question_only_on_check_in_or_delivery",
     { ...good.NOTIFY, fields: [...good.NOTIFY.fields, question("HOST")] },
     ["fields", 2, "type"],
   ],
   // DELIVERY
+  [
+    "host_question_needs_scope",
+    {
+      ...good.DELIVERY,
+      fields: [...good.DELIVERY.fields, question("HOST")],
+    },
+    ["hostScope"],
+  ],
+  [
+    "recipient_courier_needs_host_question",
+    {
+      ...good.DELIVERY,
+      couriers: good.DELIVERY.couriers.map((c) => ({ ...c, isActive: true })),
+    },
+    ["fields"],
+  ],
   [
     "delivery_needs_courier_question",
     { ...good.DELIVERY, fields: [question("FULL_NAME")] },
@@ -272,7 +288,7 @@ const cases: [string, ButtonInput, (string | number)[]][] = [
       ...good.DELIVERY,
       couriers: [
         { id: 4, name: "Example Freight", routing: "DISPATCH", isActive: true },
-        { id: 4, name: "Example Food", routing: "RECIPIENT", isActive: true },
+        { id: 4, name: "Example Food", routing: "DISPATCH", isActive: true },
       ],
     },
     ["couriers", 1, "id"],
@@ -301,7 +317,7 @@ describe("each rule, broken alone, is the only one named", () => {
     const inSource = new Set(
       [...source.matchAll(/"([a-z]+(?:_[a-z]+)+)"/g)].map((m) => m[1]),
     );
-    expect(inSource.size).toBe(23);
+    expect(inSource.size).toBe(25);
     expect([...inSource].filter((rule) => !named.has(rule ?? ""))).toEqual([]);
   });
 });

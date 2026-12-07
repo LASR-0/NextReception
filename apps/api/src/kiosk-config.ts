@@ -177,7 +177,16 @@ function toKioskButton(
       };
     case "NOTIFY":
       return { type: "NOTIFY", ...base, ...asks };
-    case "DELIVERY":
+    case "DELIVERY": {
+      // A HOST question, for couriers going to the person picked, needs a
+      // scope the kiosk knows (D66, D57).
+      const asksForHost = button.fields.some((field) => field.type === "HOST");
+      if (
+        asksForHost &&
+        (button.hostScope === null || !hostScopeKnown(button.hostScope))
+      ) {
+        return null;
+      }
       return {
         type: "DELIVERY",
         ...base,
@@ -188,7 +197,11 @@ function toKioskButton(
           )
           .map(({ id, name, routing }) => ({ id, name, routing })),
         deliveryDirections: button.deliveryDirections,
+        ...(asksForHost && button.hostScope !== null
+          ? { hostScope: button.hostScope }
+          : {}),
       };
+    }
     case "SIGN_OUT":
       return {
         type: "SIGN_OUT",

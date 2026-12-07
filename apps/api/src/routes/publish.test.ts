@@ -218,7 +218,8 @@ async function setUpSite() {
     type: "DELIVERY",
     internalName: "Delivery",
     label: "A delivery",
-    fields: [question("FULL_NAME"), question("COURIER")],
+    hostScope: "PEOPLE",
+    fields: [question("FULL_NAME"), question("COURIER"), question("HOST")],
     couriers: [
       { name: "Example Freight", routing: "DISPATCH", isActive: true },
       { name: "Example Food", routing: "RECIPIENT", isActive: true },
