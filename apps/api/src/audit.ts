@@ -32,6 +32,8 @@ export const AUDIT_ACTIONS = [
   "department.hidden",
   "department.shown",
   "site.imported",
+  "site.published",
+  "site.discarded",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

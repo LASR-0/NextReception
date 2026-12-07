@@ -264,5 +264,11 @@ export const KioskConfigQuery = z.strictObject({
     .describe(
       "The configuration version a kiosk reads; the newest if left out",
     ),
+  source: z
+    .enum(["current", "published"])
+    .optional()
+    .describe(
+      "current (the default): the setup as it is now; published: what the kiosk shows (D59)",
+    ),
 });
 export type KioskConfigQuery = z.infer<typeof KioskConfigQuery>;

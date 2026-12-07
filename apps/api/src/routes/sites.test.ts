@@ -140,6 +140,10 @@ describe("POST /api/sites", () => {
       },
       displayName: "Example West",
       timezone: "Australia/Perth",
+      // Never published (D59): all of it is unpublished.
+      publishedAt: null,
+      publishedBy: null,
+      hasUnpublishedChanges: true,
     });
     expect(await db.site.findUnique({ where: { id: site.id } })).toMatchObject({
       locationId: location.id,

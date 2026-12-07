@@ -9,6 +9,7 @@ import type { Database } from "../db.js";
 import { requireAdmin, staffOf } from "../identity.js";
 import { parseBody } from "../parse-body.js";
 import { NO_SITE, pathId } from "./path-id.js";
+import { discardChanges, publishSite } from "../publish.js";
 import { sendValid } from "../respond.js";
 import {
   createSite,
@@ -42,6 +43,19 @@ export function siteRoutes(db: Database): Router {
     const id = pathId(req, NO_SITE);
     const update = parseBody(UpdateSiteRequest, req.body);
     sendValid(res, Site, await updateSite(db, id, update, staffOf(res).email));
+  });
+
+  // Publish and discard (D59), each answering with the site as it is then.
+  router.post("/sites/:id/publish", async (req, res) => {
+    const id = pathId(req, NO_SITE);
+    await publishSite(db, id, staffOf(res).email);
+    sendValid(res, Site, await getSite(db, id));
+  });
+
+  router.post("/sites/:id/discard", async (req, res) => {
+    const id = pathId(req, NO_SITE);
+    await discardChanges(db, id, staffOf(res).email);
+    sendValid(res, Site, await getSite(db, id));
   });
 
   router.delete("/sites/:id", async (req, res) => {

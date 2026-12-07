@@ -8,6 +8,7 @@ import { recordAudit } from "./audit.js";
 import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
+import { publishState } from "./publish.js";
 
 // Kiosk sites (brief 2, C): one per HRT location with a reception iPad.
 
@@ -42,7 +43,12 @@ const toLocation = (location: LocationRow): SiteLocation => ({
   isActive: location.isActive,
 });
 
-export const toSite = (site: SiteRow): Site => ({
+// A site, with what it says about publishing (D59), read through `client`
+// (the transaction's, inside one).
+export const toSite = async (
+  client: DatabaseClient,
+  site: SiteRow,
+): Promise<Site> => ({
   id: site.id,
   location: toLocation(site.location),
   displayName: site.displayName,
@@ -60,6 +66,7 @@ export const toSite = (site: SiteRow): Site => ({
   wakeEnabled: site.wakeEnabled,
   idleTimeoutSeconds: site.idleTimeoutSeconds,
   receptionPhone: site.receptionPhone,
+  ...(await publishState(client, site.id)),
 });
 
 // Every site, and the active locations with none, each by name.
@@ -138,7 +145,7 @@ export async function createSite(
         summary: `Site "${site.displayName}" created`,
         details: { locationId, timezone: site.timezone },
       });
-      return toSite(site);
+      return toSite(tx, site);
     });
   } catch (error) {
     // Two requests at once for the same location: the unique index decides.
@@ -170,7 +177,7 @@ export async function getSite(db: DatabaseClient, id: number): Promise<Site> {
     include: { location: true },
   });
   if (site === null) throw noSite();
-  return toSite(site);
+  return toSite(db, site);
 }
 
 // Changes the settings sent, with the rules no single field can check, and
@@ -193,7 +200,7 @@ export async function updateSite(
     const changed = (Object.keys(update) as (keyof UpdateSiteRequest)[]).filter(
       (field) => update[field] !== site[field],
     );
-    if (changed.length === 0) return toSite(site);
+    if (changed.length === 0) return toSite(tx, site);
 
     // A site keeps at least one way to sign out (D46): the home screen's
     // button, or an active SIGN_OUT button.
@@ -223,7 +230,7 @@ export async function updateSite(
       summary: `Site "${saved.displayName}" changed: ${changed.join(", ")}`,
       details: { fields: changed.join(", ") },
     });
-    return toSite(saved);
+    return toSite(tx, saved);
   });
 }
 

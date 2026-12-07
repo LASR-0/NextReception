@@ -851,6 +851,25 @@
               "string",
               "null"
             ]
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When its setup was last published to the kiosk (D59); null if never"
+          },
+          "publishedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The admin who published it; null if never"
+          },
+          "hasUnpublishedChanges": {
+            "type": "boolean",
+            "description": "Its setup differs from what's published; true until it's first published"
           }
         },
         "required": [
@@ -870,7 +889,10 @@
           "showSignOutButton",
           "wakeEnabled",
           "idleTimeoutSeconds",
-          "receptionPhone"
+          "receptionPhone",
+          "publishedAt",
+          "publishedBy",
+          "hasUnpublishedChanges"
         ]
       },
       "CreateSiteRequest": {
@@ -3018,6 +3040,160 @@
         }
       }
     },
+    "/api/sites/{id}/publish": {
+      "post": {
+        "operationId": "publishSite",
+        "summary": "Publish a site's setup to its kiosk",
+        "description": "Stores the setup as it is now as what the kiosk shows (D59). With nothing changed since the last publish, changes nothing.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The site's id"
+            },
+            "required": true,
+            "description": "The site's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Site"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No site has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites/{id}/discard": {
+      "post": {
+        "operationId": "discardSite",
+        "summary": "Discard a site's unpublished changes",
+        "description": "Puts the setup back as it was last published, buttons deleted since included, with their ids. With nothing changed, changes nothing.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The site's id"
+            },
+            "required": true,
+            "description": "The site's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Site"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No site has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The site has never been published, or what was published can't be put back (see details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sites/{id}/kiosk-config": {
       "get": {
         "operationId": "previewKioskConfig",
@@ -3045,6 +3221,20 @@
             "required": false,
             "description": "The configuration version a kiosk reads; the newest if left out",
             "name": "version",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "current",
+                "published"
+              ],
+              "description": "current (the default): the setup as it is now; published: what the kiosk shows (D59)"
+            },
+            "required": false,
+            "description": "current (the default): the setup as it is now; published: what the kiosk shows (D59)",
+            "name": "source",
             "in": "query"
           }
         ],
@@ -3090,7 +3280,7 @@
             }
           },
           "404": {
-            "description": "No site has that id",
+            "description": "No site has that id, or (published) it hasn't been published",
             "content": {
               "application/json": {
                 "schema": {

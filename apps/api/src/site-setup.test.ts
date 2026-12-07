@@ -736,6 +736,22 @@ describe("the site-setup command", () => {
     );
   });
 
+  test("publishes a site's setup to its kiosk", async () => {
+    const { site } = await setUp();
+    const args = ["publish", String(site.id), "--as", actor];
+    const first = await run(args);
+    expect(first).toMatchObject({
+      code: 0,
+      out: "Published to the kiosk, with one audit event.",
+    });
+    expect(
+      await db.auditEvent.findFirst({ orderBy: { id: "desc" } }),
+    ).toMatchObject({ actor, action: "site.published" });
+    expect((await run(args)).out).toBe(
+      "Nothing to publish: the kiosk already shows this setup.",
+    );
+  });
+
   test("names every problem in a file it refuses", async () => {
     const { site, file } = await changedFile();
     const broken = {
@@ -755,7 +771,8 @@ describe("the site-setup command", () => {
 
   test.each([
     [["export"], 2, "Give the site's id"],
-    [["publish", "1"], 2, "Say sites, add, export or import."],
+    [["unpublish", "1"], 2, "Say sites, add, export, import or publish."],
+    [["publish", "1", "--as", actor, "--apply"], 2, "publish takes"],
     [["sites", "1"], 2, "sites takes nothing more."],
     [["add", "x"], 2, "Give the location's id"],
     [["add", "1", "--as", actor, "--apply"], 2, "add takes"],

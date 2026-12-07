@@ -55,6 +55,21 @@ export const Site = z
     wakeEnabled: z.boolean(),
     idleTimeoutSeconds: integerChoice(IDLE_TIMEOUT_SECONDS),
     receptionPhone: z.string().nullable(),
+    publishedAt: z.iso
+      .datetime()
+      .nullable()
+      .describe(
+        "When its setup was last published to the kiosk (D59); null if never",
+      ),
+    publishedBy: z
+      .string()
+      .nullable()
+      .describe("The admin who published it; null if never"),
+    hasUnpublishedChanges: z
+      .boolean()
+      .describe(
+        "Its setup differs from what's published; true until it's first published",
+      ),
   })
   .meta({ id: "Site" });
 export type Site = z.infer<typeof Site>;

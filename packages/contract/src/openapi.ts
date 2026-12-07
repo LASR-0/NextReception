@@ -451,6 +451,43 @@ export function buildOpenApiDocument(): OpenApiDocument {
     });
   }
 
+  for (const [action, summary, description] of [
+    [
+      "publish",
+      "Publish a site's setup to its kiosk",
+      "Stores the setup as it is now as what the kiosk shows (D59). With nothing changed since the last publish, changes nothing.",
+    ],
+    [
+      "discard",
+      "Discard a site's unpublished changes",
+      "Puts the setup back as it was last published, buttons deleted since included, with their ids. With nothing changed, changes nothing.",
+    ],
+  ] as const) {
+    registry.registerPath({
+      method: "post",
+      path: `/api/sites/{id}/${action}`,
+      operationId: `${action}Site`,
+      summary,
+      description,
+      request: { params: siteId },
+      responses: {
+        200: { description: "The site", content: json(Site) },
+        ...adminOnly,
+        ...noSite,
+        ...(action === "discard"
+          ? {
+              409: {
+                description:
+                  "The site has never been published, or what was published can't be put back (see details)",
+                content: json(ErrorResponse),
+              },
+            }
+          : {}),
+        ...errorResponses,
+      },
+    });
+  }
+
   registry.registerPath({
     method: "get",
     path: "/api/sites/{id}/kiosk-config",
@@ -466,7 +503,11 @@ export function buildOpenApiDocument(): OpenApiDocument {
         content: json(ErrorResponse),
       },
       ...adminOnly,
-      ...noSite,
+      404: {
+        description:
+          "No site has that id, or (published) it hasn't been published",
+        content: json(ErrorResponse),
+      },
       ...errorResponses,
     },
   });

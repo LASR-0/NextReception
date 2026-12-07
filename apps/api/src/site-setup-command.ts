@@ -2,6 +2,7 @@ import { SiteSetup } from "@nextreception/contract";
 import type { Database } from "./db.js";
 import { HttpError } from "./errors.js";
 import { parseBody } from "./parse-body.js";
+import { publishSite, publishState } from "./publish.js";
 import { exportSiteSetup, importSiteSetup } from "./site-setup.js";
 import { createSite, listSites } from "./sites.js";
 
@@ -19,7 +20,10 @@ export const USAGE = `Usage:
       Writes the site's whole setup as a setup file.
   site-setup import <site id> --as <admin email> [--apply] < setup.json
       Replaces the site's setup with the file's. Without --apply, a dry run:
-      says what would change and saves nothing.
+      says what would change and saves nothing. The kiosk keeps showing
+      what was last published until the site is published.
+  site-setup publish <site id> --as <admin email>
+      Publishes the site's setup to its kiosk (D59).
 The admin named with --as is recorded in the audit log, and must be one of
 ADMIN_EMAILS.`;
 
@@ -56,8 +60,8 @@ export async function siteSetupCommand(
     }
     return 0;
   }
-  if (command !== "add" && command !== "export" && command !== "import") {
-    return usage("Say sites, add, export or import.");
+  if (!["add", "export", "import", "publish"].includes(command ?? "")) {
+    return usage("Say sites, add, export, import or publish.");
   }
   const id = /^[1-9]\d{0,9}$/.test(idText ?? "") ? Number(idText) : 0;
   if (id === 0) {
@@ -84,7 +88,7 @@ export async function siteSetupCommand(
       return usage(
         command === "import"
           ? "import takes the site's id, --as and --apply."
-          : "add takes the location's id and --as.",
+          : `${String(command)} takes the ${command === "add" ? "location's" : "site's"} id and --as.`,
       );
     }
     if (actor === "") return usage("Name the admin with --as.");
@@ -96,6 +100,16 @@ export async function siteSetupCommand(
     if (command === "add") {
       const site = await createSite(db, id, actor);
       io.out(`Added site ${String(site.id)}, "${site.displayName}".`);
+      return 0;
+    }
+
+    if (command === "publish") {
+      if (!(await publishState(db, id)).hasUnpublishedChanges) {
+        io.out("Nothing to publish: the kiosk already shows this setup.");
+        return 0;
+      }
+      await publishSite(db, id, actor);
+      io.out("Published to the kiosk, with one audit event.");
       return 0;
     }
 

@@ -192,13 +192,16 @@ site_setup export 1 > north.json
 # would change and saves nothing; then again with --apply.
 site_setup import 1 --as you@example.org < north.json
 site_setup import 1 --as you@example.org --apply < north.json
+
+# The kiosk shows the setup as last published (D59): publish it.
+site_setup publish 1 --as you@example.org
 ```
 
 An import is all or nothing: any problem (an email no one has, a department that doesn't exist, a button that breaks a rule) refuses the whole file, naming each problem by where it is in the file and the rule's name. In the file, a button, question or courier with an `id` is the one already there and is kept; one without is new; one left out is deleted. So to copy one site's setup to another, remove the ids first. An export imported back changes nothing.
 
 On a development machine, the same commands run as `pnpm --filter @nextreception/api --silent site-setup ...` (`--silent` keeps pnpm's own lines out of an exported file).
 
-Afterwards, check what the kiosk will show: as an admin in the browser, open `/api/sites/1/kiosk-config`.
+To check what the kiosk will show, as an admin in the browser: `/api/sites/1/kiosk-config` is the setup as it is now, and `/api/sites/1/kiosk-config?source=published` is what's published. `/api/sites/1` says whether the site has unpublished changes. Discarding them (`POST /api/sites/1/discard`) waits for the dashboard's pages.
 
 ## Updating to a new version
 

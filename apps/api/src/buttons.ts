@@ -209,7 +209,13 @@ export async function writeLists(
     if (field.id === undefined) {
       await tx.buttonField.create({ data: { ...data, buttonId } });
     } else {
-      await tx.buttonField.update({ where: { id: field.id }, data });
+      // The button's own (checked before); or, putting back a published
+      // setup (D59), one deleted since, made again with its id.
+      await tx.buttonField.upsert({
+        where: { id: field.id },
+        create: { ...data, id: field.id, buttonId },
+        update: data,
+      });
     }
   }
 
@@ -226,7 +232,11 @@ export async function writeLists(
     if (courier.id === undefined) {
       await tx.deliveryCompany.create({ data: { ...data, buttonId } });
     } else {
-      await tx.deliveryCompany.update({ where: { id: courier.id }, data });
+      await tx.deliveryCompany.upsert({
+        where: { id: courier.id },
+        create: { ...data, id: courier.id, buttonId },
+        update: data,
+      });
     }
   }
 

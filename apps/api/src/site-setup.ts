@@ -10,7 +10,7 @@ import { buttonColumns, listButtons, writeLists } from "./buttons.js";
 import type { Database, DatabaseClient } from "./db.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import { type Problem, refusal } from "./parse-body.js";
-import { getSite } from "./sites.js";
+import { HttpError } from "./errors.js";
 
 // A site's whole setup as a setup file (brief 2, F2; D43): its settings,
 // its buttons with their questions, couriers and recipients, and its
@@ -35,7 +35,12 @@ export async function exportSiteSetup(
   db: DatabaseClient,
   siteId: number,
 ): Promise<SiteSetup> {
-  const site = await getSite(db, siteId);
+  // The row itself, not getSite, which compares the site with its
+  // published setup by exporting it.
+  const site = await db.site.findUnique({ where: { id: siteId } });
+  if (site === null) {
+    throw new HttpError("not_found", "There's no site with that id.");
+  }
   const { buttons } = await listButtons(db, siteId);
   const active = { department: { isActive: true } } as const;
   const contacts = await db.departmentContact.findMany({
@@ -164,8 +169,7 @@ export async function importSiteSetup(
   try {
     await db.$transaction(async (tx) => {
       const before = await exportSiteSetup(tx, siteId);
-      const resolved = await resolveSetup(tx, siteId, setup);
-      await writeSetup(tx, siteId, setup, resolved);
+      await replaceSetup(tx, siteId, setup, { restore: false });
       const after = await exportSiteSetup(tx, siteId);
       const changes = differences(before, after);
       result = { changes, saved: apply && changes.length > 0 };
@@ -193,10 +197,26 @@ interface Resolved {
 
 // The file's people and departments as rows, and its ids checked against
 // the site's, every problem named before anything is written.
+// Replaces a site's setup with a file's, inside the caller's transaction:
+// checked first, every problem named, then written. With `restore` (D59's
+// discard, putting back a published setup), an id that no longer exists
+// anywhere is made again with that id, and someone HRT has since made
+// inactive is kept, as they were valid when it was published.
+export async function replaceSetup(
+  tx: Prisma.TransactionClient,
+  siteId: number,
+  setup: SiteSetup,
+  { restore }: { restore: boolean },
+): Promise<void> {
+  const resolved = await resolveSetup(tx, siteId, setup, restore);
+  await writeSetup(tx, siteId, setup, resolved);
+}
+
 async function resolveSetup(
   tx: Prisma.TransactionClient,
   siteId: number,
   setup: SiteSetup,
+  restore: boolean,
 ): Promise<Resolved> {
   const problems: Problem[] = [];
   const add = (path: string, rule: string, sentence: string) =>
@@ -212,6 +232,39 @@ async function resolveSetup(
     },
   });
   const currentById = new Map(current.map((button) => [button.id, button]));
+
+  // The file's ids that are some row's, anywhere: when restoring, an id
+  // that's no one's is made again.
+  const ids = (list: (b: SetupButton) => { id?: number }[]) =>
+    setup.buttons
+      .flatMap(list)
+      .flatMap((item) => (item.id === undefined ? [] : [item.id]));
+  const taken = async (
+    find: (args: {
+      where: { id: { in: number[] } };
+      select: { id: true };
+    }) => Promise<{ id: number }[]>,
+    wanted: number[],
+  ) =>
+    new Set(
+      (await find({ where: { id: { in: wanted } }, select: { id: true } })).map(
+        (row) => row.id,
+      ),
+    );
+  const takenButtons = await taken(
+    (args) => tx.button.findMany(args),
+    ids((b) => [b]),
+  );
+  const takenFields = await taken(
+    (args) => tx.buttonField.findMany(args),
+    ids((b) => b.fields),
+  );
+  const takenCouriers = await taken(
+    (args) => tx.deliveryCompany.findMany(args),
+    ids((b) => b.couriers),
+  );
+  const unknownTo = (own: Set<number>, takenIds: Set<number>, id: number) =>
+    !own.has(id) && !(restore && !takenIds.has(id));
 
   const people = new Map<string, { id: number; isActive: boolean }[]>();
   for (const person of await tx.person.findMany({
@@ -240,7 +293,7 @@ async function resolveSetup(
         "email_ambiguous",
         `More than one person has the email ${email}.`,
       );
-    } else if (!person.isActive && !listed) {
+    } else if (!person.isActive && !listed && !restore) {
       add(
         path,
         "person_inactive",
@@ -255,7 +308,10 @@ async function resolveSetup(
   const recipients = setup.buttons.map((button, i) => {
     const own =
       button.id === undefined ? undefined : currentById.get(button.id);
-    if (button.id !== undefined && own === undefined) {
+    if (
+      button.id !== undefined &&
+      unknownTo(new Set(currentById.keys()), takenButtons, button.id)
+    ) {
       add(
         `buttons[${String(i)}].id`,
         "not_this_sites",
@@ -264,7 +320,10 @@ async function resolveSetup(
     }
     const ownFields = new Set(own?.fields.map((f) => f.id));
     button.fields.forEach((field, j) => {
-      if (field.id !== undefined && !ownFields.has(field.id)) {
+      if (
+        field.id !== undefined &&
+        unknownTo(ownFields, takenFields, field.id)
+      ) {
         add(
           `buttons[${String(i)}].fields[${String(j)}].id`,
           "not_this_buttons",
@@ -274,7 +333,10 @@ async function resolveSetup(
     });
     const ownCouriers = new Set(own?.couriers.map((c) => c.id));
     button.couriers.forEach((courier, j) => {
-      if (courier.id !== undefined && !ownCouriers.has(courier.id)) {
+      if (
+        courier.id !== undefined &&
+        unknownTo(ownCouriers, takenCouriers, courier.id)
+      ) {
         add(
           `buttons[${String(i)}].couriers[${String(j)}].id`,
           "not_this_buttons",
@@ -405,7 +467,12 @@ async function writeSetup(
     const { id } =
       button.id === undefined
         ? await tx.button.create({ data: { ...data, siteId } })
-        : await tx.button.update({ where: { id: button.id }, data });
+        : // Checked: the site's own, or (restoring) no one's, made again.
+          await tx.button.upsert({
+            where: { id: button.id },
+            create: { ...data, siteId, id: button.id },
+            update: data,
+          });
     await writeLists(tx, id, input);
   }
 
