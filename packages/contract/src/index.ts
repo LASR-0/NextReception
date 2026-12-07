@@ -54,6 +54,8 @@ export { Me } from "./schemas/me.js";
 export { Organisation } from "./schemas/organisation.js";
 export {
   ContactSource,
+  DEPARTMENT_CONTACTS_MAX,
+  SetDepartmentContactsRequest,
   SiteDepartment,
   SiteDepartmentList,
 } from "./schemas/department.js";

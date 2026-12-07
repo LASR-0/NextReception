@@ -42,3 +42,36 @@ export const SiteDepartmentList = z
   .object({ departments: z.array(SiteDepartment) })
   .meta({ id: "SiteDepartmentList" });
 export type SiteDepartmentList = z.infer<typeof SiteDepartmentList>;
+
+// The most contacts a department can have at one site.
+export const DEPARTMENT_CONTACTS_MAX = 20;
+
+// PUT /api/sites/:id/departments/:departmentId/contacts: the department's
+// contacts at this site, replacing any it had there (and its HRT managers
+// there). To go back to the managers, DELETE the contacts instead.
+export const SetDepartmentContactsRequest = z
+  .strictObject({
+    personIds: z
+      .array(z.number().int().positive())
+      .min(1)
+      .max(DEPARTMENT_CONTACTS_MAX)
+      .describe("Anyone HRT lists as active (D49); their order doesn't matter"),
+  })
+  .superRefine(({ personIds }, ctx) => {
+    const seen = new Set<number>();
+    personIds.forEach((personId, i) => {
+      if (seen.has(personId)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["personIds", i],
+          message: "This person is in the list twice.",
+          params: { rule: "listed_twice" },
+        });
+      }
+      seen.add(personId);
+    });
+  })
+  .meta({ id: "SetDepartmentContactsRequest" });
+export type SetDepartmentContactsRequest = z.infer<
+  typeof SetDepartmentContactsRequest
+>;

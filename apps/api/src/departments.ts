@@ -2,8 +2,11 @@ import type {
   SiteDepartment,
   SiteDepartmentList,
 } from "@nextreception/contract";
+import { recordAudit } from "./audit.js";
 import type { Database } from "./db.js";
 import { HttpError } from "./errors.js";
+import type { Prisma } from "./generated/prisma/client.js";
+import { type Problem, refusal } from "./parse-body.js";
 import { byName, personSummarySelect, toPersonSummary } from "./people.js";
 
 // A site's departments and who answers for each (brief 2, E). Departments
@@ -22,9 +25,7 @@ export async function listSiteDepartments(
     where: { id: siteId },
     select: { id: true },
   });
-  if (site === null) {
-    throw new HttpError("not_found", "There's no site with that id.");
-  }
+  if (site === null) throw noSite();
 
   const rows = await db.department.findMany({
     where: { isActive: true },
@@ -85,4 +86,148 @@ export async function listSiteDepartments(
   for (const row of [...rows].sort(byDepartmentName)) visit(row, null, 0);
 
   return { departments };
+}
+
+const noSite = () =>
+  new HttpError("not_found", "There's no site with that id.");
+const noDepartment = () =>
+  new HttpError("not_found", "There's no active department with that id.");
+
+// One department as the list gives it.
+async function siteDepartment(
+  db: Database,
+  siteId: number,
+  departmentId: number,
+): Promise<SiteDepartment> {
+  const { departments } = await listSiteDepartments(db, siteId);
+  const department = departments.find((d) => d.id === departmentId);
+  if (department === undefined) throw noDepartment();
+  return department;
+}
+
+// The site and the active department a change is about, or a 404.
+async function siteAndDepartment(
+  tx: Prisma.TransactionClient,
+  siteId: number,
+  departmentId: number,
+) {
+  const site = await tx.site.findUnique({
+    where: { id: siteId },
+    select: { displayName: true },
+  });
+  if (site === null) throw noSite();
+  const department = await tx.department.findUnique({
+    where: { id: departmentId },
+    select: { name: true, isActive: true },
+  });
+  if (!department?.isActive) throw noDepartment();
+  return { site, department };
+}
+
+// Sets a department's contacts at a site (brief 2, E2), replacing its
+// contacts there and so its HRT managers; other sites keep theirs. Anyone
+// HRT lists can be a contact (D49), but someone it has made inactive only
+// stays if already listed. Saving the same people changes nothing and
+// records nothing.
+export async function setDepartmentContacts(
+  db: Database,
+  siteId: number,
+  departmentId: number,
+  personIds: readonly number[],
+  actor: string,
+): Promise<SiteDepartment> {
+  await db.$transaction(async (tx) => {
+    const { site, department } = await siteAndDepartment(
+      tx,
+      siteId,
+      departmentId,
+    );
+    const current = await tx.departmentContact.findMany({
+      where: { siteId, departmentId },
+      select: { id: true, personId: true },
+    });
+    const listed = new Set(current.map((c) => c.personId));
+    const people = await tx.person.findMany({
+      where: { id: { in: [...personIds] } },
+      select: { id: true, isActive: true },
+    });
+    const activeById = new Map(people.map((p) => [p.id, p.isActive]));
+
+    const problems: Problem[] = [];
+    personIds.forEach((personId, i) => {
+      const active = activeById.get(personId);
+      if (active === undefined) {
+        problems.push({
+          path: `personIds[${String(i)}]`,
+          rule: "person_not_found",
+          sentence: "There's no one with that id in HRT's people.",
+        });
+      } else if (!active && !listed.has(personId)) {
+        problems.push({
+          path: `personIds[${String(i)}]`,
+          rule: "person_inactive",
+          sentence:
+            "This person is no longer active in HRT, so they can't be added.",
+        });
+      }
+    });
+    if (problems.length > 0) throw refusal(problems);
+
+    const wanted = new Set(personIds);
+    const added = personIds.filter((personId) => !listed.has(personId));
+    const removed = current.filter((c) => !wanted.has(c.personId));
+    if (added.length === 0 && removed.length === 0) return;
+
+    await tx.departmentContact.deleteMany({
+      where: { id: { in: removed.map((c) => c.id) } },
+    });
+    await tx.departmentContact.createMany({
+      data: added.map((personId) => ({ siteId, departmentId, personId })),
+    });
+    await recordAudit(tx, {
+      actor,
+      action: "contacts.saved",
+      entity: "Department",
+      entityId: departmentId,
+      summary: `Contacts for "${department.name}" at site "${site.displayName}" saved`,
+      details: {
+        siteId,
+        contacts: personIds.length,
+        added: added.length,
+        removed: removed.length,
+      },
+    });
+  });
+  return siteDepartment(db, siteId, departmentId);
+}
+
+// Removes a department's contacts at a site, so its HRT managers are
+// emailed there again (brief 2, E2). With none to remove, it changes
+// nothing and records nothing.
+export async function resetDepartmentContacts(
+  db: Database,
+  siteId: number,
+  departmentId: number,
+  actor: string,
+): Promise<SiteDepartment> {
+  await db.$transaction(async (tx) => {
+    const { site, department } = await siteAndDepartment(
+      tx,
+      siteId,
+      departmentId,
+    );
+    const { count } = await tx.departmentContact.deleteMany({
+      where: { siteId, departmentId },
+    });
+    if (count === 0) return;
+    await recordAudit(tx, {
+      actor,
+      action: "contacts.reset",
+      entity: "Department",
+      entityId: departmentId,
+      summary: `Contacts for "${department.name}" at site "${site.displayName}" reset to its HRT managers`,
+      details: { siteId, removed: count },
+    });
+  });
+  return siteDepartment(db, siteId, departmentId);
 }

@@ -9,7 +9,11 @@ import {
   ReorderButtonsRequest,
   SaveButtonRequest,
 } from "./schemas/button.js";
-import { SiteDepartmentList } from "./schemas/department.js";
+import {
+  SetDepartmentContactsRequest,
+  SiteDepartment,
+  SiteDepartmentList,
+} from "./schemas/department.js";
 import { ErrorResponse } from "./schemas/error.js";
 import { HrtSyncStatus } from "./schemas/hrt-sync.js";
 import { KioskConfig } from "./schemas/kiosk-config.js";
@@ -357,6 +361,64 @@ export function buildOpenApiDocument(): OpenApiDocument {
       },
       ...adminOnly,
       ...noSite,
+      ...errorResponses,
+    },
+  });
+
+  const departmentContacts = {
+    params: z.object({
+      id: z.number().int().positive().describe("The site's id"),
+      departmentId: z.number().int().positive().describe("The department's id"),
+    }),
+  };
+  const noDepartment = {
+    404: {
+      description: "No site has that id, or no active department",
+      content: json(ErrorResponse),
+    },
+  };
+
+  registry.registerPath({
+    method: "put",
+    path: "/api/sites/{id}/departments/{departmentId}/contacts",
+    operationId: "setDepartmentContacts",
+    summary: "Set who is emailed for a department at a site",
+    description:
+      "Replaces its contacts at this site, and its HRT managers there; other sites are unchanged. Someone HRT has made inactive can stay but can't be added.",
+    request: {
+      ...departmentContacts,
+      body: { required: true, content: json(SetDepartmentContactsRequest) },
+    },
+    responses: {
+      200: {
+        description: "The department, with its contacts as saved",
+        content: json(SiteDepartment),
+      },
+      400: {
+        description: "Not a list of people who can be contacts (see details)",
+        content: json(ErrorResponse),
+      },
+      ...adminOnly,
+      ...noDepartment,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "delete",
+    path: "/api/sites/{id}/departments/{departmentId}/contacts",
+    operationId: "resetDepartmentContacts",
+    summary: "Go back to a department's HRT managers at a site",
+    description:
+      "Removes its contacts at this site; other sites are unchanged.",
+    request: departmentContacts,
+    responses: {
+      200: {
+        description: "The department, with its HRT managers as its contacts",
+        content: json(SiteDepartment),
+      },
+      ...adminOnly,
+      ...noDepartment,
       ...errorResponses,
     },
   });

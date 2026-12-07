@@ -51,6 +51,7 @@ describe("the OpenAPI document", () => {
       "RecipientRole",
       "ReorderButtonsRequest",
       "SaveButtonRequest",
+      "SetDepartmentContactsRequest",
       "Site",
       "SiteDepartment",
       "SiteDepartmentList",
@@ -140,6 +141,17 @@ describe("the OpenAPI document", () => {
     expect(
       doc.paths?.["/api/sites/{id}/departments"]?.get?.responses?.["200"],
     ).toMatchObject(ref("SiteDepartmentList"));
+    const contacts =
+      doc.paths?.["/api/sites/{id}/departments/{departmentId}/contacts"];
+    expect(contacts?.put?.requestBody).toMatchObject(
+      ref("SetDepartmentContactsRequest"),
+    );
+    expect(contacts?.put?.responses?.["200"]).toMatchObject(
+      ref("SiteDepartment"),
+    );
+    expect(contacts?.delete?.responses?.["200"]).toMatchObject(
+      ref("SiteDepartment"),
+    );
     const people = doc.paths?.["/api/people"]?.get;
     expect(people?.parameters).toMatchObject([
       { name: "query", in: "query", required: true },
