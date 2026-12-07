@@ -5,12 +5,23 @@ import * as database from "./generated/prisma/enums.js";
 // The contract's configuration enums (brief 2's B3) and the database's
 // (schema.prisma) must list the same values, or the API would store a value
 // it can't send, or refuse one it holds. Every enum in the database has one
-// in the contract of the same name.
+// in the contract of the same name, except those only the API uses.
+const API_ONLY = new Set([
+  // Which kind of file a StoredFile row is; files are served by route, so
+  // the kind is never sent.
+  "StoredFileKind",
+]);
 
 // The generated module exports only the enums, each an object of its values.
-const databaseEnums = Object.entries(database).map(
+const allDatabaseEnums = Object.entries(database).map(
   ([name, values]): [string, string[]] => [name, Object.values(values)],
 );
+const databaseEnums = allDatabaseEnums.filter(([name]) => !API_ONLY.has(name));
+
+test("names only enums the database has as API-only", () => {
+  const names = new Set(allDatabaseEnums.map(([name]) => name));
+  expect([...API_ONLY].filter((name) => !names.has(name))).toEqual([]);
+});
 
 test("finds the database's enums", () => {
   expect(databaseEnums.map(([name]) => name).sort()).toEqual([

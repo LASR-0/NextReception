@@ -10,7 +10,7 @@ import {
 } from "./test-support/database.js";
 
 // The tables (brief 1's HRT tables, work package D3; brief 2's kiosk
-// configuration; brief 3's devices), on a database built from the committed migrations. Every
+// configuration; brief 3's devices and files), on a database built from the committed migrations. Every
 // name and place here is invented.
 
 let testDb: TestDatabase;
@@ -142,6 +142,7 @@ describe("the migrations", () => {
       "Setting",
       "Site",
       "SiteHiddenDepartment",
+      "StoredFile",
     ]);
   });
 
@@ -753,6 +754,53 @@ describe("devices", () => {
     const device = await addDevice();
     await expect(
       db.site.delete({ where: { id: device.siteId } }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("stored files", () => {
+  const addFile = (path: string, deleteAfter: Date | null = null) =>
+    db.storedFile.create({
+      data: {
+        kind: "VISITOR_PHOTO",
+        path,
+        mimeType: "image/jpeg",
+        bytes: 41_000,
+        deleteAfter,
+      },
+    });
+
+  test("keep what was stored, with when", async () => {
+    const deleteAfter = new Date("2027-06-08T00:00:00Z");
+    const file = await addFile("3f2a9c.jpg", deleteAfter);
+    expect(file).toMatchObject({
+      kind: "VISITOR_PHOTO",
+      path: "3f2a9c.jpg",
+      mimeType: "image/jpeg",
+      bytes: 41_000,
+      deleteAfter,
+    });
+    expect(file.createdAt).toBeInstanceOf(Date);
+  });
+
+  test("give each file its own path", async () => {
+    await addFile("b71e04.jpg");
+    await expect(addFile("b71e04.jpg")).rejects.toMatchObject({
+      code: "P2002",
+    });
+  });
+
+  test("refuse a kind the schema doesn't list", async () => {
+    await expect(
+      db.storedFile.create({
+        data: {
+          // @ts-expect-error: not a StoredFileKind until uploads (D44)
+          kind: "LOGO",
+          path: "c0ffee.jpg",
+          mimeType: "image/jpeg",
+          bytes: 1,
+        },
+      }),
     ).rejects.toThrow();
   });
 });

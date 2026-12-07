@@ -398,6 +398,32 @@ model Device {
   @@index([siteId])
 }
 
+// What a stored file is. Visitor photos only for now: logos, backgrounds,
+// icons and courier logos join when uploads do (D44).
+enum StoredFileKind {
+  VISITOR_PHOTO
+}
+
+// An image on disk (architecture decision 2), in the files folder on its own
+// volume, outside any folder the API serves. The file is the server's own
+// re-encoding, never what was uploaded, with no metadata left in it.
+model StoredFile {
+  id          Int            @id @default(autoincrement())
+  kind        StoredFileKind
+  // The file's random name in the files folder; never anything a person
+  // chose.
+  path        String         @unique
+  mimeType    String
+  bytes       Int
+  createdAt   DateTime       @default(now())
+  // When the retention job (brief 7) deletes it: for a visitor photo,
+  // PHOTO_RETENTION_DAYS after it was taken, however often a returning
+  // visitor uses it again (D64).
+  deleteAfter DateTime?
+
+  @@index([deleteAfter])
+}
+
 // Settings an admin can change (in the dashboard, in a later brief), one row
 // each. The list of settings, their rules and descriptions are in code
 // (src/settings.ts); a setting is filled from the environment variable of
