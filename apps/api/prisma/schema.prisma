@@ -157,6 +157,9 @@ model Site {
   endOfDaySignOut      String
   // The reminder to hosts whose visitor is still signed in; null is off.
   signOutReminderAt    String?
+  // When the working day ends: a visit's window ends then, when its button
+  // sets no length (D79). Null for none, so the end-of-day sign-out.
+  workdayEndsAt        String?
   welcomeText          String
   buttonScreenText     String
   layout               HomeLayout
@@ -275,6 +278,9 @@ model ButtonField {
   required    Boolean
   // CHOICE only: the answers to pick from, as a list of strings.
   options     Json?
+  // Switched off, a question stays on the button but isn't asked (D67).
+  // Questions saved before this existed are on.
+  isActive    Boolean   @default(true)
 
   answers VisitAnswer[]
 

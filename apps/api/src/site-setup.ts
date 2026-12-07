@@ -121,6 +121,7 @@ export async function exportSiteSetup(
       timezone: site.timezone,
       endOfDaySignOut: site.endOfDaySignOut,
       signOutReminderAt: site.signOutReminderAt,
+      workdayEndsAt: site.workdayEndsAt,
       welcomeText: site.welcomeText,
       buttonScreenText: site.buttonScreenText,
       layout: site.layout,

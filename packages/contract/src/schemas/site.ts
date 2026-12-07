@@ -39,6 +39,9 @@ export const Site = z
     signOutReminderAt: TimeOfDay.nullable().describe(
       "When hosts whose visitor is still signed in are reminded; null is off",
     ),
+    workdayEndsAt: TimeOfDay.nullable().describe(
+      "When the working day ends: a visit's window ends then if its button sets no length; null for the end-of-day sign-out (D79)",
+    ),
     welcomeText: z.string(),
     buttonScreenText: z.string(),
     layout: HomeLayout,
@@ -138,6 +141,7 @@ export const SiteSettingsInput = z.strictObject({
   timezone: TimeZone,
   endOfDaySignOut: TimeOfDay,
   signOutReminderAt: TimeOfDay.nullable(),
+  workdayEndsAt: TimeOfDay.nullable(),
   welcomeText: plainText({ max: SITE_TEXT_LIMITS.welcomeText }),
   buttonScreenText: plainText({ max: SITE_TEXT_LIMITS.buttonScreenText }),
   layout: HomeLayout,

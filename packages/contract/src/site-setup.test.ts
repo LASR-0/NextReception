@@ -63,6 +63,7 @@ const good = {
     timezone: "Australia/Brisbane",
     endOfDaySignOut: "23:59",
     signOutReminderAt: null,
+    workdayEndsAt: "17:00",
     welcomeText: "Welcome",
     buttonScreenText: "",
     layout: "LOGO_TEXT",
@@ -91,6 +92,15 @@ const rulesOf = (setup: unknown) =>
 describe("SiteSetup", () => {
   test("accepts a whole site's setup", () => {
     expect(SiteSetup.parse(good)).toEqual(good);
+  });
+
+  test("gives a file from before working day ends none (D79)", () => {
+    const older: Partial<typeof good.settings> = { ...good.settings };
+    delete older.workdayEndsAt;
+    expect(SiteSetup.parse({ ...good, settings: older }).settings).toEqual({
+      ...good.settings,
+      workdayEndsAt: null,
+    });
   });
 
   test("keeps addresses in lower case, trimmed", () => {

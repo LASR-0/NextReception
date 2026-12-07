@@ -128,6 +128,11 @@ describe("POST /api/sites", () => {
     const response = await create(location.id);
     expect(response.status).toBe(201);
     const site = Site.parse(await response.json());
+    // Six months (D64), and no working day end until one is set (D79).
+    expect(site).toMatchObject({
+      returningVisitorDays: 183,
+      workdayEndsAt: null,
+    });
     expect(site).toEqual({
       ...NEW_SITE_DEFAULTS,
       id: site.id,
@@ -357,6 +362,7 @@ describe("PATCH /api/sites/:id", () => {
       timezone: "Australia/Perth",
       endOfDaySignOut: "18:00",
       signOutReminderAt: "16:30",
+      workdayEndsAt: "16:00",
       collectionNotice: "We collect your name.\r\nWe keep it 90 days.",
       idleTimeoutSeconds: 120,
       receptionPhone: "08 1234 5678",
@@ -369,6 +375,7 @@ describe("PATCH /api/sites/:id", () => {
       timezone: "Australia/Perth",
       endOfDaySignOut: "18:00",
       signOutReminderAt: "16:30",
+      workdayEndsAt: "16:00",
       collectionNotice: "We collect your name.\nWe keep it 90 days.",
       idleTimeoutSeconds: 120,
       receptionPhone: "08 1234 5678",
@@ -385,23 +392,29 @@ describe("PATCH /api/sites/:id", () => {
       entity: "Site",
       entityId: String(site.id),
       summary:
-        'Site "Example Front" changed: displayName, timezone, endOfDaySignOut, signOutReminderAt, collectionNotice, idleTimeoutSeconds, receptionPhone',
+        'Site "Example Front" changed: displayName, timezone, endOfDaySignOut, signOutReminderAt, workdayEndsAt, collectionNotice, idleTimeoutSeconds, receptionPhone',
     });
   });
 
-  test("clears the reminder and the phone with null", async () => {
+  test("clears the reminder, the working day end and the phone with null", async () => {
     const site = await newSite();
     await patch(site.id, {
       signOutReminderAt: "16:30",
+      workdayEndsAt: "16:00",
       receptionPhone: "07 1234 5678",
     });
     const saved = Site.parse(
       await (
-        await patch(site.id, { signOutReminderAt: null, receptionPhone: null })
+        await patch(site.id, {
+          signOutReminderAt: null,
+          workdayEndsAt: null,
+          receptionPhone: null,
+        })
       ).json(),
     );
     expect(saved).toMatchObject({
       signOutReminderAt: null,
+      workdayEndsAt: null,
       receptionPhone: null,
     });
   });
@@ -431,6 +444,12 @@ describe("PATCH /api/sites/:id", () => {
       "a time of day of 9am",
       { signOutReminderAt: "9am" },
       "signOutReminderAt",
+      "time_of_day",
+    ],
+    [
+      "a working day end of 25:00",
+      { workdayEndsAt: "25:00" },
+      "workdayEndsAt",
       "time_of_day",
     ],
     [

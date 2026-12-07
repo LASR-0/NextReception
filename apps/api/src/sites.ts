@@ -18,6 +18,8 @@ export const NEW_SITE_DEFAULTS = {
   endOfDaySignOut: "23:59",
   // No reminder until a site sets one.
   signOutReminderAt: null,
+  // Visits end at the end-of-day sign-out until a site sets one (D79).
+  workdayEndsAt: null,
   // Empty until an admin writes them.
   welcomeText: "",
   buttonScreenText: "",
@@ -25,7 +27,8 @@ export const NEW_SITE_DEFAULTS = {
   collectionNotice: "",
   layout: "LOGO_TEXT",
   themeMode: "LIGHT",
-  returningVisitorDays: 90,
+  // Six months (D64, replacing D55's 90 days).
+  returningVisitorDays: 183,
   showSignOutButton: true,
   wakeEnabled: true,
   idleTimeoutSeconds: 30,
@@ -55,6 +58,7 @@ export const toSite = async (
   timezone: site.timezone,
   endOfDaySignOut: site.endOfDaySignOut,
   signOutReminderAt: site.signOutReminderAt,
+  workdayEndsAt: site.workdayEndsAt,
   welcomeText: site.welcomeText,
   buttonScreenText: site.buttonScreenText,
   layout: site.layout,

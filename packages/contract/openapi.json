@@ -809,6 +809,15 @@
             "description": "When hosts whose visitor is still signed in are reminded; null is off",
             "example": "17:30"
           },
+          "workdayEndsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "When the working day ends: a visit's window ends then if its button sets no length; null for the end-of-day sign-out (D79)",
+            "example": "17:30"
+          },
           "welcomeText": {
             "type": "string"
           },
@@ -879,6 +888,7 @@
           "timezone",
           "endOfDaySignOut",
           "signOutReminderAt",
+          "workdayEndsAt",
           "welcomeText",
           "buttonScreenText",
           "layout",
@@ -929,6 +939,15 @@
             "example": "17:30"
           },
           "signOutReminderAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "A local time of day, 24-hour HH:MM",
+            "example": "17:30"
+          },
+          "workdayEndsAt": {
             "type": [
               "string",
               "null"

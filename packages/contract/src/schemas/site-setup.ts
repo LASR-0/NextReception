@@ -63,7 +63,10 @@ export type SetupDepartment = z.infer<typeof SetupDepartment>;
 export const SiteSetup = z
   .strictObject({
     format: z.literal(SITE_SETUP_FORMAT),
-    settings: SiteSettingsInput,
+    // Files written before a site had a working day end (D79) have none.
+    settings: SiteSettingsInput.extend({
+      workdayEndsAt: SiteSettingsInput.shape.workdayEndsAt.default(null),
+    }),
     buttons: z
       .array(SetupButton)
       .max(SITE_BUTTONS_MAX)
