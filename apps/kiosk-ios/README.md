@@ -14,6 +14,17 @@ Not started. The Xcode project arrives with the kiosk brief, which comes after t
 - Colours, type and spacing come from the design tokens through a build step that writes an asset catalog and a small Swift file.
 - Only Apple's frameworks: SwiftUI, AVFoundation for the photo, and Vision for face detection to wake the screen.
 
+## The contract check
+
+`ContractCheck/` is a small Swift package, not the app: `check.sh` generates the client from `openapi.json` with swift-openapi-generator and compiles it, failing on any warning, since the generator only warns when it skips part of the contract. CI runs it (`.github/workflows/swift-client.yml`) when the contract changes. To run it with Docker, from the repository root:
+
+```sh
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/repo" -w /repo \
+  swift:6.4.3-noble apps/kiosk-ios/ContractCheck/check.sh
+```
+
+Its Swift packages are pinned in `Package.swift` and `Package.resolved`, and the check uses only the resolved versions. As with npm, a version is taken only once it's at least 7 days old; nothing enforces that for Swift, so check release dates when changing `Package.resolved` (Yams is held at 6.2.2 for that reason, on 7 Dec 2026).
+
 ## Repository rules that apply here
 
 - Text files use LF line endings (`.gitattributes`). Swift and Xcode project files break with CRLF.

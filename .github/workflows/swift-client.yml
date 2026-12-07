@@ -1,0 +1,45 @@
+name: Swift client
+
+# The kiosk's Swift client is generated from openapi.json, and the generator
+# only warns when it skips part of the contract (brief 2, F4; question 4).
+# This generates the client from the committed contract and compiles it,
+# failing on any warning. The Swift image is large, so it runs only when the
+# contract or the check changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/contract/openapi.json
+      - apps/kiosk-ios/ContractCheck/**
+      - .github/workflows/swift-client.yml
+  pull_request:
+    paths:
+      - packages/contract/openapi.json
+      - apps/kiosk-ios/ContractCheck/**
+      - .github/workflows/swift-client.yml
+
+# Read-only token: this never writes to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: swift-client-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generate:
+    name: Generate and compile the Swift client
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Pinned by digest. Dependabot doesn't update a job's container, so this
+    # is updated by hand, like Trivy's (D42): a release at least 7 days old.
+    container:
+      image: swift:6.4.3-noble@sha256:6257929ee2aa73b6a2dbfffb0518522964194fb9885455c131c4aaafcb805a17
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Swift packages only at the versions in Package.resolved.
+      - name: Generate and compile
+        run: apps/kiosk-ios/ContractCheck/check.sh

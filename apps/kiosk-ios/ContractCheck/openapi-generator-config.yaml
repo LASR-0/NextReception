@@ -1,0 +1,5 @@
+# What the kiosk will use: the types and a client.
+generate:
+  - types
+  - client
+accessModifier: public

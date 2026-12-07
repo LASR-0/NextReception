@@ -46,3 +46,7 @@ Thumbs.db
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# The Swift contract check's build and generated client (brief 2, F4).
+apps/kiosk-ios/ContractCheck/.build/
+apps/kiosk-ios/ContractCheck/Sources/KioskAPI/Generated/
