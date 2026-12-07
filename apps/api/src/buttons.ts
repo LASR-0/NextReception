@@ -65,6 +65,7 @@ export function toButton(button: ButtonRow): Button {
       ...(field.fieldType === "CHOICE"
         ? { options: (field.options ?? []) as string[] }
         : {}),
+      isActive: field.isActive,
     })),
     couriers: button.couriers.map((courier) => ({
       id: courier.id,
@@ -205,6 +206,7 @@ export async function writeLists(
       placeholder: field.placeholder,
       required: field.required,
       options: field.options ?? Prisma.DbNull,
+      isActive: field.isActive,
     };
     if (field.id === undefined) {
       await tx.buttonField.create({ data: { ...data, buttonId } });
@@ -580,6 +582,7 @@ function asInput(button: ButtonRow): SaveButtonRequest {
       placeholder: field.placeholder,
       required: field.required,
       ...(field.options === undefined ? {} : { options: field.options }),
+      isActive: field.isActive,
     })),
     couriers: saved.couriers.map(({ name, routing, isActive }) => ({
       name,

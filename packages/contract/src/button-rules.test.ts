@@ -18,6 +18,7 @@ const question = (
   title: `The ${type} question`,
   placeholder: null,
   required: true,
+  isActive: true,
   ...extra,
 });
 
@@ -320,6 +321,72 @@ test("names every rule broken at once, each with a sentence", () => {
     "returning_visitors_need_email",
   ]);
   for (const { message } of problems) expect(message).toMatch(/^[A-Z].+\.$/);
+});
+
+// D67: a question that's switched off stays on the button but isn't asked,
+// so it counts for no rule about what the button asks.
+describe("a switched-off question", () => {
+  const off = { isActive: false };
+
+  test("doesn't count as the button's full name question", () => {
+    expect(
+      rulesOf({
+        ...good.NOTIFY,
+        fields: [question("FULL_NAME", off), question("COMPANY")],
+      }),
+    ).toEqual([{ path: ["fields"], rule: "needs_full_name_question" }]);
+  });
+
+  test("can repeat one that's on, or sit before the email question", () => {
+    expect(
+      rulesOf({
+        ...good.CHECK_IN,
+        fields: [
+          question("FULL_NAME", { ...off, required: false }),
+          question("EMAIL"),
+          question("FULL_NAME"),
+          question("HOST"),
+          question("HOST", off),
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  test("can be of a type the button can't ask, until it's switched on", () => {
+    const fields = [question("FULL_NAME"), question("HOST", off)];
+    expect(rulesOf({ ...good.NOTIFY, fields })).toEqual([]);
+    expect(
+      rulesOf({ ...good.SIGN_OUT, fields: [question("TEXT", off)] }),
+    ).toEqual([]);
+  });
+
+  test("still has its own shape checked", () => {
+    expect(
+      rulesOf({
+        ...good.NOTIFY,
+        fields: [
+          question("FULL_NAME"),
+          question("CHOICE", { ...off, options: ["Yes"] }),
+        ],
+      }),
+    ).toEqual([
+      { path: ["fields", 1, "options"], rule: "choice_needs_two_options" },
+    ]);
+  });
+
+  test("is on when a request leaves the switch out", () => {
+    const sent = {
+      ...good.NOTIFY,
+      fields: good.NOTIFY.fields.map((field) => {
+        const left: Partial<ButtonFieldInput> = { ...field };
+        delete left.isActive;
+        return left;
+      }),
+    };
+    expect(
+      SaveButtonRequest.parse(sent).fields.map((field) => field.isActive),
+    ).toEqual([true, true]);
+  });
 });
 
 describe("SaveButtonRequest", () => {

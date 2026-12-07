@@ -141,24 +141,28 @@ async function setUp() {
           title: "Your email",
           placeholder: null,
           required: true,
+          isActive: true,
         },
         {
           type: "FULL_NAME",
           title: "Your name",
           placeholder: "First and last",
           required: true,
+          isActive: true,
         },
         {
           type: "HOST",
           title: "Who are you seeing?",
           placeholder: null,
           required: true,
+          isActive: true,
         },
         {
           type: "CHOICE",
           title: "Inducted?",
           placeholder: null,
           required: false,
+          isActive: true,
           options: ["Yes", "No"],
         },
       ],
@@ -185,12 +189,14 @@ async function setUp() {
           title: "Your name",
           placeholder: null,
           required: true,
+          isActive: true,
         },
         {
           type: "COURIER",
           title: "Who are you with?",
           placeholder: null,
           required: true,
+          isActive: true,
         },
       ],
       couriers: [
@@ -257,6 +263,7 @@ describe("exportSiteSetup", () => {
               title: "Your email",
               placeholder: null,
               required: true,
+              isActive: true,
             },
             {
               id: ids(checkIn)[1],
@@ -264,6 +271,7 @@ describe("exportSiteSetup", () => {
               title: "Your name",
               placeholder: "First and last",
               required: true,
+              isActive: true,
             },
             {
               id: ids(checkIn)[2],
@@ -271,6 +279,7 @@ describe("exportSiteSetup", () => {
               title: "Who are you seeing?",
               placeholder: null,
               required: true,
+              isActive: true,
             },
             {
               id: ids(checkIn)[3],
@@ -278,6 +287,7 @@ describe("exportSiteSetup", () => {
               title: "Inducted?",
               placeholder: null,
               required: false,
+              isActive: true,
               options: ["Yes", "No"],
             },
           ],
@@ -308,6 +318,7 @@ describe("exportSiteSetup", () => {
               title: "Your name",
               placeholder: null,
               required: true,
+              isActive: true,
             },
             {
               id: ids(delivery)[1],
@@ -315,6 +326,7 @@ describe("exportSiteSetup", () => {
               title: "Who are you with?",
               placeholder: null,
               required: true,
+              isActive: true,
             },
           ],
           couriers: [

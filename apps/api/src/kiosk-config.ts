@@ -62,7 +62,7 @@ export interface KioskSetup {
 type SetupButton = KioskSetup["buttons"][number];
 
 // The configuration a kiosk reading `version` can show. Left out: inactive
-// buttons and couriers, hidden departments, and anything newer than the
+// buttons, questions and couriers, hidden departments, and anything newer than the
 // version: a button of a newer type, with a newer question type or host
 // scope, and a courier with a newer routing. A newer icon becomes none, and
 // a newer home layout, theme or idle time becomes the first version's
@@ -78,14 +78,17 @@ export function buildKioskConfig(
 
   const buttons = setup.buttons.flatMap((button): KioskButton[] => {
     if (!button.isActive || !known("ButtonType", button.type)) return [];
-    if (button.fields.some((field) => !known("FieldType", field.type))) {
-      return [];
-    }
-    const kioskButton = toKioskButton(button, {
-      iconKnown: (icon) => known("IconPreset", icon),
-      hostScopeKnown: (scope) => known("HostScope", scope),
-      routingKnown: (routing) => known("CourierRouting", routing),
-    });
+    // Only the questions that are on are asked, or need knowing (D67).
+    const fields = button.fields.filter((field) => field.isActive);
+    if (fields.some((field) => !known("FieldType", field.type))) return [];
+    const kioskButton = toKioskButton(
+      { ...button, fields },
+      {
+        iconKnown: (icon) => known("IconPreset", icon),
+        hostScopeKnown: (scope) => known("HostScope", scope),
+        routingKnown: (routing) => known("CourierRouting", routing),
+      },
+    );
     return kioskButton === null ? [] : [kioskButton];
   });
 

@@ -152,6 +152,7 @@ const question = (type: Field["type"], extra: Partial<Field> = {}): Field => ({
   title: `The ${type} question`,
   placeholder: null,
   required: true,
+  isActive: true,
   ...extra,
 });
 
@@ -321,6 +322,26 @@ describe("POST /api/sites/:id/buttons", () => {
       undefined,
       ["Yes", "No"],
     ]);
+  });
+
+  test("keeps a question switched off, and asks it once switched on (D67)", async () => {
+    const site = await addSite();
+    const body = checkIn();
+    body.fields.push(question("DATE", { isActive: false }));
+    const button = await created(site.id, body);
+    expect(button.fields.map((f) => [f.type, f.isActive])).toEqual([
+      ["EMAIL", true],
+      ["FULL_NAME", true],
+      ["HOST", true],
+      ["CHOICE", true],
+      ["DATE", false],
+    ]);
+    const on = button.fields.map((field) => ({ ...field, isActive: true }));
+    const response = await save(button.id, { ...body, fields: on });
+    expect(response.status).toBe(200);
+    expect(
+      Button.parse(await response.json()).fields.map((f) => f.isActive),
+    ).toEqual([true, true, true, true, true]);
   });
 
   test("answers 404 for a site that doesn't exist", async () => {

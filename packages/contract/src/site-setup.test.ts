@@ -13,6 +13,7 @@ const question = (
   title: `The ${type} question`,
   placeholder: null,
   required: true,
+  isActive: true,
 });
 
 const base = {

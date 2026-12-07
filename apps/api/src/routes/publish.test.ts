@@ -116,6 +116,7 @@ const question = (type: Field["type"], extra: Partial<Field> = {}): Field => ({
   title: `The ${type} question`,
   placeholder: null,
   required: true,
+  isActive: true,
   ...extra,
 });
 const buttonBase = {

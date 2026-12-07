@@ -22,8 +22,17 @@ const question = (
   title: `The ${type} question`,
   placeholder: null,
   required: true,
+  isActive: true,
   ...extra,
 });
+
+// A question as the kiosk gets it: with no on/off switch, as only the
+// questions that are on are sent.
+const asked = (field: SetupField) => {
+  const sent: Partial<SetupField> = { ...field };
+  delete sent.isActive;
+  return sent;
+};
 
 const button = (
   id: number,
@@ -71,6 +80,8 @@ const setup: KioskSetup = {
         question(12, "FULL_NAME"),
         question(13, "HOST"),
         question(14, "CHOICE", { options: ["Yes", "No"] }),
+        // Switched off (D67): not asked, so never sent.
+        question(15, "DATE", { isActive: false }),
       ],
     }),
     button(2, "NOTIFY", { isActive: false }),
@@ -130,7 +141,7 @@ describe("buildKioskConfig", () => {
         question(12, "FULL_NAME"),
         question(13, "HOST"),
         question(14, "CHOICE", { options: ["Yes", "No"] }),
-      ],
+      ].map(asked),
     });
     expect(config.buttons[3]).toEqual({
       type: "SIGN_OUT",
@@ -183,6 +194,10 @@ describe("for an older kiosk (D57)", () => {
 
   test("leaves out a button asking a newer question", () => {
     expect(ids(withVersion2("FieldType", "CHOICE"), 1)).toEqual([3, 4, 5]);
+  });
+
+  test("keeps a button whose newer question is switched off (D67)", () => {
+    expect(ids(withVersion2("FieldType", "DATE"), 1)).toEqual([1, 3, 4, 5]);
   });
 
   test("leaves out a sign-in button with a newer host scope", () => {

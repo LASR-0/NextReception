@@ -85,6 +85,7 @@ export async function exportSiteSetup(
       placeholder: field.placeholder,
       required: field.required,
       ...(field.options === undefined ? {} : { options: field.options }),
+      isActive: field.isActive,
     })),
     couriers: button.couriers.map(({ id, name, routing, isActive }) => ({
       id,

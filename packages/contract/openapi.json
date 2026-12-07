@@ -1185,6 +1185,10 @@
               "type": "string"
             },
             "description": "CHOICE only: the answers to pick from, in order"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Off: kept on the button but not asked (D67)"
           }
         },
         "required": [
@@ -1192,7 +1196,8 @@
           "type",
           "title",
           "placeholder",
-          "required"
+          "required",
+          "isActive"
         ]
       },
       "FieldType": {
@@ -1450,6 +1455,11 @@
             },
             "maxItems": 20,
             "description": "CHOICE only: the answers to pick from, in order"
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true,
+            "description": "Off: kept on the button but not asked, and counted by no rule (D67). On if left out"
           }
         },
         "required": [

@@ -62,6 +62,12 @@ export const ButtonFieldInput = z
       .max(BUTTON_LIST_LIMITS.options)
       .optional()
       .describe("CHOICE only: the answers to pick from, in order"),
+    isActive: z
+      .boolean()
+      .default(true)
+      .describe(
+        "Off: kept on the button but not asked, and counted by no rule (D67). On if left out",
+      ),
   })
   .meta({ id: "ButtonFieldInput" });
 export type ButtonFieldInput = z.infer<typeof ButtonFieldInput>;
@@ -157,8 +163,11 @@ export function buttonProblems(button: ButtonInput): ButtonProblem[] {
   const add = (path: ButtonProblem["path"], rule: string, message: string) =>
     problems.push({ path, rule, message });
   const { type, fields } = button;
+  // The rules about what a button asks count only the questions that are on
+  // (D67); each question's own shape is checked whether it's on or not.
+  const asked = fields.flatMap((field, i) => (field.isActive ? [i] : []));
   const fieldsOfType = (fieldType: FieldType) =>
-    fields.flatMap((field, i) => (field.type === fieldType ? [i] : []));
+    asked.filter((i) => fields[i]?.type === fieldType);
   const activeCouriers = button.couriers.filter((c) => c.isActive);
   const hasRecipient = button.recipients.some((r) => r.role === "RECIPIENT");
 
@@ -268,7 +277,7 @@ export function buttonProblems(button: ButtonInput): ButtonProblem[] {
 
   // SIGN_OUT asks nothing: its screen is fixed.
   if (type === "SIGN_OUT") {
-    if (fields.length > 0) {
+    if (asked.length > 0) {
       add(
         ["fields"],
         "sign_out_asks_nothing",
@@ -326,7 +335,7 @@ export function buttonProblems(button: ButtonInput): ButtonProblem[] {
           "returning_visitors_need_email",
           "Recognising returning visitors needs an email question.",
         );
-      } else if (emails[0] !== 0) {
+      } else if (emails[0] !== asked[0]) {
         add(
           ["fields", emails[0] ?? 0, "type"],
           "email_comes_first",
@@ -354,7 +363,7 @@ export function buttonProblems(button: ButtonInput): ButtonProblem[] {
         "Only a choice question has answers to pick from.",
       );
     }
-    if (!REPEATABLE_FIELDS.has(field.type)) {
+    if (field.isActive && !REPEATABLE_FIELDS.has(field.type)) {
       if (seen.has(field.type)) {
         add(
           ["fields", i, "type"],
@@ -419,6 +428,9 @@ export const ButtonField = z
       .array(z.string())
       .optional()
       .describe("CHOICE only: the answers to pick from, in order"),
+    isActive: z
+      .boolean()
+      .describe("Off: kept on the button but not asked (D67)"),
   })
   .meta({ id: "ButtonField" });
 export type ButtonField = z.infer<typeof ButtonField>;
