@@ -472,3 +472,26 @@ export const ButtonList = z
   .object({ buttons: z.array(Button) })
   .meta({ id: "ButtonList" });
 export type ButtonList = z.infer<typeof ButtonList>;
+
+// PUT /api/sites/:id/buttons/order: every one of the site's buttons, active
+// or not, in their new order. Positions become 0, 1, 2… in that order.
+export const ReorderButtonsRequest = z
+  .strictObject({
+    buttonIds: z.array(id).min(1).max(100),
+  })
+  .superRefine(({ buttonIds }, ctx) => {
+    const seen = new Set<number>();
+    buttonIds.forEach((buttonId, i) => {
+      if (seen.has(buttonId)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["buttonIds", i],
+          message: "This button is in the order twice.",
+          params: { rule: "listed_twice" },
+        });
+      }
+      seen.add(buttonId);
+    });
+  })
+  .meta({ id: "ReorderButtonsRequest" });
+export type ReorderButtonsRequest = z.infer<typeof ReorderButtonsRequest>;

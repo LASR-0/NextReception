@@ -46,6 +46,7 @@ describe("the OpenAPI document", () => {
       "PersonSummary",
       "RecipientInput",
       "RecipientRole",
+      "ReorderButtonsRequest",
       "SaveButtonRequest",
       "Site",
       "SiteList",
@@ -115,6 +116,22 @@ describe("the OpenAPI document", () => {
     expect(one?.get?.responses?.["200"]).toMatchObject(ref("Button"));
     expect(one?.put?.requestBody).toMatchObject(ref("SaveButtonRequest"));
     expect(one?.put?.responses?.["200"]).toMatchObject(ref("Button"));
+    expect(Object.keys(one?.delete?.responses ?? {}).sort()).toEqual([
+      "204",
+      "401",
+      "403",
+      "404",
+      "409",
+      "500",
+    ]);
+    const reorder = doc.paths?.["/api/sites/{id}/buttons/order"]?.put;
+    expect(reorder?.requestBody).toMatchObject(ref("ReorderButtonsRequest"));
+    expect(reorder?.responses?.["200"]).toMatchObject(ref("ButtonList"));
+    for (const action of ["deactivate", "reactivate"]) {
+      const post = doc.paths?.[`/api/buttons/{id}/${action}`]?.post;
+      expect(post?.requestBody).toBeUndefined();
+      expect(post?.responses?.["200"]).toMatchObject(ref("Button"));
+    }
   });
 
   test("describes GET /api/me by reference to the Me schema", () => {

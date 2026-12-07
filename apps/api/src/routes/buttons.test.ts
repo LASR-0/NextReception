@@ -694,3 +694,264 @@ describe("admins only, from the dashboard", () => {
     expect(response.status).toBe(403);
   });
 });
+
+// Three buttons at a new site: sign-in, notify and sign-out, in that order.
+async function threeButtons(showSignOutButton = true) {
+  const site = await addSite(showSignOutButton);
+  const person = await addPerson("Sam");
+  const a = await created(site.id, checkIn());
+  const b = await created(site.id, notify(person.id));
+  const c = await created(site.id, signOut());
+  return { site, ids: [a.id, b.id, c.id] as const };
+}
+const order = (siteId: number, buttonIds: unknown) =>
+  call("PUT", `/api/sites/${String(siteId)}/buttons/order`, { buttonIds });
+const positions = async (siteId: number) =>
+  (
+    await db.button.findMany({
+      where: { siteId },
+      orderBy: { position: "asc" },
+      select: { id: true, position: true },
+    })
+  ).map((b) => [b.id, b.position]);
+
+describe("PUT /api/sites/:id/buttons/order", () => {
+  test("puts the buttons in the order sent, at 0, 1, 2, with one audit event", async () => {
+    const { site, ids } = await threeButtons();
+    const [a, b, c] = ids;
+    const before = await db.auditEvent.count();
+    const response = await order(site.id, [c, a, b]);
+    expect(response.status).toBe(200);
+    const list = ButtonList.parse(await response.json());
+    expect(list.buttons.map((x) => [x.id, x.position])).toEqual([
+      [c, 0],
+      [a, 1],
+      [b, 2],
+    ]);
+    expect(await positions(site.id)).toEqual([
+      [c, 0],
+      [a, 1],
+      [b, 2],
+    ]);
+    expect(await db.auditEvent.count()).toBe(before + 1);
+    expect(
+      await db.auditEvent.findFirst({ orderBy: { id: "desc" } }),
+    ).toMatchObject({
+      action: "buttons.reordered",
+      entity: "Site",
+      entityId: String(site.id),
+      details: { order: `${String(c)}, ${String(a)}, ${String(b)}` },
+    });
+  });
+
+  test("includes inactive buttons", async () => {
+    const { site, ids } = await threeButtons();
+    const [a, b, c] = ids;
+    await call("POST", `/api/buttons/${String(b)}/deactivate`);
+    expect((await order(site.id, [b, c, a])).status).toBe(200);
+    expect(await positions(site.id)).toEqual([
+      [b, 0],
+      [c, 1],
+      [a, 2],
+    ]);
+  });
+
+  test.each<
+    [
+      string,
+      (ids: readonly number[], other: number) => number[],
+      { path: string; rule: string }[],
+    ]
+  >([
+    [
+      "leaves out a button",
+      ([a, b]) => [a ?? 0, b ?? 0],
+      [{ path: "buttonIds", rule: "order_leaves_out" }],
+    ],
+    [
+      "repeats a button",
+      ([a, b, c]) => [a ?? 0, b ?? 0, c ?? 0, a ?? 0],
+      [{ path: "buttonIds[3]", rule: "listed_twice" }],
+    ],
+    [
+      "adds another site's button",
+      ([a, b, c], other) => [a ?? 0, b ?? 0, c ?? 0, other],
+      [{ path: "buttonIds[3]", rule: "not_this_sites" }],
+    ],
+    [
+      "swaps one for another site's",
+      ([a, b], other) => [a ?? 0, b ?? 0, other],
+      [
+        { path: "buttonIds[2]", rule: "not_this_sites" },
+        { path: "buttonIds", rule: "order_leaves_out" },
+      ],
+    ],
+  ])(
+    "refuses an order that %s, with nothing saved",
+    async (_case, make, details) => {
+      const { site, ids } = await threeButtons();
+      const other = await created((await addSite()).id, checkIn());
+      const response = await nothingSaved(() =>
+        order(site.id, make(ids, other.id)),
+      );
+      expect(response.status).toBe(400);
+      expect((await errorOf(response)).details).toEqual(details);
+    },
+  );
+
+  test("answers 404 for a site that doesn't exist", async () => {
+    expect((await order(999_999, [1])).status).toBe(404);
+  });
+});
+
+describe("deactivate and reactivate", () => {
+  const act = (id: number, action: string) =>
+    call("POST", `/api/buttons/${String(id)}/${action}`);
+
+  test("takes a button off the kiosk and puts it back, each with an audit event", async () => {
+    const { ids } = await threeButtons();
+    const [a] = ids;
+    const off = await act(a, "deactivate");
+    expect(off.status).toBe(200);
+    expect(Button.parse(await off.json()).isActive).toBe(false);
+    expect(
+      await db.auditEvent.findFirst({ orderBy: { id: "desc" } }),
+    ).toMatchObject({ action: "button.deactivated", entityId: String(a) });
+
+    const on = await act(a, "reactivate");
+    expect(Button.parse(await on.json()).isActive).toBe(true);
+    expect(
+      await db.auditEvent.findFirst({ orderBy: { id: "desc" } }),
+    ).toMatchObject({ action: "button.reactivated", entityId: String(a) });
+  });
+
+  test("changes nothing for a button already so", async () => {
+    const { ids } = await threeButtons();
+    const [a] = ids;
+    const response = await nothingSaved(() => act(a, "reactivate"));
+    expect(response.status).toBe(200);
+  });
+
+  test("refuses taking off the only sign-out while the home screen's is hidden (D46)", async () => {
+    const { site, ids } = await threeButtons(false);
+    const signOutId = ids[2];
+    const response = await nothingSaved(() => act(signOutId, "deactivate"));
+    expect(response.status).toBe(409);
+    expect(await errorOf(response)).toMatchObject({
+      code: "conflict",
+      details: [{ path: "", rule: "needs_a_way_to_sign_out" }],
+    });
+    await db.site.update({
+      where: { id: site.id },
+      data: { showSignOutButton: true },
+    });
+    expect((await act(signOutId, "deactivate")).status).toBe(200);
+  });
+
+  test("a site keeps one sign-out button at most, active or not", async () => {
+    const { site, ids } = await threeButtons();
+    await act(ids[2], "deactivate");
+    const response = await nothingSaved(() => create(site.id, signOut()));
+    expect((await errorOf(response)).details).toEqual([
+      { path: "type", rule: "one_sign_out_per_site" },
+    ]);
+    expect((await act(ids[2], "reactivate")).status).toBe(200);
+  });
+
+  test("answers 404 for a button that doesn't exist", async () => {
+    expect((await act(999_999, "deactivate")).status).toBe(404);
+  });
+});
+
+describe("DELETE /api/buttons/:id", () => {
+  const remove = (id: number) => call("DELETE", `/api/buttons/${String(id)}`);
+
+  test("deletes the button and its lists, moving the rest up, with one audit event", async () => {
+    const site = await addSite();
+    const person = await addPerson("Sam");
+    const a = await created(site.id, checkIn());
+    const b = await created(site.id, delivery(person.id));
+    const c = await created(site.id, notify(person.id));
+    const before = await db.auditEvent.count();
+
+    const response = await remove(b.id);
+    expect(response.status).toBe(204);
+    expect(await positions(site.id)).toEqual([
+      [a.id, 0],
+      [c.id, 1],
+    ]);
+    expect(await db.buttonField.count({ where: { buttonId: b.id } })).toBe(0);
+    expect(await db.deliveryCompany.count({ where: { buttonId: b.id } })).toBe(
+      0,
+    );
+    expect(await db.buttonRecipient.count({ where: { buttonId: b.id } })).toBe(
+      0,
+    );
+    expect(await db.person.count({ where: { id: person.id } })).toBe(1);
+    expect(await db.auditEvent.count()).toBe(before + 1);
+    expect(
+      await db.auditEvent.findFirst({ orderBy: { id: "desc" } }),
+    ).toMatchObject({
+      action: "button.deleted",
+      entityId: String(b.id),
+      summary: 'Button "A delivery" deleted',
+      details: {
+        siteId: site.id,
+        type: "DELIVERY",
+        fields: 2,
+        couriers: 2,
+        recipients: 1,
+      },
+    });
+    expect((await call("GET", `/api/buttons/${String(b.id)}`)).status).toBe(
+      404,
+    );
+  });
+
+  test("refuses deleting the only sign-out while the home screen's is hidden (D46)", async () => {
+    const { ids } = await threeButtons(false);
+    const response = await nothingSaved(() => remove(ids[2]));
+    expect(response.status).toBe(409);
+    expect((await errorOf(response)).details).toEqual([
+      { path: "", rule: "needs_a_way_to_sign_out" },
+    ]);
+  });
+
+  test("deletes an inactive sign-out button even then", async () => {
+    const { site, ids } = await threeButtons();
+    await call("POST", `/api/buttons/${String(ids[2])}/deactivate`);
+    await db.site.update({
+      where: { id: site.id },
+      data: { showSignOutButton: false },
+    });
+    expect((await remove(ids[2])).status).toBe(204);
+  });
+
+  test("answers 404 for a button that doesn't exist", async () => {
+    expect((await remove(999_999)).status).toBe(404);
+  });
+});
+
+describe("D3's routes are for admins only, from the dashboard", () => {
+  test.each([
+    ["PUT", "/api/sites/1/buttons/order", { buttonIds: [1] }],
+    ["POST", "/api/buttons/1/deactivate", undefined],
+    ["POST", "/api/buttons/1/reactivate", undefined],
+    ["DELETE", "/api/buttons/1", undefined],
+  ])("%s %s refuses a staff member", async (method, path, body) => {
+    const response = await nothingSaved(() =>
+      call(method, path, body, { email: "staff@example.org" }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  test("refuses a delete from another site (CSRF)", async () => {
+    const { ids } = await threeButtons();
+    const response = await nothingSaved(() =>
+      call("DELETE", `/api/buttons/${String(ids[0])}`, undefined, {
+        headers: { "Sec-Fetch-Site": "cross-site" },
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
+});

@@ -1,10 +1,18 @@
-import { Button, ButtonList, SaveButtonRequest } from "@nextreception/contract";
+import {
+  Button,
+  ButtonList,
+  ReorderButtonsRequest,
+  SaveButtonRequest,
+} from "@nextreception/contract";
 import { Router } from "express";
 import {
   createButton,
+  deleteButton,
   getButton,
   listButtons,
+  reorderButtons,
   saveButton,
+  setButtonActive,
 } from "../buttons.js";
 import type { Database } from "../db.js";
 import { requireAdmin, staffOf } from "../identity.js";
@@ -37,6 +45,39 @@ export function buttonRoutes(db: Database): Router {
     const id = pathId(req, NO_BUTTON);
     const input = parseBody(SaveButtonRequest, req.body);
     sendValid(res, Button, await saveButton(db, id, input, staffOf(res).email));
+  });
+
+  router.put("/sites/:id/buttons/order", admin, async (req, res) => {
+    const siteId = pathId(req, NO_SITE);
+    const { buttonIds } = parseBody(ReorderButtonsRequest, req.body);
+    const list = await reorderButtons(
+      db,
+      siteId,
+      buttonIds,
+      staffOf(res).email,
+    );
+    sendValid(res, ButtonList, list);
+  });
+
+  for (const [action, isActive] of [
+    ["deactivate", false],
+    ["reactivate", true],
+  ] as const) {
+    router.post(`/buttons/:id/${action}`, admin, async (req, res) => {
+      const id = pathId(req, NO_BUTTON);
+      const button = await setButtonActive(
+        db,
+        id,
+        isActive,
+        staffOf(res).email,
+      );
+      sendValid(res, Button, button);
+    });
+  }
+
+  router.delete("/buttons/:id", admin, async (req, res) => {
+    await deleteButton(db, pathId(req, NO_BUTTON), staffOf(res).email);
+    res.status(204).end();
   });
 
   return router;

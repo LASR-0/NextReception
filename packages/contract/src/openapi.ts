@@ -2,7 +2,12 @@ import {
   OpenAPIRegistry,
   OpenApiGeneratorV31,
 } from "@asteasolutions/zod-to-openapi";
-import { Button, ButtonList, SaveButtonRequest } from "./schemas/button.js";
+import {
+  Button,
+  ButtonList,
+  ReorderButtonsRequest,
+  SaveButtonRequest,
+} from "./schemas/button.js";
 import { ErrorResponse } from "./schemas/error.js";
 import { HrtSyncStatus } from "./schemas/hrt-sync.js";
 import { KioskConfig } from "./schemas/kiosk-config.js";
@@ -321,6 +326,77 @@ export function buildOpenApiDocument(): OpenApiDocument {
       ...brokenRules,
       ...adminOnly,
       ...noButton,
+      ...errorResponses,
+    },
+  });
+
+  // The only active sign-out button, while the home screen's is hidden.
+  const lastWayToSignOut = {
+    409: {
+      description:
+        "It's the site's only way to sign out (rule needs_a_way_to_sign_out)",
+      content: json(ErrorResponse),
+    },
+  };
+
+  registry.registerPath({
+    method: "put",
+    path: "/api/sites/{id}/buttons/order",
+    operationId: "reorderButtons",
+    summary: "Put a site's buttons in a new order",
+    description:
+      "Every one of the site's buttons, active or not, each once. Positions become 0, 1, 2 and so on, in the order sent.",
+    request: {
+      params: siteId,
+      body: { required: true, content: json(ReorderButtonsRequest) },
+    },
+    responses: {
+      200: { description: "The buttons, in order", content: json(ButtonList) },
+      400: {
+        description:
+          "The order repeats, leaves out or adds a button (see details)",
+        content: json(ErrorResponse),
+      },
+      ...adminOnly,
+      ...noSite,
+      ...errorResponses,
+    },
+  });
+
+  for (const [action, summary] of [
+    ["deactivate", "Take a button off the kiosk, keeping it"],
+    ["reactivate", "Put a button back on the kiosk"],
+  ] as const) {
+    registry.registerPath({
+      method: "post",
+      path: `/api/buttons/{id}/${action}`,
+      operationId: `${action}Button`,
+      summary,
+      description: "Doing it to a button that's already so changes nothing.",
+      request: { params: buttonId },
+      responses: {
+        200: { description: "The button", content: json(Button) },
+        ...adminOnly,
+        ...noButton,
+        ...(action === "deactivate" ? lastWayToSignOut : {}),
+        ...errorResponses,
+      },
+    });
+  }
+
+  registry.registerPath({
+    method: "delete",
+    path: "/api/buttons/{id}",
+    operationId: "deleteButton",
+    summary: "Delete a button, with its questions, couriers and recipients",
+    description:
+      "The buttons after it move up, so positions stay 0, 1, 2 and so on.",
+    request: { params: buttonId },
+    responses: {
+      204: { description: "The button is deleted" },
+      ...adminOnly,
+      ...noButton,
+      ...lastWayToSignOut,
       ...errorResponses,
     },
   });

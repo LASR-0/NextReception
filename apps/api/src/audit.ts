@@ -22,6 +22,10 @@ export const AUDIT_ACTIONS = [
   "site.deleted",
   "button.created",
   "button.saved",
+  "button.deactivated",
+  "button.reactivated",
+  "button.deleted",
+  "buttons.reordered",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

@@ -15,6 +15,7 @@ export {
   Courier,
   CourierInput,
   RecipientInput,
+  ReorderButtonsRequest,
   SaveButtonRequest,
 } from "./schemas/button.js";
 export { ErrorCode, ErrorDetail, ErrorResponse } from "./schemas/error.js";
