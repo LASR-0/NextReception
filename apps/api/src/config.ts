@@ -205,6 +205,18 @@ const Environment = z.object({
   // later brief moves the list into the dashboard.
   ADMIN_EMAILS: z.preprocess(unsetIfEmpty, emailList("ADMIN_EMAILS")),
 
+  // Optional: fire wardens and super users, by email (D69). Each sees and
+  // acts on every visit at their own HRT location's site; super users are
+  // like admins without configuration or settings. Admins can do all of it.
+  WARDEN_EMAILS: z.preprocess(
+    unsetIfEmpty,
+    emailList("WARDEN_EMAILS").optional(),
+  ),
+  SUPER_USER_EMAILS: z.preprocess(
+    unsetIfEmpty,
+    emailList("SUPER_USER_EMAILS").optional(),
+  ),
+
   // The dashboard's own origin, which the CSRF check compares a request's
   // Origin header against.
   PUBLIC_ORIGIN: z.preprocess(unsetIfEmpty, origin("PUBLIC_ORIGIN")),
@@ -263,6 +275,8 @@ export interface Config {
   authEmailHeader: string;
   authNameHeader: string | null;
   adminEmails: ReadonlySet<string>;
+  wardenEmails: ReadonlySet<string>;
+  superUserEmails: ReadonlySet<string>;
   publicOrigin: string;
   proxySecret: string;
   organisationName: string;
@@ -314,6 +328,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     authEmailHeader: data.AUTH_EMAIL_HEADER,
     authNameHeader: data.AUTH_NAME_HEADER ?? null,
     adminEmails: data.ADMIN_EMAILS,
+    wardenEmails: data.WARDEN_EMAILS ?? new Set(),
+    superUserEmails: data.SUPER_USER_EMAILS ?? new Set(),
     publicOrigin: data.PUBLIC_ORIGIN,
     proxySecret: data.PROXY_SECRET,
     organisationName: data.ORGANISATION_NAME,

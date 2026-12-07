@@ -39,6 +39,8 @@ describe("loadConfig", () => {
       authEmailHeader: "x-user-email",
       authNameHeader: null,
       adminEmails: new Set(["admin@example.org"]),
+      wardenEmails: new Set(),
+      superUserEmails: new Set(),
       publicOrigin: "https://reception.example.org",
       proxySecret: "0123456789abcdef0123456789abcdef",
       organisationName: "Example Org",
@@ -60,6 +62,8 @@ describe("loadConfig", () => {
         AUTH_EMAIL_HEADER: "Remote-Email",
         AUTH_NAME_HEADER: "Remote-Name",
         ADMIN_EMAILS: "a@example.org,b@example.org",
+        WARDEN_EMAILS: "Warden@Example.org",
+        SUPER_USER_EMAILS: "desk@example.org, lead@example.org",
         PUBLIC_ORIGIN: "https://visitors.example.org",
         PROXY_SECRET: "fedcba9876543210fedcba9876543210",
         ORGANISATION_NAME: "  Example Health  ",
@@ -79,6 +83,8 @@ describe("loadConfig", () => {
       authEmailHeader: "remote-email",
       authNameHeader: "remote-name",
       adminEmails: new Set(["a@example.org", "b@example.org"]),
+      wardenEmails: new Set(["warden@example.org"]),
+      superUserEmails: new Set(["desk@example.org", "lead@example.org"]),
       publicOrigin: "https://visitors.example.org",
       proxySecret: "fedcba9876543210fedcba9876543210",
       organisationName: "Example Health",
@@ -288,6 +294,15 @@ describe("loadConfig", () => {
     expect(problems).toHaveLength(6);
     expect(problems.join("\n")).not.toContain(value);
   });
+
+  test.each(["WARDEN_EMAILS", "SUPER_USER_EMAILS"])(
+    "refuses an %s item that isn't an email",
+    (name) => {
+      expect(
+        problemsFor({ ...REQUIRED, [name]: "a@example.org,nobody" }),
+      ).toEqual([`${name} item 2 isn't an email address`]);
+    },
+  );
 
   test("trims and lowercases admin emails, skipping empty items", () => {
     expect(

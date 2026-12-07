@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { ConfigError } from "./config.js";
 import type { Database } from "./db.js";
 import { createLogger } from "./logger.js";
-import { readSetting, readStateTimeZones, seedSettings } from "./settings.js";
+import {
+  readNumberSetting,
+  readSetting,
+  readStateTimeZones,
+  seedSettings,
+} from "./settings.js";
 import {
   type TestDatabase,
   migratedDatabase,
@@ -203,5 +208,48 @@ describe("STATE_TIME_ZONES", () => {
     });
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain(message);
+  });
+});
+
+describe("whole-number settings", () => {
+  test("default to brief 3's placeholders (D64, D74, D77)", async () => {
+    await seedSettings(db, { EMAIL_DOMAIN: "example.org" }, logger);
+    expect(await readNumberSetting(db, "VISIT_RETENTION_DAYS")).toBe(365);
+    expect(await readNumberSetting(db, "PHOTO_RETENTION_DAYS")).toBe(183);
+    expect(await readNumberSetting(db, "DEVICE_ONLINE_MINUTES")).toBe(3);
+  });
+
+  test("take a value from the environment, tidied", async () => {
+    await seedSettings(
+      db,
+      { EMAIL_DOMAIN: "example.org", PHOTO_RETENTION_DAYS: " 090 " },
+      logger,
+    );
+    expect((await row("PHOTO_RETENTION_DAYS")).value).toBe("90");
+  });
+
+  test.each([
+    [
+      "VISIT_RETENTION_DAYS",
+      "a year",
+      "VISIT_RETENTION_DAYS must be a whole number",
+    ],
+    [
+      "VISIT_RETENTION_DAYS",
+      "1.5",
+      "VISIT_RETENTION_DAYS must be a whole number",
+    ],
+    ["PHOTO_RETENTION_DAYS", "0", "PHOTO_RETENTION_DAYS must be at least 1"],
+    [
+      "PHOTO_RETENTION_DAYS",
+      "3651",
+      "PHOTO_RETENTION_DAYS must be at most 3650",
+    ],
+    ["DEVICE_ONLINE_MINUTES", "1", "DEVICE_ONLINE_MINUTES must be at least 2"],
+    ["DEVICE_ONLINE_MINUTES", "61", "DEVICE_ONLINE_MINUTES must be at most 60"],
+  ])("refuse %s of %s", async (key, value, problem) => {
+    await expect(
+      seedSettings(db, { EMAIL_DOMAIN: "example.org", [key]: value }, logger),
+    ).rejects.toMatchObject({ problems: [problem] });
   });
 });

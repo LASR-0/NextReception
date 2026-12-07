@@ -86,6 +86,7 @@ sudo editor /etc/nextreception/nextreception.env
 | --- | --- |
 | `AUTH_EMAIL_HEADER`, `AUTH_NAME_HEADER` | The headers HRT's forward auth sets: `X-User-Email` and `X-User-Name` |
 | `ADMIN_EMAILS` | The admins, comma-separated |
+| `WARDEN_EMAILS`, `SUPER_USER_EMAILS` | Optional: fire wardens and super users, comma-separated |
 | `PROXY_SECRET` | A new secret: `openssl rand -hex 32`. Caddy gets the same value (step 5) |
 | `PUBLIC_ORIGIN` | `https://` and the hostname, with no path |
 | `ORGANISATION_NAME` | Shown in the dashboard's header |

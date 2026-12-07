@@ -39,6 +39,8 @@ const config: Config = {
   authEmailHeader: "x-user-email",
   authNameHeader: null,
   adminEmails: new Set(["admin@example.org"]),
+  wardenEmails: new Set(),
+  superUserEmails: new Set(),
   publicOrigin: "https://reception.example.org",
   proxySecret: "0123456789abcdef0123456789abcdef",
   organisationName: "Example Org",

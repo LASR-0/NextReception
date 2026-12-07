@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ConfigError } from "./config.js";
-import type { Database } from "./db.js";
+import type { Database, DatabaseClient } from "./db.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import type { Logger } from "./logger.js";
 import { timeZoneNamed } from "./time-zone.js";
@@ -109,6 +109,25 @@ const instantOrNever = (key: string) =>
       `${key} must be an ISO 8601 time or empty`,
     );
 
+// A whole number from min to max, stored without spaces or leading zeros.
+const wholeNumber = (key: string, min: number, max: number) =>
+  z
+    .string()
+    .transform((value) => value.trim())
+    .pipe(
+      z
+        .string()
+        .regex(/^\d+$/, `${key} must be a whole number`)
+        .transform(Number)
+        .pipe(
+          z
+            .number()
+            .min(min, `${key} must be at least ${String(min)}`)
+            .max(max, `${key} must be at most ${String(max)}`),
+        )
+        .transform(String),
+    );
+
 // Australia's states and territories, as HRT abbreviates them.
 const AUSTRALIAN_STATE_TIME_ZONES = JSON.stringify({
   ACT: "Australia/Sydney",
@@ -133,6 +152,27 @@ export const SETTINGS = {
       "Each HRT state's time zone. The HRT sync gives every location the zone for its state; a location whose state isn't listed is left out, with its people.",
     schema: stateTimeZones("STATE_TIME_ZONES"),
     defaultValue: AUSTRALIAN_STATE_TIME_ZONES,
+  },
+  // Retention (data model rule 5): each record gets its deleteAfter from
+  // these when it's written, and brief 7's job deletes it then. Placeholders
+  // until the privacy owner confirms the periods (D74).
+  VISIT_RETENTION_DAYS: {
+    description:
+      "How many days a visit and its answers are kept after sign-in.",
+    schema: wholeNumber("VISIT_RETENTION_DAYS", 1, 3650),
+    defaultValue: "365",
+  },
+  PHOTO_RETENTION_DAYS: {
+    description:
+      "How many days a visitor's photo is kept after it's taken, even when a returning visitor uses it again. A returning visitor whose photo has gone is asked for a new one.",
+    schema: wholeNumber("PHOTO_RETENTION_DAYS", 1, 3650),
+    defaultValue: "183",
+  },
+  DEVICE_ONLINE_MINUTES: {
+    description:
+      "A kiosk iPad counts as online while it has checked in within this many minutes; it checks in about once a minute.",
+    schema: wholeNumber("DEVICE_ONLINE_MINUTES", 2, 60),
+    defaultValue: "3",
   },
   HRT_LAST_SYNC_SUCCEEDED_AT: {
     description:
@@ -232,7 +272,7 @@ export async function seedSettings(
 // A setting's current value. seedSettings has checked every one, so a
 // missing or invalid value here is a bug, not a configuration problem.
 export async function readSetting(
-  db: Database,
+  db: DatabaseClient,
   key: SettingKey,
 ): Promise<string> {
   const row = await db.setting.findUnique({ where: { key } });
@@ -257,6 +297,15 @@ export async function writeSetting(
     where: { key },
     data: { value: checked.value, updatedBy },
   });
+}
+
+// A whole-number setting, as a number.
+export async function readNumberSetting(
+  db: DatabaseClient,
+  key:
+    "VISIT_RETENTION_DAYS" | "PHOTO_RETENTION_DAYS" | "DEVICE_ONLINE_MINUTES",
+): Promise<number> {
+  return Number(await readSetting(db, key));
 }
 
 // The state-to-time-zone map, for the sync. A state is looked up in
