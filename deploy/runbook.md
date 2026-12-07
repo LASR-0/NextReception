@@ -169,6 +169,37 @@ In a browser, at NextReception's address:
 
 To check the Caddy block itself against a real Caddy, with forged headers, run `deploy/caddy/test/check.sh` on a development machine (see the comment at its top).
 
+## Setting a site up
+
+Until the dashboard has pages for it, a site is set up with the `site-setup` command, from a setup file: one site's settings, buttons (with their questions, couriers and recipients) and department contacts, as JSON. People are named by email and departments by name. Keep the real sites' files outside the repo.
+
+On the server, from the folder with `compose.yaml` (`-T`, so files can go in and out):
+
+```sh
+site_setup() { sudo docker compose exec -T api /nodejs/bin/node dist/site-setup-cli.js "$@"; }
+
+# The sites, and the locations without one, with their ids.
+site_setup sites
+
+# A site for a location, with the defaults. --as names the admin (one of
+# ADMIN_EMAILS); it's recorded in the audit log.
+site_setup add 4 --as you@example.org
+
+# The site's whole setup, to edit or keep.
+site_setup export 1 > north.json
+
+# Replace the site's setup with a file's. First a dry run, which says what
+# would change and saves nothing; then again with --apply.
+site_setup import 1 --as you@example.org < north.json
+site_setup import 1 --as you@example.org --apply < north.json
+```
+
+An import is all or nothing: any problem (an email no one has, a department that doesn't exist, a button that breaks a rule) refuses the whole file, naming each problem by where it is in the file and the rule's name. In the file, a button, question or courier with an `id` is the one already there and is kept; one without is new; one left out is deleted. So to copy one site's setup to another, remove the ids first. An export imported back changes nothing.
+
+On a development machine, the same commands run as `pnpm --filter @nextreception/api --silent site-setup ...` (`--silent` keeps pnpm's own lines out of an exported file).
+
+Afterwards, check what the kiosk will show: as an admin in the browser, open `/api/sites/1/kiosk-config`.
+
 ## Updating to a new version
 
 ```sh

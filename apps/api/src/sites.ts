@@ -5,7 +5,7 @@ import type {
   UpdateSiteRequest,
 } from "@nextreception/contract";
 import { recordAudit } from "./audit.js";
-import type { Database } from "./db.js";
+import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
 
@@ -164,7 +164,7 @@ const noSite = () =>
   new HttpError("not_found", "There's no site with that id.");
 
 // One site with every setting.
-export async function getSite(db: Database, id: number): Promise<Site> {
+export async function getSite(db: DatabaseClient, id: number): Promise<Site> {
   const site = await db.site.findUnique({
     where: { id },
     include: { location: true },

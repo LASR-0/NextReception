@@ -10,7 +10,8 @@
     "db:generate": "CHECKPOINT_DISABLE=1 prisma generate",
     "db:migrate": "CHECKPOINT_DISABLE=1 prisma migrate deploy",
     "db:new-migration": "tsx scripts/new-migration.ts",
-    "people": "tsx --env-file-if-exists=.env --conditions=development scripts/people.ts"
+    "people": "tsx --env-file-if-exists=.env --conditions=development scripts/people.ts",
+    "site-setup": "tsx --env-file-if-exists=.env --conditions=development src/site-setup-cli.ts"
   },
   "dependencies": {
     "@nextreception/contract": "workspace:*",

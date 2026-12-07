@@ -4,7 +4,7 @@ import type {
   SaveButtonRequest,
 } from "@nextreception/contract";
 import { recordAudit } from "./audit.js";
-import type { Database } from "./db.js";
+import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import { Prisma } from "./generated/prisma/client.js";
 import { type Problem, pathText, refusal } from "./parse-body.js";
@@ -83,7 +83,7 @@ const noButton = () =>
 
 // A site's buttons in order, active or not.
 export async function listButtons(
-  db: Database,
+  db: DatabaseClient,
   siteId: number,
 ): Promise<ButtonList> {
   const site = await db.site.findUnique({
@@ -160,7 +160,7 @@ export async function saveButton(
   });
 }
 
-const buttonColumns = (input: SaveButtonRequest) => ({
+export const buttonColumns = (input: SaveButtonRequest) => ({
   type: input.type,
   internalName: input.internalName,
   label: input.label,
@@ -186,7 +186,7 @@ const listCounts = (button: ButtonRow) => ({
 // updated, the rest are new, and those left out are deleted (D54: real
 // deletes until brief 3's visits point at them). Positions follow the
 // order sent. Recipients are replaced.
-async function writeLists(
+export async function writeLists(
   tx: Tx,
   buttonId: number,
   input: SaveButtonRequest,

@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import type { SqlDriverAdapterFactory } from "@prisma/client/runtime/client";
 import { ConfigError } from "./config.js";
-import { PrismaClient } from "./generated/prisma/client.js";
+import { type Prisma, PrismaClient } from "./generated/prisma/client.js";
 
 // The SQLite database, through Prisma's better-sqlite3 adapter, which holds
 // one connection for the whole process.
@@ -21,6 +21,10 @@ import { PrismaClient } from "./generated/prisma/client.js";
 // while one is open (gateTransactions, below; decision D39).
 
 export type Database = PrismaClient;
+
+// The database or a transaction's client: for reads that also run inside a
+// transaction, where they must use its client (D39).
+export type DatabaseClient = Database | Prisma.TransactionClient;
 
 export const BUSY_TIMEOUT_MS = 5000;
 

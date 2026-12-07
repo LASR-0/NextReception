@@ -31,6 +31,7 @@ export const AUDIT_ACTIONS = [
   "contacts.reset",
   "department.hidden",
   "department.shown",
+  "site.imported",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

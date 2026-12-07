@@ -2,7 +2,8 @@ import { type SaveButtonRequest, SiteSetup } from "@nextreception/contract";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createButton } from "./buttons.js";
 import type { Database } from "./db.js";
-import { exportSiteSetup } from "./site-setup.js";
+import { siteSetupCommand } from "./site-setup-command.js";
+import { exportSiteSetup, importSiteSetup } from "./site-setup.js";
 import {
   type TestDatabase,
   migratedDatabase,
@@ -26,7 +27,11 @@ let nextHrtId = 100;
 const hrtId = () => (nextHrtId += 1);
 const actor = "admin@example.org";
 
+// Each site set up here has people of its own, at a domain of its own.
+let sites = 0;
 async function setUp() {
+  sites += 1;
+  const domain = `example${String(sites)}.org`;
   const location = await db.location.create({
     data: {
       hrtId: hrtId(),
@@ -59,7 +64,13 @@ async function setUp() {
   });
   const department = (name: string, isActive = true) =>
     db.department.create({
-      data: { hrtId: hrtId(), name, level: 0, isActive, syncedAt },
+      data: {
+        hrtId: hrtId(),
+        name: `${name} ${String(sites)}`,
+        level: 0,
+        isActive,
+        syncedAt,
+      },
     });
   const workshop = await department("Workshop");
   const accounts = await department("Accounts");
@@ -76,13 +87,13 @@ async function setUp() {
         departmentId: workshop.id,
         locationId: location.id,
         isActive: true,
-        derivedEmail: `${firstName}.Example@example.org`,
+        derivedEmail: `${firstName}.Example@${domain}`,
         emailOverride,
         syncedAt,
       },
     });
   const sam = await person("Sam");
-  const alex = await person("Alex", "front.desk@example.org");
+  const alex = await person("Alex", `front.desk@${domain}`);
 
   for (const [departmentId, personId] of [
     [workshop.id, sam.id],
@@ -194,12 +205,13 @@ async function setUp() {
     where: { id: delivery.id },
     data: { isActive: false },
   });
-  return { site, checkIn, delivery };
+  return { site, checkIn, delivery, domain, sam, alex, workshop, accounts };
 }
 
 describe("exportSiteSetup", () => {
   test("writes the whole setup, people by email and departments by name", async () => {
-    const { site, checkIn, delivery } = await setUp();
+    const { site, checkIn, delivery, domain, workshop, accounts } =
+      await setUp();
     const setup = await exportSiteSetup(db, site.id);
     const ids = (b: typeof checkIn) => b.fields.map((f) => f.id);
     expect(setup).toEqual({
@@ -269,8 +281,8 @@ describe("exportSiteSetup", () => {
           ],
           couriers: [],
           recipients: [
-            { email: "front.desk@example.org", role: "FALLBACK" },
-            { email: "sam.example@example.org", role: "FALLBACK" },
+            { email: `front.desk@${domain}`, role: "FALLBACK" },
+            { email: `sam.example@${domain}`, role: "FALLBACK" },
           ],
         },
         {
@@ -317,15 +329,15 @@ describe("exportSiteSetup", () => {
               isActive: false,
             },
           ],
-          recipients: [{ email: "sam.example@example.org", role: "RECIPIENT" }],
+          recipients: [{ email: `sam.example@${domain}`, role: "RECIPIENT" }],
         },
       ],
       departments: [
-        { name: "Accounts", hidden: true, contacts: [] },
+        { name: accounts.name, hidden: true, contacts: [] },
         {
-          name: "Workshop",
+          name: workshop.name,
           hidden: false,
-          contacts: ["front.desk@example.org", "sam.example@example.org"],
+          contacts: [`front.desk@${domain}`, `sam.example@${domain}`],
         },
       ],
     });
@@ -348,5 +360,426 @@ describe("exportSiteSetup", () => {
     await expect(exportSiteSetup(db, 999_999)).rejects.toMatchObject({
       code: "not_found",
     });
+  });
+});
+
+// Everything an import that saves nothing must leave as it was.
+const snapshot = async () => ({
+  sites: await db.site.findMany({ orderBy: { id: "asc" } }),
+  buttons: await db.button.findMany({ orderBy: { id: "asc" } }),
+  fields: await db.buttonField.findMany({ orderBy: { id: "asc" } }),
+  couriers: await db.deliveryCompany.findMany({ orderBy: { id: "asc" } }),
+  recipients: await db.buttonRecipient.findMany({ orderBy: { id: "asc" } }),
+  contacts: await db.departmentContact.findMany({ orderBy: { id: "asc" } }),
+  hidden: await db.siteHiddenDepartment.findMany({ orderBy: { id: "asc" } }),
+  events: await db.auditEvent.count(),
+});
+
+const importing = (siteId: number, setup: unknown, apply = true) =>
+  importSiteSetup(db, siteId, SiteSetup.parse(setup), actor, { apply });
+
+const signOut: SiteSetup["buttons"][number] = {
+  isActive: true,
+  type: "SIGN_OUT",
+  internalName: "Sign out",
+  label: "Sign out",
+  description: null,
+  iconPreset: "SIGN_OUT",
+  hostScope: null,
+  defaultVisitMinutes: null,
+  thanksHeader: "Goodbye",
+  thanksBody: "Thanks for visiting.",
+  returningVisitors: false,
+  deliveryDirections: null,
+  fields: [],
+  couriers: [],
+  recipients: [],
+};
+
+// The site's file, changed: a setting, the sign-in button relabelled, the
+// delivery button gone, a sign-out button added, and the departments
+// changed round.
+async function changedFile() {
+  const fixture = await setUp();
+  const file = await exportSiteSetup(db, fixture.site.id);
+  const [checkIn] = file.buttons;
+  if (checkIn === undefined) throw new Error("No sign-in button");
+  const changed: SiteSetup = {
+    ...file,
+    settings: { ...file.settings, welcomeText: "Hello" },
+    buttons: [{ ...checkIn, label: "Seeing someone" }, signOut],
+    departments: [{ name: fixture.workshop.name, hidden: true, contacts: [] }],
+  };
+  return { ...fixture, file, changed };
+}
+
+// An item as if new: the same, without its id.
+function withoutId<Item extends { id?: number }>(item: Item): Item {
+  const copy = { ...item };
+  delete copy.id;
+  return copy;
+}
+
+describe("importSiteSetup", () => {
+  test("an export imported back changes nothing and records nothing", async () => {
+    const { site } = await setUp();
+    const file = await exportSiteSetup(db, site.id);
+    const before = await snapshot();
+    expect(await importing(site.id, file)).toEqual({
+      changes: [],
+      saved: false,
+    });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  test("replaces the site's setup with the file's, with one audit event", async () => {
+    const { site, delivery, workshop, accounts, file, changed } =
+      await changedFile();
+    const events = await db.auditEvent.count();
+
+    expect(await importing(site.id, changed)).toEqual({
+      saved: true,
+      changes: [
+        "Setting welcomeText changed",
+        'Button "A delivery" deleted',
+        'Button "Seeing someone" changed',
+        'Button "Sign out" added',
+        `Department "${accounts.name}" shown`,
+        `Department "${workshop.name}" hidden`,
+        `Department "${workshop.name}" back to its HRT managers`,
+      ],
+    });
+
+    const after = await exportSiteSetup(db, site.id);
+    expect(after.settings.welcomeText).toBe("Hello");
+    expect(after.buttons.map((b) => [b.label, b.type])).toEqual([
+      ["Seeing someone", "CHECK_IN"],
+      ["Sign out", "SIGN_OUT"],
+    ]);
+    // The sign-in button and its questions keep their ids.
+    expect(after.buttons[0]?.id).toBe(file.buttons[0]?.id);
+    expect(after.buttons[0]?.fields.map((f) => f.id)).toEqual(
+      file.buttons[0]?.fields.map((f) => f.id),
+    );
+    expect(after.departments).toEqual([
+      { name: workshop.name, hidden: true, contacts: [] },
+    ]);
+    expect(await db.button.count({ where: { id: delivery.id } })).toBe(0);
+    expect(
+      await db.deliveryCompany.count({ where: { buttonId: delivery.id } }),
+    ).toBe(0);
+
+    expect(await db.auditEvent.count()).toBe(events + 1);
+    expect(
+      await db.auditEvent.findFirst({ orderBy: { id: "desc" } }),
+    ).toMatchObject({
+      actor,
+      action: "site.imported",
+      entity: "Site",
+      entityId: String(site.id),
+      summary: 'Setup imported for site "Example North"',
+      details: { changes: 7, buttons: 2 },
+    });
+    // And imported again, nothing changes.
+    expect((await importing(site.id, after)).changes).toEqual([]);
+  });
+
+  test("a dry run says what would change, and saves nothing", async () => {
+    const { site, changed } = await changedFile();
+    const before = await snapshot();
+    const result = await importing(site.id, changed, false);
+    expect(result.saved).toBe(false);
+    expect(result.changes).toHaveLength(7);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  test("copies one site's setup to another, without its ids", async () => {
+    const from = await setUp();
+    const to = await setUp();
+    const file = await exportSiteSetup(db, from.site.id);
+    const withoutIds: SiteSetup = {
+      ...file,
+      buttons: file.buttons.map((button) => ({
+        ...withoutId(button),
+        fields: button.fields.map(withoutId),
+        couriers: button.couriers.map(withoutId),
+      })),
+      departments: [],
+    };
+    expect((await importing(to.site.id, withoutIds)).saved).toBe(true);
+    const copied = await exportSiteSetup(db, to.site.id);
+    expect(copied.buttons.map((b) => b.label)).toEqual(
+      file.buttons.map((b) => b.label),
+    );
+    expect(copied.buttons[0]?.recipients).toEqual(file.buttons[0]?.recipients);
+    expect(copied.buttons.map((b) => b.id)).not.toContain(file.buttons[0]?.id);
+  });
+
+  test("keeps someone HRT has made inactive where they're already listed", async () => {
+    const { site, sam } = await setUp();
+    const file = await exportSiteSetup(db, site.id);
+    await db.person.update({
+      where: { id: sam.id },
+      data: { isActive: false },
+    });
+    expect(await importing(site.id, file)).toEqual({
+      changes: [],
+      saved: false,
+    });
+  });
+});
+
+describe("importSiteSetup refuses, saving nothing", () => {
+  type Change = (
+    file: SiteSetup,
+    fixture: Awaited<ReturnType<typeof setUp>>,
+  ) => Promise<SiteSetup> | SiteSetup;
+  const withButton0 = (
+    file: SiteSetup,
+    change: (b: SiteSetup["buttons"][number]) => SiteSetup["buttons"][number],
+  ): SiteSetup => ({
+    ...file,
+    buttons: file.buttons.map((b, i) => (i === 0 ? change(b) : b)),
+  });
+  const withContact = (file: SiteSetup, name: string, email: string) => ({
+    ...file,
+    departments: [{ name, hidden: false, contacts: [email] }],
+  });
+
+  test.each<[string, Change, string, string]>([
+    [
+      "someone no one has the email of",
+      (file, { domain }) =>
+        withButton0(file, (b) => ({
+          ...b,
+          recipients: [{ email: `nobody@${domain}`, role: "FALLBACK" }],
+        })),
+      "buttons[0].recipients[0].email",
+      "person_not_found",
+    ],
+    [
+      "an email two people have",
+      async (file, { domain, workshop, sam }) => {
+        for (const firstName of ["Twin", "Twin"]) {
+          await db.person.create({
+            data: {
+              hrtId: hrtId(),
+              firstName,
+              lastName: "Example",
+              legalFirstName: firstName,
+              legalLastName: "Example",
+              title: "Technician",
+              departmentId: workshop.id,
+              locationId: sam.locationId,
+              isActive: true,
+              derivedEmail: `twin@${domain}`,
+              syncedAt,
+            },
+          });
+        }
+        return withContact(file, workshop.name, `twin@${domain}`);
+      },
+      "departments[0].contacts[0]",
+      "email_ambiguous",
+    ],
+    [
+      "adding someone HRT has made inactive",
+      async (file, { domain, workshop, sam }) => {
+        await db.person.create({
+          data: {
+            hrtId: hrtId(),
+            firstName: "Gone",
+            lastName: "Example",
+            legalFirstName: "Gone",
+            legalLastName: "Example",
+            title: "Technician",
+            departmentId: workshop.id,
+            locationId: sam.locationId,
+            isActive: false,
+            derivedEmail: `gone@${domain}`,
+            syncedAt,
+          },
+        });
+        return withContact(file, workshop.name, `gone@${domain}`);
+      },
+      "departments[0].contacts[0]",
+      "person_inactive",
+    ],
+    [
+      "a department there's none of",
+      (file, { domain }) =>
+        withContact(file, "Nowhere", `sam.example@${domain}`),
+      "departments[0].name",
+      "department_not_found",
+    ],
+    [
+      "another site's button",
+      async (file) => {
+        const other = await setUp();
+        return withButton0(file, (b) => ({ ...b, id: other.checkIn.id }));
+      },
+      "buttons[0].id",
+      "not_this_sites",
+    ],
+    [
+      "another button's question",
+      async (file) => {
+        const other = await setUp();
+        return withButton0(file, (b) => ({
+          ...b,
+          fields: b.fields.map((f, i) =>
+            i === 0 ? { ...f, id: other.checkIn.fields[0]?.id } : f,
+          ),
+        }));
+      },
+      "buttons[0].fields[0].id",
+      "not_this_buttons",
+    ],
+  ])("%s", async (_, change, path, rule) => {
+    const fixture = await setUp();
+    const file = await change(
+      await exportSiteSetup(db, fixture.site.id),
+      fixture,
+    );
+    const before = await snapshot();
+    const refused: unknown = await importing(fixture.site.id, file).catch(
+      (error: unknown) => error,
+    );
+    expect(refused).toMatchObject({ code: "bad_request" });
+    expect((refused as { details: unknown[] }).details[0]).toEqual({
+      path,
+      rule,
+    });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  test("a site that doesn't exist", async () => {
+    const { site } = await setUp();
+    const file = await exportSiteSetup(db, site.id);
+    await expect(importing(999_999, file)).rejects.toMatchObject({
+      code: "not_found",
+    });
+  });
+});
+
+describe("the site-setup command", () => {
+  const run = async (args: string[], stdin = "") => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await siteSetupCommand(
+      args,
+      { db, adminEmails: new Set([actor]) },
+      {
+        readStdin: () => Promise.resolve(stdin),
+        out: (line) => out.push(line),
+        err: (line) => err.push(line),
+      },
+    );
+    return { code, out: out.join("\n"), err: err.join("\n") };
+  };
+
+  test("lists the sites, and the locations without one", async () => {
+    const { site } = await setUp();
+    const location = await db.location.create({
+      data: {
+        hrtId: hrtId(),
+        name: "Example West",
+        state: "WA",
+        timezone: "Australia/Perth",
+        isActive: true,
+        syncedAt,
+      },
+    });
+    const { code, out } = await run(["sites"]);
+    expect(code).toBe(0);
+    expect(out).toMatch(/^Sites:\n/);
+    expect(out).toContain(`\n  ${String(site.id)}  Example North\n`);
+    expect(out).toContain(
+      `Locations without a site:\n  ${String(location.id)}  Example West`,
+    );
+
+    const added = await run(["add", String(location.id), "--as", actor]);
+    expect(added.code).toBe(0);
+    expect(added.out).toMatch(/^Added site \d+, "Example West"\.$/);
+    expect(
+      await db.auditEvent.findFirst({ orderBy: { id: "desc" } }),
+    ).toMatchObject({ actor, action: "site.created" });
+    const again = await run(["add", String(location.id), "--as", actor]);
+    expect(again.code).toBe(1);
+  });
+
+  test("exports a site's setup as JSON", async () => {
+    const { site } = await setUp();
+    const { code, out } = await run(["export", String(site.id)]);
+    expect(code).toBe(0);
+    expect(JSON.parse(out)).toEqual(await exportSiteSetup(db, site.id));
+  });
+
+  test("imports a file as a dry run, then with --apply", async () => {
+    const { site, changed } = await changedFile();
+    const file = JSON.stringify(changed);
+    const args = ["import", String(site.id), "--as", "Admin@Example.org"];
+
+    const dry = await run(args, file);
+    expect(dry.code).toBe(0);
+    expect(dry.out).toContain('Button "Sign out" added');
+    expect(dry.out).toContain("Dry run: nothing saved.");
+
+    const applied = await run([...args, "--apply"], file);
+    expect(applied.out).toContain("Saved, with one audit event.");
+    // The file's sign-out button has no id, so each import makes a new
+    // one; the site's own export, imported back, changes nothing.
+    const exported = await run(["export", String(site.id)]);
+    const again = await run([...args, "--apply"], exported.out);
+    expect(again.out).toBe(
+      "Nothing to change: the site's setup already matches the file.",
+    );
+  });
+
+  test("names every problem in a file it refuses", async () => {
+    const { site, file } = await changedFile();
+    const broken = {
+      ...file,
+      settings: { ...file.settings, displayName: "" },
+      buttons: file.buttons.map((b) => ({ ...b, label: "" })),
+    };
+    const { code, err } = await run(
+      ["import", String(site.id), "--as", actor, "--apply"],
+      JSON.stringify(broken),
+    );
+    expect(code).toBe(1);
+    expect(err).toContain("  settings.displayName: too_short");
+    expect(err).toContain("  buttons[0].label: too_short");
+    expect(err).toContain("  buttons[1].label: too_short");
+  });
+
+  test.each([
+    [["export"], 2, "Give the site's id"],
+    [["publish", "1"], 2, "Say sites, add, export or import."],
+    [["sites", "1"], 2, "sites takes nothing more."],
+    [["add", "x"], 2, "Give the location's id"],
+    [["add", "1", "--as", actor, "--apply"], 2, "add takes"],
+    [["import", "1"], 2, "Name the admin with --as."],
+    [["import", "1", "--as", actor, "--force"], 2, "import takes"],
+    [
+      ["import", "1", "--as", "staff@example.org"],
+      1,
+      "isn't one of ADMIN_EMAILS",
+    ],
+    [["export", "999999"], 1, "There's no site with that id."],
+  ])("refuses %j", async (args, expected, message) => {
+    const { code, err } = await run(args);
+    expect(code).toBe(expected);
+    expect(err).toContain(message);
+  });
+
+  test("refuses a file that isn't JSON", async () => {
+    const { site } = await setUp();
+    const { code, err } = await run(
+      ["import", String(site.id), "--as", actor],
+      "not json",
+    );
+    expect(code).toBe(1);
+    expect(err).toBe("The file on stdin isn't JSON.");
   });
 });
