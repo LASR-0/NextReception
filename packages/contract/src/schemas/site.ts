@@ -115,34 +115,38 @@ const PhoneNumber = plainText({ max: SITE_TEXT_LIMITS.receptionPhone }).refine(
   },
 );
 
+// A site's settings, all of them: what an admin can change. Text is
+// trimmed; a field that can be off or empty (the reminder, the reception
+// phone) is null for none. The setup file (F2) takes them all.
+export const SiteSettingsInput = z.strictObject({
+  displayName: plainText({ max: SITE_TEXT_LIMITS.displayName }).min(1),
+  timezone: TimeZone,
+  endOfDaySignOut: TimeOfDay,
+  signOutReminderAt: TimeOfDay.nullable(),
+  welcomeText: plainText({ max: SITE_TEXT_LIMITS.welcomeText }),
+  buttonScreenText: plainText({ max: SITE_TEXT_LIMITS.buttonScreenText }),
+  layout: HomeLayout,
+  startButtonLabel: plainText({ max: SITE_TEXT_LIMITS.startButtonLabel }),
+  themeMode: ThemeMode,
+  collectionNotice: plainText({
+    max: SITE_TEXT_LIMITS.collectionNotice,
+    multiline: true,
+  }),
+  returningVisitorDays: z.number().int().min(1).max(365),
+  showSignOutButton: z
+    .boolean()
+    .describe(
+      "Can only be turned off while the site has an active SIGN_OUT button (rule needs_a_way_to_sign_out)",
+    ),
+  wakeEnabled: z.boolean(),
+  idleTimeoutSeconds: integerChoice(IDLE_TIMEOUT_SECONDS),
+  receptionPhone: PhoneNumber.nullable(),
+});
+export type SiteSettingsInput = z.infer<typeof SiteSettingsInput>;
+
 // PATCH /api/sites/:id: the settings to change, each optional; anything left
-// out stays as it is. Text is trimmed; a field that can be off or empty
-// (the reminder, the reception phone) is cleared with null.
-export const UpdateSiteRequest = z
-  .strictObject({
-    displayName: plainText({ max: SITE_TEXT_LIMITS.displayName }).min(1),
-    timezone: TimeZone,
-    endOfDaySignOut: TimeOfDay,
-    signOutReminderAt: TimeOfDay.nullable(),
-    welcomeText: plainText({ max: SITE_TEXT_LIMITS.welcomeText }),
-    buttonScreenText: plainText({ max: SITE_TEXT_LIMITS.buttonScreenText }),
-    layout: HomeLayout,
-    startButtonLabel: plainText({ max: SITE_TEXT_LIMITS.startButtonLabel }),
-    themeMode: ThemeMode,
-    collectionNotice: plainText({
-      max: SITE_TEXT_LIMITS.collectionNotice,
-      multiline: true,
-    }),
-    returningVisitorDays: z.number().int().min(1).max(365),
-    showSignOutButton: z
-      .boolean()
-      .describe(
-        "Can only be turned off while the site has an active SIGN_OUT button (rule needs_a_way_to_sign_out)",
-      ),
-    wakeEnabled: z.boolean(),
-    idleTimeoutSeconds: integerChoice(IDLE_TIMEOUT_SECONDS),
-    receptionPhone: PhoneNumber.nullable(),
-  })
-  .partial()
-  .meta({ id: "UpdateSiteRequest" });
+// out stays as it is.
+export const UpdateSiteRequest = SiteSettingsInput.partial().meta({
+  id: "UpdateSiteRequest",
+});
 export type UpdateSiteRequest = z.infer<typeof UpdateSiteRequest>;

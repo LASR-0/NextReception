@@ -73,6 +73,7 @@ export {
   SiteList,
   SiteLocation,
   SiteSummary,
+  SiteSettingsInput,
   UpdateSiteRequest,
 } from "./schemas/site.js";
 export {
@@ -81,3 +82,11 @@ export {
   TimeOfDay,
   TimeZone,
 } from "./schemas/shared.js";
+export {
+  SITE_BUTTONS_MAX,
+  SITE_SETUP_FORMAT,
+  SetupButton,
+  SetupDepartment,
+  SetupRecipient,
+  SiteSetup,
+} from "./schemas/site-setup.js";
