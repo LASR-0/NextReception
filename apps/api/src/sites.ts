@@ -234,9 +234,10 @@ export async function updateSite(
   });
 }
 
-// Deletes a site that has no buttons, active or not (brief 2, C3), with
-// what's only its own: its department contacts, hidden departments and
-// published setup. Brief 3 will also refuse a site with visits.
+// Deletes a site that has no buttons, active or not (brief 2, C3), and no
+// devices, paired or not (brief 3, A1), with what's only its own: its
+// department contacts, hidden departments and published setup. Brief 3 will
+// also refuse a site with visits.
 export async function deleteSite(
   db: Database,
   id: number,
@@ -245,17 +246,24 @@ export async function deleteSite(
   await db.$transaction(async (tx) => {
     const site = await tx.site.findUnique({
       where: { id },
-      include: { _count: { select: { buttons: true } } },
+      include: { _count: { select: { buttons: true, devices: true } } },
     });
     if (site === null) throw noSite();
-    const buttons = site._count.buttons;
-    if (buttons > 0) {
+    const stillHas = (
+      count: number,
+      one: string,
+      many: string,
+      rule: string,
+    ) => {
+      if (count === 0) return;
       throw new HttpError(
         "conflict",
-        `This site still has ${String(buttons)} ${buttons === 1 ? "button" : "buttons"}. Delete ${buttons === 1 ? "it" : "them"} first.`,
-        [{ path: "", rule: "site_has_buttons" }],
+        `This site still has ${String(count)} ${count === 1 ? one : many}. Delete ${count === 1 ? "it" : "them"} first.`,
+        [{ path: "", rule }],
       );
-    }
+    };
+    stillHas(site._count.buttons, "button", "buttons", "site_has_buttons");
+    stillHas(site._count.devices, "device", "devices", "site_has_devices");
 
     const contacts = await tx.departmentContact.deleteMany({
       where: { siteId: id },

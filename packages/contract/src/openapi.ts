@@ -239,7 +239,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     method: "delete",
     path: "/api/sites/{id}",
     operationId: "deleteSite",
-    summary: "Delete a site that has no buttons",
+    summary: "Delete a site that has no buttons or devices",
     description:
       "Its department contacts, hidden departments and published setup go with it.",
     request: { params: siteId },
@@ -248,7 +248,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
       ...adminOnly,
       ...noSite,
       409: {
-        description: "The site still has buttons (rule site_has_buttons)",
+        description:
+          "The site still has buttons (rule site_has_buttons) or devices (rule site_has_devices)",
         content: json(ErrorResponse),
       },
       ...errorResponses,

@@ -10,7 +10,7 @@ import {
 } from "./test-support/database.js";
 
 // The tables (brief 1's HRT tables, work package D3; brief 2's kiosk
-// configuration), on a database built from the committed migrations. Every
+// configuration; brief 3's devices), on a database built from the committed migrations. Every
 // name and place here is invented.
 
 let testDb: TestDatabase;
@@ -135,6 +135,7 @@ describe("the migrations", () => {
       "Department",
       "DepartmentContact",
       "DepartmentManager",
+      "Device",
       "Location",
       "Person",
       "PublishedSiteSetup",
@@ -690,5 +691,68 @@ describe("published setups", () => {
     const site = await addSite((await addLocation()).id);
     await publish(site.id);
     await expect(db.site.delete({ where: { id: site.id } })).rejects.toThrow();
+  });
+});
+
+describe("devices", () => {
+  const addDevice = async (
+    data: { tokenHash?: string; pairingCodeHash?: string } = {},
+    siteId?: number,
+  ) =>
+    db.device.create({
+      data: {
+        siteId: siteId ?? (await addSite((await addLocation()).id)).id,
+        name: "Front desk",
+        ...data,
+      },
+    });
+
+  test("start unpaired, with nothing reported", async () => {
+    const device = await addDevice();
+    expect(device).toMatchObject({
+      tokenHash: null,
+      pairingCodeHash: null,
+      pairingExpiresAt: null,
+      pairedAt: null,
+      revokedAt: null,
+      lastSeenAt: null,
+      appVersion: null,
+      batteryLevel: null,
+      isCharging: null,
+      offlineAlertSentAt: null,
+    });
+    expect(device.createdAt).toBeInstanceOf(Date);
+  });
+
+  test("keep each token and pairing code to one device", async () => {
+    const first = await addDevice({
+      tokenHash: "token-a",
+      pairingCodeHash: "code-a",
+    });
+    await expect(
+      addDevice({ tokenHash: "token-a" }, first.siteId),
+    ).rejects.toMatchObject({ code: "P2002" });
+    await expect(
+      addDevice({ pairingCodeHash: "code-a" }, first.siteId),
+    ).rejects.toMatchObject({ code: "P2002" });
+  });
+
+  test("allow many devices with no token or code", async () => {
+    const first = await addDevice();
+    await addDevice({}, first.siteId);
+    expect(await db.device.count({ where: { siteId: first.siteId } })).toBe(2);
+  });
+
+  test("refuse a site that doesn't exist", async () => {
+    await expect(addDevice({}, 999_999)).rejects.toMatchObject({
+      code: "P2003",
+    });
+  });
+
+  test("keep their site from being deleted", async () => {
+    const device = await addDevice();
+    await expect(
+      db.site.delete({ where: { id: device.siteId } }),
+    ).rejects.toThrow();
   });
 });

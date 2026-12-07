@@ -178,6 +178,7 @@ model Site {
   departmentContacts DepartmentContact[]
   hiddenDepartments  SiteHiddenDepartment[]
   published          PublishedSiteSetup?
+  devices            Device[]
 }
 
 // What a visitor is here for, and so what the kiosk asks and who it tells.
@@ -358,6 +359,43 @@ model PublishedSiteSetup {
   publishedAt DateTime
   // The admin's email.
   publishedBy String
+}
+
+// A kiosk iPad, paired with one site (architecture decision 7, brief 3). An
+// admin adds it and gets a six-digit code; the iPad exchanges the code for
+// a token, which it sends with every kiosk request. Only hashes of the code
+// and token are stored. Unpairing clears the token and keeps the device, so
+// its visits still name it; pairing again gives it a new code (D70). A
+// device is paired while it has a token.
+model Device {
+  id                 Int       @id @default(autoincrement())
+  siteId             Int
+  site               Site      @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  // What admins call it, e.g. "Front desk".
+  name               String
+  // SHA-256 of the token, as hex: the token is long and random, so a fast
+  // hash is enough. Null while unpaired.
+  tokenHash          String?   @unique
+  // SHA-256 of the six-digit code, while one is waiting to be used. A code
+  // this short could be found from its hash; what protects it is the
+  // 10-minute expiry, single use and the limit on wrong guesses (D71).
+  // Unique, so a code names one device.
+  pairingCodeHash    String?   @unique
+  pairingExpiresAt   DateTime?
+  pairedAt           DateTime?
+  // When it was last unpaired; null if it never has been.
+  revokedAt          DateTime?
+  // From the one-minute check-in.
+  lastSeenAt         DateTime?
+  appVersion         String?
+  // 0 to 1, as iOS reports it.
+  batteryLevel       Float?
+  isCharging         Boolean?
+  // One email per outage (brief 4).
+  offlineAlertSentAt DateTime?
+  createdAt          DateTime  @default(now())
+
+  @@index([siteId])
 }
 
 // Settings an admin can change (in the dashboard, in a later brief), one row

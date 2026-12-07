@@ -717,6 +717,42 @@ describe("DELETE /api/sites/:id", () => {
     });
   });
 
+  test.each([
+    [
+      "a paired device",
+      [true],
+      "This site still has 1 device. Delete it first.",
+    ],
+    [
+      "only an unpaired device",
+      [false],
+      "This site still has 1 device. Delete it first.",
+    ],
+    [
+      "two devices",
+      [true, false],
+      "This site still has 2 devices. Delete them first.",
+    ],
+  ])("refuses a site with %s", async (_case, devices, message) => {
+    const site = await newSite();
+    for (const [i, paired] of devices.entries()) {
+      await db.device.create({
+        data: {
+          siteId: site.id,
+          name: `Front desk ${String(i)}`,
+          tokenHash: paired ? `token-${String(site.id)}-${String(i)}` : null,
+        },
+      });
+    }
+    const response = await siteUnchanged(site.id, () => remove(site.id));
+    expect(response.status).toBe(409);
+    expect(await errorOf(response)).toMatchObject({
+      code: "conflict",
+      message,
+      details: [{ path: "", rule: "site_has_devices" }],
+    });
+  });
+
   test("answers 404 for a site that doesn't exist, recording nothing", async () => {
     const before = await db.auditEvent.count();
     expect((await remove(999_999)).status).toBe(404);
