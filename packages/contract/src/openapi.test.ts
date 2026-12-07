@@ -159,6 +159,12 @@ describe("the OpenAPI document", () => {
       expect(post?.requestBody).toBeUndefined();
       expect(post?.responses?.["200"]).toMatchObject(ref("SiteDepartment"));
     }
+    const kiosk = doc.paths?.["/api/sites/{id}/kiosk-config"]?.get;
+    expect(kiosk?.parameters).toMatchObject([
+      { name: "id", in: "path" },
+      { name: "version", in: "query", required: false },
+    ]);
+    expect(kiosk?.responses?.["200"]).toMatchObject(ref("KioskConfig"));
     const people = doc.paths?.["/api/people"]?.get;
     expect(people?.parameters).toMatchObject([
       { name: "query", in: "query", required: true },

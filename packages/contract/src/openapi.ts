@@ -16,7 +16,7 @@ import {
 } from "./schemas/department.js";
 import { ErrorResponse } from "./schemas/error.js";
 import { HrtSyncStatus } from "./schemas/hrt-sync.js";
-import { KioskConfig } from "./schemas/kiosk-config.js";
+import { KioskConfig, KioskConfigQuery } from "./schemas/kiosk-config.js";
 import { Me } from "./schemas/me.js";
 import { Organisation } from "./schemas/organisation.js";
 import { PeopleQuery, PeopleSearchResult } from "./schemas/person.js";
@@ -450,6 +450,26 @@ export function buildOpenApiDocument(): OpenApiDocument {
       },
     });
   }
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/sites/{id}/kiosk-config",
+    operationId: "previewKioskConfig",
+    summary: "Preview a site's kiosk configuration",
+    description:
+      "Built from the site's setup as it is now, for a kiosk reading the version asked for: anything newer is left out (D57). No email addresses, recipients or internal names.",
+    request: { params: siteId, query: KioskConfigQuery },
+    responses: {
+      200: { description: "The configuration", content: json(KioskConfig) },
+      400: {
+        description: "A version this API doesn't build (see details)",
+        content: json(ErrorResponse),
+      },
+      ...adminOnly,
+      ...noSite,
+      ...errorResponses,
+    },
+  });
 
   registry.registerPath({
     method: "put",

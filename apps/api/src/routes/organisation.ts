@@ -6,18 +6,19 @@ import { sendValid } from "../respond.js";
 
 const LOGO_PATH = "/api/organisation/logo";
 
+// Where the logo is served, with its version, so it can be cached for long
+// without a new one being missed; null when none is set.
+export function logoUrl(logo: Branding["logo"]): string | null {
+  return logo === null ? null : `${LOGO_PATH}?v=${logo.version}`;
+}
+
 // The organisation's name and logo for the dashboard header. Any staff member
 // may ask.
 export function organisationRoutes({ name, logo }: Branding): Router {
   const router = Router();
 
   router.get("/organisation", (_req, res) => {
-    sendValid(res, Organisation, {
-      name,
-      // The version changes with the file, so the logo can be cached for
-      // long without a new one being missed.
-      logoUrl: logo === null ? null : `${LOGO_PATH}?v=${logo.version}`,
-    });
+    sendValid(res, Organisation, { name, logoUrl: logoUrl(logo) });
   });
 
   router.get("/organisation/logo", (_req, res, next) => {

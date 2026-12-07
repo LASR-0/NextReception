@@ -250,3 +250,19 @@ export const KioskConfig = z
   })
   .meta({ id: "KioskConfig" });
 export type KioskConfig = z.infer<typeof KioskConfig>;
+
+// GET /api/sites/:id/kiosk-config?version=: an admin's preview of what a
+// kiosk reading this version would get (D57). Without a version, the
+// newest.
+export const KioskConfigQuery = z.strictObject({
+  version: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(KIOSK_CONFIG_VERSION)
+    .optional()
+    .describe(
+      "The configuration version a kiosk reads; the newest if left out",
+    ),
+});
+export type KioskConfigQuery = z.infer<typeof KioskConfigQuery>;

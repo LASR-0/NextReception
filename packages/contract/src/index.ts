@@ -29,6 +29,7 @@ export {
   KioskCheckInButton,
   KioskChoiceField,
   KioskConfig,
+  KioskConfigQuery,
   KioskCourier,
   KioskDeliveryButton,
   KioskDepartment,

@@ -5,6 +5,7 @@ import type { SyncRunner } from "../hrt/runner.js";
 import { buttonRoutes } from "./buttons.js";
 import { departmentRoutes } from "./departments.js";
 import { hrtSyncRoutes } from "./hrt-sync.js";
+import { kioskConfigRoutes } from "./kiosk-config.js";
 import { meRoutes } from "./me.js";
 import { organisationRoutes } from "./organisation.js";
 import { peopleRoutes } from "./people.js";
@@ -30,5 +31,6 @@ export function apiRoutes({
   router.use(buttonRoutes(db));
   router.use(peopleRoutes(db));
   router.use(departmentRoutes(db));
+  router.use(kioskConfigRoutes(db, branding));
   return router;
 }
