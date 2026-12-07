@@ -9,7 +9,7 @@ Last updated: 7 Dec 2026
 ## Now
 
 - **Brief:** 3, visitors and visits, device pairing and kiosk tokens, photos (`handover/briefs/03-visitors-visits-devices-photos.md`, local). Section 8 settled with Luke on 7 Dec (D63 to D80), the commit map agreed the same day.
-- **Step:** A1 to A4 done; A5 next.
+- **Step:** package A done (A1 to A5); B1 next.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed), lead 5 (who answers for the 8 departments with no linked HRT manager), the list of choices to confirm (log, 7 Dec), D58's SF Symbols.
 - **Also due:** Node 26.14.0 as one change (D41), from 10:20 AEST on 8 Dec, when both the release (30 Nov 23:01 UTC) and its `node:26.14.0-trixie-slim` image (1 Dec 00:20 UTC) are 7 days old.
 
@@ -297,7 +297,7 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 | A2 | StoredFile | done `48f598c` |
 | A3 | Visitor, Visit and VisitAnswer with their enums; links to a button, question or courier become null when it's deleted (D67, D68); the sign-in key unique per device (D76); deleting a site with visits refused (C3) | done `a2a024d` |
 | A4 | Configuration: `isActive` on questions, the site's working day end (D79), new sites' `returningVisitorDays` 183 (D64) | done `634dbcf` |
-| A5 | Settings `VISIT_RETENTION_DAYS`, `PHOTO_RETENTION_DAYS`, `DEVICE_ONLINE_MINUTES`; configuration `WARDEN_EMAILS`, `SUPER_USER_EMAILS` | |
+| A5 | Settings `VISIT_RETENTION_DAYS`, `PHOTO_RETENTION_DAYS`, `DEVICE_ONLINE_MINUTES`; configuration `WARDEN_EMAILS`, `SUPER_USER_EMAILS` | done `9f49887` |
 
 ### B. Rules
 
@@ -444,3 +444,4 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 - 7 Dec 2026: A2 committed (`48f598c`): StoredFile. Chosen: `StoredFileKind` has only VISITOR_PHOTO until uploads (D44), and stays out of the contract (files are served by route, so the kind is never sent); the enum check now names such API-only enums. `path` unique, `deleteAfter` indexed for brief 7's job.
 - 7 Dec 2026: A3 committed (`a2a024d`): Visitor, Visit, VisitAnswer, and `site_has_visits`. Added to the data model, for Luke to confirm: `Visit.buttonLabel` beside `buttonName` (the internal name is for the log, and the kiosk's signed-in list may only show the label); `Visit.courierName` (the brief's courier snapshot); `VisitAnswer.position` (the order asked); `signInKey` (D76). Links that clear on delete: button, question, courier, photo, returning visitor; links that refuse a delete: site, device, person, department. Answers must be deleted before their visit (brief 7's job), as everywhere else nothing cascades. A site with returning visitors but no visits left is refused as well, since nothing but retention can clear them; that check comes first in the site delete, as an admin can't act on it.
 - 7 Dec 2026: A4 committed (`634dbcf`): `Site.workdayEndsAt` (optional, in settings, PATCH, the site response and the setup file, where a file without it gets none so older files import), `ButtonField.isActive` (a database default of on, so existing questions are on; brief 3's B1 gives it meaning), and new sites' `returningVisitorDays` 183. Existing sites keep their value; Luke's files set it themselves. Chosen, for Luke to confirm: no rule that the working day ends before the end-of-day sign-out (a later working day end just never applies, as the sign-out comes first). The ButtonField rebuild was checked by hand, as A6's was: rows, ids and an answer's link kept, no foreign key broken.
+- 7 Dec 2026: A5 committed (`9f49887`): `VISIT_RETENTION_DAYS` (365), `PHOTO_RETENTION_DAYS` (183), `DEVICE_ONLINE_MINUTES` (3) in the Setting list, with `readNumberSetting`; `WARDEN_EMAILS` and `SUPER_USER_EMAILS`, optional, in configuration, `.env.example` and the runbook. Limits chosen, for Luke to confirm: retention 1 to 3650 days; the online threshold 2 to 60 minutes (2 at least, so one late check-in doesn't show a device offline).
