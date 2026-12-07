@@ -885,6 +885,87 @@
           "locationId"
         ],
         "additionalProperties": false
+      },
+      "UpdateSiteRequest": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "An IANA time zone name",
+            "example": "Australia/Brisbane"
+          },
+          "endOfDaySignOut": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "A local time of day, 24-hour HH:MM",
+            "example": "17:30"
+          },
+          "signOutReminderAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "A local time of day, 24-hour HH:MM",
+            "example": "17:30"
+          },
+          "welcomeText": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "buttonScreenText": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "layout": {
+            "$ref": "#/components/schemas/HomeLayout"
+          },
+          "startButtonLabel": {
+            "type": "string",
+            "maxLength": 30
+          },
+          "themeMode": {
+            "$ref": "#/components/schemas/ThemeMode"
+          },
+          "collectionNotice": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "returningVisitorDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "showSignOutButton": {
+            "type": "boolean",
+            "description": "Can only be turned off while the site has an active SIGN_OUT button (rule needs_a_way_to_sign_out)"
+          },
+          "wakeEnabled": {
+            "type": "boolean"
+          },
+          "idleTimeoutSeconds": {
+            "type": "integer",
+            "enum": [
+              30,
+              60,
+              120
+            ]
+          },
+          "receptionPhone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20
+          }
+        },
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -1232,6 +1313,167 @@
           },
           "409": {
             "description": "The location already has a site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites/{id}": {
+      "get": {
+        "operationId": "getSite",
+        "summary": "A site's settings",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The site's id"
+            },
+            "required": true,
+            "description": "The site's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Site"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No site has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateSite",
+        "summary": "Change a site's settings",
+        "description": "Only the fields sent change. A change records one audit event; one that changes nothing records none.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The site's id"
+            },
+            "required": true,
+            "description": "The site's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSiteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The site, as saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Site"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field breaks a rule, or the change would leave no way to sign out (see details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No site has that id",
             "content": {
               "application/json": {
                 "schema": {

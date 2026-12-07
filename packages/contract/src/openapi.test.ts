@@ -39,6 +39,7 @@ describe("the OpenAPI document", () => {
       "SiteLocation",
       "SiteSummary",
       "ThemeMode",
+      "UpdateSiteRequest",
     ]);
   });
 
@@ -57,6 +58,13 @@ describe("the OpenAPI document", () => {
       ...ref("CreateSiteRequest"),
     });
     expect(sites?.post?.responses?.["201"]).toMatchObject(ref("Site"));
+    const site = doc.paths?.["/api/sites/{id}"];
+    expect(site?.get?.responses?.["200"]).toMatchObject(ref("Site"));
+    expect(site?.patch?.requestBody).toMatchObject(ref("UpdateSiteRequest"));
+    expect(site?.patch?.responses?.["200"]).toMatchObject(ref("Site"));
+    expect(site?.patch?.parameters).toMatchObject([
+      { name: "id", in: "path", required: true, schema: { type: "integer" } },
+    ]);
     expect(Object.keys(sites?.post?.responses ?? {}).sort()).toEqual([
       "201",
       "400",

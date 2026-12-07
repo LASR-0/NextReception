@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { HomeLayout, ThemeMode } from "./kiosk-enums.js";
 import { IDLE_TIMEOUT_SECONDS } from "./kiosk-config.js";
-import { integerChoice, TimeOfDay } from "./shared.js";
+import { integerChoice, plainText, TimeOfDay, TimeZone } from "./shared.js";
 
 // Kiosk sites, for admins (brief 2, C). A site is one HRT location with a
 // reception iPad.
@@ -89,3 +89,60 @@ export const CreateSiteRequest = z
   })
   .meta({ id: "CreateSiteRequest" });
 export type CreateSiteRequest = z.infer<typeof CreateSiteRequest>;
+
+// The length limits on a site's text, in characters, after trimming. Sized
+// for where each is shown: one line on the kiosk, except the notice.
+export const SITE_TEXT_LIMITS = {
+  displayName: 60,
+  welcomeText: 80,
+  buttonScreenText: 120,
+  startButtonLabel: 30,
+  collectionNotice: 2000,
+  receptionPhone: 20,
+} as const;
+
+// A phone number as people write it: digits, spaces, brackets and dashes,
+// with an optional + first, and 6 to 15 digits in all.
+const PhoneNumber = plainText({ max: SITE_TEXT_LIMITS.receptionPhone }).refine(
+  (value) => {
+    const digits = value.replace(/\D/g, "").length;
+    return /^\+?[\d ()-]+$/.test(value) && digits >= 6 && digits <= 15;
+  },
+  {
+    error:
+      "A phone number has 6 to 15 digits, with spaces, brackets or dashes if you like, e.g. 07 1234 5678.",
+    params: { rule: "phone_number" },
+  },
+);
+
+// PATCH /api/sites/:id: the settings to change, each optional; anything left
+// out stays as it is. Text is trimmed; a field that can be off or empty
+// (the reminder, the reception phone) is cleared with null.
+export const UpdateSiteRequest = z
+  .strictObject({
+    displayName: plainText({ max: SITE_TEXT_LIMITS.displayName }).min(1),
+    timezone: TimeZone,
+    endOfDaySignOut: TimeOfDay,
+    signOutReminderAt: TimeOfDay.nullable(),
+    welcomeText: plainText({ max: SITE_TEXT_LIMITS.welcomeText }),
+    buttonScreenText: plainText({ max: SITE_TEXT_LIMITS.buttonScreenText }),
+    layout: HomeLayout,
+    startButtonLabel: plainText({ max: SITE_TEXT_LIMITS.startButtonLabel }),
+    themeMode: ThemeMode,
+    collectionNotice: plainText({
+      max: SITE_TEXT_LIMITS.collectionNotice,
+      multiline: true,
+    }),
+    returningVisitorDays: z.number().int().min(1).max(365),
+    showSignOutButton: z
+      .boolean()
+      .describe(
+        "Can only be turned off while the site has an active SIGN_OUT button (rule needs_a_way_to_sign_out)",
+      ),
+    wakeEnabled: z.boolean(),
+    idleTimeoutSeconds: integerChoice(IDLE_TIMEOUT_SECONDS),
+    receptionPhone: PhoneNumber.nullable(),
+  })
+  .partial()
+  .meta({ id: "UpdateSiteRequest" });
+export type UpdateSiteRequest = z.infer<typeof UpdateSiteRequest>;

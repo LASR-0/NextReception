@@ -19,7 +19,8 @@ import { apiRoutes } from "./index.js";
 
 const config: Config = {
   port: 0,
-  bodyLimitBytes: 1024,
+  // The default limit, so a request as large as a site allows fits.
+  bodyLimitBytes: 102_400,
   logLevel: "error",
   databaseFile: "/unused.db",
   authEmailHeader: "x-user-email",
@@ -91,9 +92,10 @@ const request = (
   {
     email = "admin@example.org",
     headers = {},
-  }: { email?: string; headers?: Record<string, string> } = {},
+    path = "/api/sites",
+  }: { email?: string; headers?: Record<string, string>; path?: string } = {},
 ) =>
-  fetch(`${base}/api/sites`, {
+  fetch(`${base}${path}`, {
     method,
     headers: {
       "X-Proxy-Secret": config.proxySecret,
@@ -261,6 +263,325 @@ describe("GET /api/sites", () => {
     const response = await request("GET", undefined, {
       email: "staff@example.org",
     });
+    expect(response.status).toBe(403);
+  });
+});
+
+// A new site at a new location, as an admin makes one.
+let nextSite = 0;
+async function newSite(): Promise<Site> {
+  nextSite += 1;
+  const location = await addLocation(`Example Site ${String(nextSite)}`);
+  return Site.parse(await (await create(location.id)).json());
+}
+const siteRequest = (
+  id: number | string,
+  method = "GET",
+  body?: unknown,
+  options: { email?: string; headers?: Record<string, string> } = {},
+) => request(method, body, { ...options, path: `/api/sites/${String(id)}` });
+const patch = (
+  id: number,
+  body: unknown,
+  options?: { email?: string; headers?: Record<string, string> },
+) => siteRequest(id, "PATCH", body, options);
+
+const addSignOutButton = (siteId: number, isActive = true) =>
+  db.button.create({
+    data: {
+      siteId,
+      type: "SIGN_OUT",
+      internalName: "Sign out",
+      label: "Sign out",
+      position: 0,
+      isActive,
+      thanksHeader: "Goodbye",
+      thanksBody: "Thanks for visiting.",
+      returningVisitors: false,
+    },
+  });
+
+// What a refused change must leave: the site as it was, and no audit event.
+async function siteUnchanged(id: number, change: () => Promise<Response>) {
+  const before = [
+    await db.site.findUnique({ where: { id } }),
+    await db.auditEvent.count(),
+  ];
+  const response = await change();
+  expect([
+    await db.site.findUnique({ where: { id } }),
+    await db.auditEvent.count(),
+  ]).toEqual(before);
+  return response;
+}
+
+describe("GET /api/sites/:id", () => {
+  test("gives a site with every setting", async () => {
+    const site = await newSite();
+    const response = await siteRequest(site.id);
+    expect(response.status).toBe(200);
+    expect(Site.parse(await response.json())).toEqual(site);
+  });
+
+  test.each(["999999", "abc", "0", "-1", "1.5", "2147483648", "99999999999"])(
+    "answers 404 for a site id of %s",
+    async (id) => {
+      const response = await siteRequest(id);
+      expect(response.status).toBe(404);
+      expect(await errorOf(response)).toMatchObject({
+        code: "not_found",
+        message: "There's no site with that id.",
+      });
+    },
+  );
+
+  test("refuses a staff member who isn't an admin", async () => {
+    const site = await newSite();
+    const response = await siteRequest(site.id, "GET", undefined, {
+      email: "staff@example.org",
+    });
+    expect(response.status).toBe(403);
+  });
+});
+
+describe("PATCH /api/sites/:id", () => {
+  test("changes only the fields sent, trimmed, and records one audit event", async () => {
+    const site = await newSite();
+    const before = await db.auditEvent.count();
+    const response = await patch(site.id, {
+      displayName: "  Example Front  ",
+      timezone: "Australia/Perth",
+      endOfDaySignOut: "18:00",
+      signOutReminderAt: "16:30",
+      collectionNotice: "We collect your name.\r\nWe keep it 90 days.",
+      idleTimeoutSeconds: 120,
+      receptionPhone: "08 1234 5678",
+    });
+    expect(response.status).toBe(200);
+    const saved = Site.parse(await response.json());
+    expect(saved).toEqual({
+      ...site,
+      displayName: "Example Front",
+      timezone: "Australia/Perth",
+      endOfDaySignOut: "18:00",
+      signOutReminderAt: "16:30",
+      collectionNotice: "We collect your name.\nWe keep it 90 days.",
+      idleTimeoutSeconds: 120,
+      receptionPhone: "08 1234 5678",
+    });
+    expect(Site.parse(await (await siteRequest(site.id)).json())).toEqual(
+      saved,
+    );
+
+    const events = await db.auditEvent.findMany({ orderBy: { id: "asc" } });
+    expect(events).toHaveLength(before + 1);
+    expect(events.at(-1)).toMatchObject({
+      actor: "admin@example.org",
+      action: "site.updated",
+      entity: "Site",
+      entityId: String(site.id),
+      summary:
+        'Site "Example Front" changed: displayName, timezone, endOfDaySignOut, signOutReminderAt, collectionNotice, idleTimeoutSeconds, receptionPhone',
+    });
+  });
+
+  test("clears the reminder and the phone with null", async () => {
+    const site = await newSite();
+    await patch(site.id, {
+      signOutReminderAt: "16:30",
+      receptionPhone: "07 1234 5678",
+    });
+    const saved = Site.parse(
+      await (
+        await patch(site.id, { signOutReminderAt: null, receptionPhone: null })
+      ).json(),
+    );
+    expect(saved).toMatchObject({
+      signOutReminderAt: null,
+      receptionPhone: null,
+    });
+  });
+
+  test("records nothing for a change that changes nothing", async () => {
+    const site = await newSite();
+    const response = await siteUnchanged(site.id, () =>
+      patch(site.id, {
+        displayName: site.displayName,
+        endOfDaySignOut: site.endOfDaySignOut,
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(
+      await siteUnchanged(site.id, () => patch(site.id, {})),
+    ).toHaveProperty("status", 200);
+  });
+
+  test.each([
+    [
+      "a time of day of 25:00",
+      { endOfDaySignOut: "25:00" },
+      "endOfDaySignOut",
+      "time_of_day",
+    ],
+    [
+      "a time of day of 9am",
+      { signOutReminderAt: "9am" },
+      "signOutReminderAt",
+      "time_of_day",
+    ],
+    [
+      "an unknown time zone",
+      { timezone: "Australia/Atlantis" },
+      "timezone",
+      "time_zone",
+    ],
+    [
+      "a UTC offset for a time zone",
+      { timezone: "+10:00" },
+      "timezone",
+      "time_zone",
+    ],
+    ["an empty name", { displayName: "   " }, "displayName", "too_short"],
+    [
+      "a name too long",
+      { displayName: "a".repeat(61) },
+      "displayName",
+      "too_long",
+    ],
+    [
+      "a line break in a one-line text",
+      { welcomeText: "Hi\nthere" },
+      "welcomeText",
+      "line_break",
+    ],
+    [
+      "a control character",
+      { startButtonLabel: "Go\u0007" },
+      "startButtonLabel",
+      "control_character",
+    ],
+    [
+      "an invisible character",
+      { buttonScreenText: "Hi\u202E" },
+      "buttonScreenText",
+      "invisible_character",
+    ],
+    [
+      "a notice too long",
+      { collectionNotice: "a".repeat(2001) },
+      "collectionNotice",
+      "too_long",
+    ],
+    [
+      "an idle time not offered",
+      { idleTimeoutSeconds: 45 },
+      "idleTimeoutSeconds",
+      "not_allowed",
+    ],
+    [
+      "no days for returning visitors",
+      { returningVisitorDays: 0 },
+      "returningVisitorDays",
+      "too_small",
+    ],
+    [
+      "a phone number with letters",
+      { receptionPhone: "call reception" },
+      "receptionPhone",
+      "phone_number",
+    ],
+    [
+      "a layout that doesn't exist",
+      { layout: "SIDEWAYS" },
+      "layout",
+      "not_allowed",
+    ],
+    [
+      "moving the site to another location",
+      { locationId: 1 },
+      "locationId",
+      "unknown_field",
+    ],
+  ])("refuses %s, naming the field", async (_case, body, path, rule) => {
+    const site = await newSite();
+    const response = await siteUnchanged(site.id, () => patch(site.id, body));
+    expect(response.status).toBe(400);
+    expect((await errorOf(response)).details).toEqual([{ path, rule }]);
+  });
+
+  test("names every problem at once", async () => {
+    const site = await newSite();
+    const response = await siteUnchanged(site.id, () =>
+      patch(site.id, {
+        displayName: "Example Good",
+        endOfDaySignOut: "9am",
+        timezone: "Nowhere/Place",
+      }),
+    );
+    expect((await errorOf(response)).details).toEqual([
+      { path: "timezone", rule: "time_zone" },
+      { path: "endOfDaySignOut", rule: "time_of_day" },
+    ]);
+  });
+
+  describe("keeps a way to sign out (D46)", () => {
+    test("refuses hiding the home screen's sign-out with no Sign out button", async () => {
+      const site = await newSite();
+      const response = await siteUnchanged(site.id, () =>
+        patch(site.id, { showSignOutButton: false, welcomeText: "Hello" }),
+      );
+      expect(response.status).toBe(400);
+      expect(await errorOf(response)).toMatchObject({
+        message:
+          "Visitors need a way to sign out. Add a Sign out button before hiding the one on the home screen.",
+        details: [
+          { path: "showSignOutButton", rule: "needs_a_way_to_sign_out" },
+        ],
+      });
+    });
+
+    test("refuses it when the Sign out button is inactive", async () => {
+      const site = await newSite();
+      await addSignOutButton(site.id, false);
+      const response = await siteUnchanged(site.id, () =>
+        patch(site.id, { showSignOutButton: false }),
+      );
+      expect(response.status).toBe(400);
+    });
+
+    test("allows it while an active Sign out button is there", async () => {
+      const site = await newSite();
+      await addSignOutButton(site.id);
+      const response = await patch(site.id, { showSignOutButton: false });
+      expect(response.status).toBe(200);
+      expect(Site.parse(await response.json()).showSignOutButton).toBe(false);
+    });
+  });
+
+  test("answers 404 for a site that doesn't exist, saving nothing", async () => {
+    const before = await db.auditEvent.count();
+    const response = await patch(999_999, { welcomeText: "Hi" });
+    expect(response.status).toBe(404);
+    expect(await db.auditEvent.count()).toBe(before);
+  });
+
+  test("refuses a staff member who isn't an admin", async () => {
+    const site = await newSite();
+    const response = await siteUnchanged(site.id, () =>
+      patch(site.id, { welcomeText: "Hi" }, { email: "staff@example.org" }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  test("refuses a change from another site (CSRF)", async () => {
+    const site = await newSite();
+    const response = await siteUnchanged(site.id, () =>
+      patch(
+        site.id,
+        { welcomeText: "Hi" },
+        { headers: { "Sec-Fetch-Site": "cross-site" } },
+      ),
+    );
     expect(response.status).toBe(403);
   });
 });

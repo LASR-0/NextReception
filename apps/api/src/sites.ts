@@ -1,4 +1,9 @@
-import type { Site, SiteList, SiteLocation } from "@nextreception/contract";
+import type {
+  Site,
+  SiteList,
+  SiteLocation,
+  UpdateSiteRequest,
+} from "@nextreception/contract";
 import { recordAudit } from "./audit.js";
 import type { Database } from "./db.js";
 import { HttpError } from "./errors.js";
@@ -154,3 +159,70 @@ const isUniqueViolation = (error: unknown) =>
   error !== null &&
   "code" in error &&
   error.code === "P2002";
+
+const noSite = () =>
+  new HttpError("not_found", "There's no site with that id.");
+
+// One site with every setting.
+export async function getSite(db: Database, id: number): Promise<Site> {
+  const site = await db.site.findUnique({
+    where: { id },
+    include: { location: true },
+  });
+  if (site === null) throw noSite();
+  return toSite(site);
+}
+
+// Changes the settings sent, with the rules no single field can check, and
+// records one audit event naming the fields that changed. Sending what's
+// already saved changes nothing and records nothing. Two admins saving at
+// once: the last save wins, and the log shows both (D53).
+export async function updateSite(
+  db: Database,
+  id: number,
+  update: UpdateSiteRequest,
+  actor: string,
+): Promise<Site> {
+  return db.$transaction(async (tx) => {
+    const site = await tx.site.findUnique({
+      where: { id },
+      include: { location: true },
+    });
+    if (site === null) throw noSite();
+
+    const changed = (Object.keys(update) as (keyof UpdateSiteRequest)[]).filter(
+      (field) => update[field] !== site[field],
+    );
+    if (changed.length === 0) return toSite(site);
+
+    // A site keeps at least one way to sign out (D46): the home screen's
+    // button, or an active SIGN_OUT button.
+    if (changed.includes("showSignOutButton") && !update.showSignOutButton) {
+      const signOutButtons = await tx.button.count({
+        where: { siteId: id, type: "SIGN_OUT", isActive: true },
+      });
+      if (signOutButtons === 0) {
+        throw new HttpError(
+          "bad_request",
+          "Visitors need a way to sign out. Add a Sign out button before hiding the one on the home screen.",
+          [{ path: "showSignOutButton", rule: "needs_a_way_to_sign_out" }],
+        );
+      }
+    }
+
+    const saved = await tx.site.update({
+      where: { id },
+      data: Object.fromEntries(changed.map((field) => [field, update[field]])),
+      include: { location: true },
+    });
+    await recordAudit(tx, {
+      actor,
+      action: "site.updated",
+      entity: "Site",
+      entityId: id,
+      summary: `Site "${saved.displayName}" changed: ${changed.join(", ")}`,
+      details: { fields: changed.join(", ") },
+    });
+    return toSite(saved);
+  });
+}

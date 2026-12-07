@@ -7,8 +7,13 @@ import { HrtSyncStatus } from "./schemas/hrt-sync.js";
 import { KioskConfig } from "./schemas/kiosk-config.js";
 import { Me } from "./schemas/me.js";
 import { Organisation } from "./schemas/organisation.js";
-import { CreateSiteRequest, Site, SiteList } from "./schemas/site.js";
-import type { z } from "zod";
+import {
+  CreateSiteRequest,
+  Site,
+  SiteList,
+  UpdateSiteRequest,
+} from "./schemas/site.js";
+import { z } from "zod";
 
 // Builds the OpenAPI document from the schemas. Only the generator and the
 // tests import this module, so the API never loads zod-to-openapi.
@@ -168,6 +173,51 @@ export function buildOpenApiDocument(): OpenApiDocument {
         description: "The location already has a site",
         content: json(ErrorResponse),
       },
+      ...errorResponses,
+    },
+  });
+
+  const siteId = z.object({
+    id: z.number().int().positive().describe("The site's id"),
+  });
+  const noSite = {
+    404: { description: "No site has that id", content: json(ErrorResponse) },
+  };
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/sites/{id}",
+    operationId: "getSite",
+    summary: "A site's settings",
+    request: { params: siteId },
+    responses: {
+      200: { description: "The site", content: json(Site) },
+      ...adminOnly,
+      ...noSite,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "patch",
+    path: "/api/sites/{id}",
+    operationId: "updateSite",
+    summary: "Change a site's settings",
+    description:
+      "Only the fields sent change. A change records one audit event; one that changes nothing records none.",
+    request: {
+      params: siteId,
+      body: { required: true, content: json(UpdateSiteRequest) },
+    },
+    responses: {
+      200: { description: "The site, as saved", content: json(Site) },
+      400: {
+        description:
+          "A field breaks a rule, or the change would leave no way to sign out (see details)",
+        content: json(ErrorResponse),
+      },
+      ...adminOnly,
+      ...noSite,
       ...errorResponses,
     },
   });

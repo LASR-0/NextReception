@@ -37,9 +37,11 @@ export { Organisation } from "./schemas/organisation.js";
 export {
   CreateSiteRequest,
   Site,
+  SITE_TEXT_LIMITS,
   SiteList,
   SiteLocation,
   SiteSummary,
+  UpdateSiteRequest,
 } from "./schemas/site.js";
 export {
   integerChoice,

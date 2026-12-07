@@ -18,6 +18,7 @@ export const AUDIT_ACTIONS = [
   "hrt.sync.failed",
   // Kiosk configuration (brief 2): one event per change, by an admin.
   "site.created",
+  "site.updated",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
