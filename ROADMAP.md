@@ -8,9 +8,15 @@ Last updated: 7 Dec 2026
 
 ## Now
 
-- **Brief:** 1, scaffold, API skeleton, auth and HRT sync (`handover/briefs/01-scaffold-api-auth-hrt-sync.md`)
-- **Step:** work packages A to F built. E's code is done; its checks against the real HRT need the real key
-- **Next:** brief 1's local checks against the real HRT are done (3 Dec) but for Luke looking up 5 preferred-name people with no HRT login (lead 12, optional: 47 of 50 logins already match); the on-server acceptance checks wait for the deployment (runbook). **Brief 2** (sites, kiosk buttons, questions, department contacts; `handover/briefs/02-sites-buttons-questions-contacts.md`, local): section 8 confirmed by Luke on 3 Dec (D43 to D55); lead 1 checked 3 Dec (D56 unions, D57 config built for the kiosk's version); the commit map below drafted 3 Dec, agreed by Luke on 3 Dec with all four proposals; work package A (schema, A5 added for D59 and A6 for D61, both done 7 Dec), work package B done; lead 3 checked 3 Dec (D58), with D59 (publish) and D60 (descriptions required) from the designs; every package of the commit map (A to F) done 7 Dec; left: the real sites set up with Luke (lead 4) and the on-server checks Also due: Node 26.14.0 as one change (D41), from 10:20 AEST on 8 Dec, when both the release (30 Nov 23:01 UTC) and its `node:26.14.0-trixie-slim` image (1 Dec 00:20 UTC) are 7 days old
+- **Brief:** 2, sites, kiosk buttons, questions and department contacts (`handover/briefs/02-sites-buttons-questions-contacts.md`, local). Section 8 confirmed by Luke on 3 Dec (D43 to D55), the commit map agreed the same day.
+- **Step:** every package of the commit map (A to F) built and committed by 7 Dec; the log below has each commit and the choices made in it.
+- **Next, with Luke:**
+  - Lead 4: both real sites set up from his files with `site-setup` (runbook, "Setting a site up"), published, and their `KioskConfig` read back; then the on-server checks once deployed. Brief 1's on-server checks wait for the deployment too, and lead 12's 5 preferred-name people are his to look up (optional).
+  - Lead 5: who answers for the 8 active departments with no linked HRT manager (names given in chat on 7 Dec; until then, the button's fallback group).
+  - To confirm, each chosen where no decision said (details in the log, 7 Dec): the text and list limits (C2, D1, E2, D5); the LOGO_TEXT and LIGHT defaults; D1's added rules; whether a reminder must come before the end-of-day sign-out; a whole button save always recording an event; copying within a site and copying inactive recipients (D4); the people search's matching and order (D5); E1's flat list; F1's fallbacks for newer values; departments by name in setup files (F2); F3's `add` command and no-op imports; F5's discard putting deleted rows back with their ids.
+  - D58: the SF Symbol names, in the SF Symbols app on the Mac.
+  - Then brief 3, to be written.
+- **Also due:** Node 26.14.0 as one change (D41), from 10:20 AEST on 8 Dec, when both the release (30 Nov 23:01 UTC) and its `node:26.14.0-trixie-slim` image (1 Dec 00:20 UTC) are 7 days old.
 
 ## Waiting on Luke
 
