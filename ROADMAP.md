@@ -9,7 +9,7 @@ Last updated: 7 Dec 2026
 ## Now
 
 - **Brief:** 3, visitors and visits, device pairing and kiosk tokens, photos (`handover/briefs/03-visitors-visits-devices-photos.md`, local). Section 8 settled with Luke on 7 Dec (D63 to D80), the commit map agreed the same day.
-- **Step:** packages A and B done (A1 to A5, B1, B2); C1 next.
+- **Step:** packages A and B done, and C1; C2 next.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed), lead 5 (who answers for the 8 departments with no linked HRT manager), the list of choices to confirm (log, 7 Dec), D58's SF Symbols.
 - **Also due:** Node 26.14.0 as one change (D41), from 10:20 AEST on 8 Dec, when both the release (30 Nov 23:01 UTC) and its `node:26.14.0-trixie-slim` image (1 Dec 00:20 UTC) are 7 days old.
 
@@ -310,7 +310,7 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 
 | # | Commit | Status |
 | --- | --- | --- |
-| C1 | The rate limiter (D72) | |
+| C1 | The rate limiter (D72) | done `023764e` |
 | C2 | Admin device routes: list with status, add (code), pair again, rename, unpair, delete (D70), each audited | |
 | C3 | Kiosk pairing with the guessing limit (D71); the token check on `/api/kiosk` replacing the reserved refusal | |
 | C4 | The one-minute check-in | |
@@ -447,3 +447,4 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 - 7 Dec 2026: A5 committed (`9f49887`): `VISIT_RETENTION_DAYS` (365), `PHOTO_RETENTION_DAYS` (183), `DEVICE_ONLINE_MINUTES` (3) in the Setting list, with `readNumberSetting`; `WARDEN_EMAILS` and `SUPER_USER_EMAILS`, optional, in configuration, `.env.example` and the runbook. Limits chosen, for Luke to confirm: retention 1 to 3650 days; the online threshold 2 to 60 minutes (2 at least, so one late check-in doesn't show a device offline).
 - 7 Dec 2026: B1 committed (`920a851`): a question's `isActive` in saves, responses, copies and setup files (on if left out, so existing files import). Chosen, for Luke to confirm: every rule about what a button asks counts only questions that are on, including "only on" rules, so a switched-off host question can sit on a notify button, or a question on a sign-out button, until someone switches it on; a question's own shape (a choice's answers, ids listed twice) is checked either way. A switched-off question of a newer type no longer keeps its button from an older kiosk (D57).
 - 7 Dec 2026: B2 committed (`fb8e749`): a DELIVERY button may ask the host question, with its own scope (D66). New rules `host_question_needs_scope` and `recipient_courier_needs_host_question`; `host_scope_only_on_check_in` and `host_question_only_on_check_in` renamed `..._on_check_in_or_delivery` (nothing outside the API used the names yet). `KioskDeliveryButton.hostScope` is optional, there only when the button asks the question; a delivery button whose scope is newer than the kiosk is left out (D57). Chosen, for Luke to confirm: a delivery button may keep a scope with no host question (harmless; it's not sent). **Setup files:** a delivery button with an active courier going to the recipient and no host question is now refused on import, so Luke's site files need the question added for such couriers (lead 4).
+- 7 Dec 2026: C1 committed: `rate-limit.ts`, a token bucket per key and limit, with `KIOSK_LIMITS` (D72) and a `too_many_requests` (429) error code with Retry-After. Chosen, for Luke to confirm: every kiosk route counts against the 300 a minute as well as its own limit; a request refused by one limit still uses up the others; one warn line per burst, naming the limit and never the device; counts live in memory, so a restart forgets them.
