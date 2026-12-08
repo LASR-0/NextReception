@@ -1,5 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { ErrorResponse, Me, Organisation } from "./index.js";
+import {
+  AddDeviceRequest,
+  DEVICE_NAME_MAX,
+  DevicePairingCode,
+  ErrorResponse,
+  Me,
+  Organisation,
+  RenameDeviceRequest,
+} from "./index.js";
 
 describe("ErrorResponse", () => {
   test("accepts a known code with a message and request id", () => {
@@ -49,5 +57,40 @@ describe("Organisation", () => {
     expect(Organisation.safeParse({ name: "", logoUrl: null }).success).toBe(
       false,
     );
+  });
+});
+
+describe("AddDeviceRequest and RenameDeviceRequest", () => {
+  test("trim the name, and take one up to the limit", () => {
+    expect(
+      AddDeviceRequest.parse({ siteId: 1, name: "  Front desk " }),
+    ).toEqual({ siteId: 1, name: "Front desk" });
+    const longest = "a".repeat(DEVICE_NAME_MAX);
+    expect(RenameDeviceRequest.parse({ name: longest })).toEqual({
+      name: longest,
+    });
+  });
+
+  test("refuse an empty, long or two-line name, and fields they don't list", () => {
+    for (const name of ["", "   ", "a".repeat(DEVICE_NAME_MAX + 1), "a\nb"]) {
+      expect(RenameDeviceRequest.safeParse({ name }).success).toBe(false);
+    }
+    expect(
+      RenameDeviceRequest.safeParse({ name: "Front desk", siteId: 2 }).success,
+    ).toBe(false);
+    expect(AddDeviceRequest.safeParse({ siteId: 0, name: "A" }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("DevicePairingCode", () => {
+  test("is six digits, leading zeros kept", () => {
+    const code = (pairingCode: string) =>
+      DevicePairingCode.shape.pairingCode.safeParse(pairingCode).success;
+    expect(code("012345")).toBe(true);
+    for (const wrong of ["12345", "1234567", "12345a", " 123456"]) {
+      expect(code(wrong)).toBe(false);
+    }
   });
 });

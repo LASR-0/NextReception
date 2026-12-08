@@ -34,6 +34,13 @@ export const AUDIT_ACTIONS = [
   "site.imported",
   "site.published",
   "site.discarded",
+  // Kiosk iPads (brief 3, C): one event per change, by an admin. Never the
+  // pairing code or the token.
+  "device.added",
+  "device.renamed",
+  "device.code_issued",
+  "device.unpaired",
+  "device.deleted",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

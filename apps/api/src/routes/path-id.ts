@@ -18,3 +18,4 @@ export function pathId(req: Request, missing: string, name = "id"): number {
 export const NO_SITE = "There's no site with that id.";
 export const NO_BUTTON = "There's no button with that id.";
 export const NO_DEPARTMENT = "There's no active department with that id.";
+export const NO_DEVICE = "There's no device with that id.";

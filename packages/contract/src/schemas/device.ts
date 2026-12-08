@@ -1,0 +1,120 @@
+import { z } from "zod";
+import { plainText } from "./shared.js";
+
+// Kiosk iPads, for admins (brief 3, C2). An admin adds a device to a site
+// and gets a six-digit code; the iPad exchanges it for a token (C3). A
+// device's life (D70): unpairing revokes its token and keeps the device;
+// "Pair again" gives it a new code; it can be deleted only while no visit
+// came from it.
+
+// The longest name a device can have, in characters, after trimming.
+export const DEVICE_NAME_MAX = 60;
+
+// A device's name: one line, shown in the dashboard and on visits.
+const DeviceName = plainText({ max: DEVICE_NAME_MAX })
+  .min(1)
+  .describe('What admins call it, e.g. "Front desk"');
+
+// Where a device stands with pairing. PAIRED: it has a token. CODE_WAITING:
+// a pairing code is waiting to be used and hasn't expired. UNPAIRED:
+// neither, because it was unpaired or its code expired unused.
+export const DevicePairing = z
+  .enum(["PAIRED", "CODE_WAITING", "UNPAIRED"])
+  .meta({ id: "DevicePairing" });
+export type DevicePairing = z.infer<typeof DevicePairing>;
+
+// The site a device belongs to, with its zone so times can be shown in it.
+export const DeviceSite = z
+  .object({
+    id: z.number().int(),
+    displayName: z.string(),
+    timezone: z.string().describe("The site's IANA time zone"),
+  })
+  .meta({ id: "DeviceSite" });
+export type DeviceSite = z.infer<typeof DeviceSite>;
+
+// One device, with what its check-ins last reported.
+export const Device = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    site: DeviceSite,
+    pairing: DevicePairing,
+    pairingExpiresAt: z.iso
+      .datetime()
+      .nullable()
+      .describe("When the waiting code expires; null unless CODE_WAITING"),
+    pairedAt: z.iso
+      .datetime()
+      .nullable()
+      .describe("When an iPad last paired with it; null if none ever has"),
+    revokedAt: z.iso
+      .datetime()
+      .nullable()
+      .describe("When its token was last revoked; null if it never was"),
+    isOnline: z
+      .boolean()
+      .describe(
+        "Paired, and checked in within the online threshold (DEVICE_ONLINE_MINUTES)",
+      ),
+    lastSeenAt: z.iso
+      .datetime()
+      .nullable()
+      .describe("Its last check-in; null if it hasn't checked in"),
+    batteryLevel: z
+      .number()
+      .min(0)
+      .max(1)
+      .nullable()
+      .describe("0 to 1, from its last check-in"),
+    isCharging: z.boolean().nullable(),
+    appVersion: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+  })
+  .meta({ id: "Device" });
+export type Device = z.infer<typeof Device>;
+
+// GET /api/devices: every device, at every site.
+export const DeviceList = z
+  .object({
+    devices: z.array(Device).describe("By site name, then device name"),
+    onlineMinutes: z
+      .number()
+      .int()
+      .describe(
+        "A device is online while it has checked in within this many minutes",
+      ),
+  })
+  .meta({ id: "DeviceList" });
+export type DeviceList = z.infer<typeof DeviceList>;
+
+// POST /api/devices: a new device at a site, waiting for an iPad.
+export const AddDeviceRequest = z
+  .strictObject({
+    siteId: z.number().int().positive(),
+    name: DeviceName,
+  })
+  .meta({ id: "AddDeviceRequest" });
+export type AddDeviceRequest = z.infer<typeof AddDeviceRequest>;
+
+// PATCH /api/devices/:id: a new name.
+export const RenameDeviceRequest = z
+  .strictObject({ name: DeviceName })
+  .meta({ id: "RenameDeviceRequest" });
+export type RenameDeviceRequest = z.infer<typeof RenameDeviceRequest>;
+
+// A device with its new pairing code, from adding it or pairing it again.
+// The code is shown this once: only its hash is kept.
+export const DevicePairingCode = z
+  .object({
+    device: Device,
+    pairingCode: z
+      .string()
+      .regex(/^\d{6}$/)
+      .describe(
+        "Six digits, to type on the iPad; it works once, until pairingExpiresAt",
+      ),
+    pairingExpiresAt: z.iso.datetime(),
+  })
+  .meta({ id: "DevicePairingCode" });
+export type DevicePairingCode = z.infer<typeof DevicePairingCode>;

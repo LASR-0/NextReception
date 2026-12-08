@@ -11,6 +11,7 @@ describe("the OpenAPI document", () => {
 
   test("names each schema as a component", () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
+      "AddDeviceRequest",
       "Button",
       "ButtonField",
       "ButtonFieldInput",
@@ -23,6 +24,11 @@ describe("the OpenAPI document", () => {
       "CourierInput",
       "CourierRouting",
       "CreateSiteRequest",
+      "Device",
+      "DeviceList",
+      "DevicePairing",
+      "DevicePairingCode",
+      "DeviceSite",
       "ErrorCode",
       "ErrorDetail",
       "ErrorResponse",
@@ -49,6 +55,7 @@ describe("the OpenAPI document", () => {
       "PersonSummary",
       "RecipientInput",
       "RecipientRole",
+      "RenameDeviceRequest",
       "ReorderButtonsRequest",
       "SaveButtonRequest",
       "SetDepartmentContactsRequest",
@@ -180,6 +187,42 @@ describe("the OpenAPI document", () => {
     const copy = doc.paths?.["/api/buttons/{id}/copy"]?.post;
     expect(copy?.requestBody).toMatchObject(ref("CopyButtonRequest"));
     expect(copy?.responses?.["201"]).toMatchObject(ref("Button"));
+  });
+
+  test("describes the device routes by reference to their schemas", () => {
+    const ref = (name: string) => ({
+      content: {
+        "application/json": {
+          schema: { $ref: `#/components/schemas/${name}` },
+        },
+      },
+    });
+    const all = doc.paths?.["/api/devices"];
+    const one = doc.paths?.["/api/devices/{id}"];
+    expect(all?.get?.responses?.["200"]).toMatchObject(ref("DeviceList"));
+    expect(all?.post?.requestBody).toMatchObject({
+      required: true,
+      ...ref("AddDeviceRequest"),
+    });
+    expect(all?.post?.responses?.["201"]).toMatchObject(
+      ref("DevicePairingCode"),
+    );
+    expect(one?.patch?.requestBody).toMatchObject(ref("RenameDeviceRequest"));
+    expect(one?.patch?.responses?.["200"]).toMatchObject(ref("Device"));
+    expect(Object.keys(one?.delete?.responses ?? {}).sort()).toEqual([
+      "204",
+      "401",
+      "403",
+      "404",
+      "409",
+      "500",
+    ]);
+    const again = doc.paths?.["/api/devices/{id}/pair-again"]?.post;
+    expect(again?.requestBody).toBeUndefined();
+    expect(again?.responses?.["200"]).toMatchObject(ref("DevicePairingCode"));
+    const unpair = doc.paths?.["/api/devices/{id}/unpair"]?.post;
+    expect(unpair?.requestBody).toBeUndefined();
+    expect(unpair?.responses?.["200"]).toMatchObject(ref("Device"));
   });
 
   test("describes GET /api/me by reference to the Me schema", () => {

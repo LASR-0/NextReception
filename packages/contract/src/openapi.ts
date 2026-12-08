@@ -14,6 +14,13 @@ import {
   SiteDepartment,
   SiteDepartmentList,
 } from "./schemas/department.js";
+import {
+  AddDeviceRequest,
+  Device,
+  DeviceList,
+  DevicePairingCode,
+  RenameDeviceRequest,
+} from "./schemas/device.js";
 import { ErrorResponse } from "./schemas/error.js";
 import { HrtSyncStatus } from "./schemas/hrt-sync.js";
 import { KioskConfig, KioskConfigQuery } from "./schemas/kiosk-config.js";
@@ -618,6 +625,127 @@ export function buildOpenApiDocument(): OpenApiDocument {
       ...adminOnly,
       ...noButton,
       ...lastWayToSignOut,
+      ...errorResponses,
+    },
+  });
+
+  // Brief 3: kiosk iPads (D70), admins only, each change audited. A
+  // pairing code is in the response that makes it, and nowhere else.
+  const deviceId = z.object({
+    id: z.number().int().positive().describe("The device's id"),
+  });
+  const noDevice = {
+    404: { description: "No device has that id", content: json(ErrorResponse) },
+  };
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/devices",
+    operationId: "listDevices",
+    summary: "Every kiosk iPad, with its pairing and what it last reported",
+    responses: {
+      200: { description: "The devices", content: json(DeviceList) },
+      ...adminOnly,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/devices",
+    operationId: "addDevice",
+    summary: "Add a device to a site, with a code to pair an iPad",
+    description:
+      "The code works once, for 10 minutes, and is shown only in this response.",
+    request: {
+      body: { required: true, content: json(AddDeviceRequest) },
+    },
+    responses: {
+      201: {
+        description: "The new device and its code",
+        content: json(DevicePairingCode),
+      },
+      400: {
+        description:
+          "The body isn't valid, or there's no site with that id (rule site_not_found)",
+        content: json(ErrorResponse),
+      },
+      ...adminOnly,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "patch",
+    path: "/api/devices/{id}",
+    operationId: "renameDevice",
+    summary: "Rename a device",
+    request: {
+      params: deviceId,
+      body: { required: true, content: json(RenameDeviceRequest) },
+    },
+    responses: {
+      200: { description: "The device, as saved", content: json(Device) },
+      400: {
+        description: "The name isn't valid (see details)",
+        content: json(ErrorResponse),
+      },
+      ...adminOnly,
+      ...noDevice,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/devices/{id}/pair-again",
+    operationId: "pairDeviceAgain",
+    summary: "A new pairing code for a device",
+    description:
+      "Revokes its token at once, if it has one, and replaces any code still waiting. The code works once, for 10 minutes, and is shown only in this response.",
+    request: { params: deviceId },
+    responses: {
+      200: {
+        description: "The device and its new code",
+        content: json(DevicePairingCode),
+      },
+      ...adminOnly,
+      ...noDevice,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/devices/{id}/unpair",
+    operationId: "unpairDevice",
+    summary: "Revoke a device's token, and any code waiting",
+    description:
+      "The iPad is refused from its next request. The device stays, to be paired again. Unpairing a device that isn't paired and has no code changes nothing.",
+    request: { params: deviceId },
+    responses: {
+      200: { description: "The device, unpaired", content: json(Device) },
+      ...adminOnly,
+      ...noDevice,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "delete",
+    path: "/api/devices/{id}",
+    operationId: "deleteDevice",
+    summary: "Delete a device no visit came from",
+    request: { params: deviceId },
+    responses: {
+      204: { description: "The device is deleted" },
+      ...adminOnly,
+      ...noDevice,
+      409: {
+        description:
+          "A visit came from the device (rule device_has_visits): unpair it instead",
+        content: json(ErrorResponse),
+      },
       ...errorResponses,
     },
   });

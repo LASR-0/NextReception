@@ -19,6 +19,16 @@ export {
   ReorderButtonsRequest,
   SaveButtonRequest,
 } from "./schemas/button.js";
+export {
+  AddDeviceRequest,
+  Device,
+  DEVICE_NAME_MAX,
+  DeviceList,
+  DevicePairing,
+  DevicePairingCode,
+  DeviceSite,
+  RenameDeviceRequest,
+} from "./schemas/device.js";
 export { ErrorCode, ErrorDetail, ErrorResponse } from "./schemas/error.js";
 export { HrtSyncStatus } from "./schemas/hrt-sync.js";
 export {
