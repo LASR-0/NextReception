@@ -254,6 +254,10 @@ const Environment = z.object({
   HRT_URL: z.preprocess(unsetIfEmpty, serviceUrl("HRT_URL")),
   HRT_API_KEY: z.preprocess(unsetIfEmpty, secret("HRT_API_KEY")),
 
+  // The folder for visitors' photos (photos.ts), the files volume in a
+  // container (compose.yaml sets it). Required: signing in takes photos.
+  FILES_DIR: z.preprocess(unsetIfEmpty, absolutePath("FILES_DIR")),
+
   // Optional: the folder for the daily backups (backup.ts), the backups
   // volume in a container (compose.yaml sets it). Unset, the API makes none.
   BACKUP_DIR: z.preprocess(unsetIfEmpty, absolutePath("BACKUP_DIR").optional()),
@@ -282,6 +286,7 @@ export interface Config {
   organisationName: string;
   organisationLogoFile: string | null;
   dashboardDir: string | null;
+  filesDir: string;
   hrtUrl: string;
   hrtApiKey: string;
   // Null when BACKUP_DIR is unset.
@@ -335,6 +340,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     organisationName: data.ORGANISATION_NAME,
     organisationLogoFile: data.ORGANISATION_LOGO_FILE ?? null,
     dashboardDir: data.DASHBOARD_DIR ?? null,
+    filesDir: data.FILES_DIR,
     hrtUrl: data.HRT_URL,
     hrtApiKey: data.HRT_API_KEY,
     backup:

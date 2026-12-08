@@ -19,9 +19,10 @@ The commands assume the checkout is at `/opt/nextreception` and that you run Doc
 
 ## How it fits together
 
-- **One container**, `api`, built on the server from this repository. It serves the API and the staff dashboard on one port, runs as an unprivileged user (65532) with a read-only root filesystem, and keeps its data on two Docker volumes:
+- **One container**, `api`, built on the server from this repository. It serves the API and the staff dashboard on one port, runs as an unprivileged user (65532) with a read-only root filesystem, and keeps its data on three Docker volumes:
   - `nextreception_data`: the SQLite database.
   - `nextreception_backups`: the daily backups.
+  - `nextreception_files`: visitors' photos, one file each under a random name, readable only by the container's user. Not backed up (D75): a returning visitor whose photo is lost is asked for a new one.
 - **Caddy, on the host**, terminates TLS, signs staff in through HRT (forward auth), and passes requests to the container's port. It adds a secret header to every request; the API refuses any request without it, so the port is useless to anyone who skips Caddy.
 - **HRT**, on the same server, is the source of people, departments and locations. The API reads it once a day with an API key.
 
@@ -273,6 +274,8 @@ sudo docker compose logs --since 24h api | grep '"alert":'
 | `pairing_locked` | 10 wrong pairing codes within 10 minutes, from any iPad, so all pairing stops until they're 10 minutes old (D71). Logged at most once every 10 minutes | If no admin was pairing an iPad then, something on the network is guessing codes: look at the `POST /api/kiosk/pair` request lines around it. Otherwise wait 10 minutes and pair again |
 
 ## Backups and restoring one
+
+Backups hold the database only, not visitors' photos (the files volume), on purpose: photos are kept for months, not years, and a lost one is simply taken again.
 
 Once a day, at the first hourly check after 01:00 (`BACKUP_HOUR` in `BACKUP_TIME_ZONE`, default Australia/Brisbane), the API copies the database into the backups volume, as `nextreception-<UTC time>.db`, and keeps the newest 14. A backup missed while the container was down is made at the next check, including at startup. Each copy is checked before it's kept.
 

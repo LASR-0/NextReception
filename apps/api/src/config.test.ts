@@ -17,6 +17,7 @@ const REQUIRED = {
   ORGANISATION_NAME: "Example Org",
   HRT_URL: "http://127.0.0.1:5844",
   HRT_API_KEY: "hrt_test_0123456789abcdef0123456789abcdef",
+  FILES_DIR: "/files",
 };
 
 function problemsFor(env: NodeJS.ProcessEnv): string[] {
@@ -46,6 +47,7 @@ describe("loadConfig", () => {
       organisationName: "Example Org",
       organisationLogoFile: null,
       dashboardDir: null,
+      filesDir: "/files",
       hrtUrl: "http://127.0.0.1:5844",
       hrtApiKey: "hrt_test_0123456789abcdef0123456789abcdef",
       backup: null,
@@ -71,6 +73,7 @@ describe("loadConfig", () => {
         DASHBOARD_DIR: "/app/dashboard",
         HRT_URL: "https://hrt.example.org/",
         HRT_API_KEY: "another_key_fedcba9876543210fedcba9876543210",
+        FILES_DIR: "/srv/reception/files",
         BACKUP_DIR: "/backups",
         BACKUP_HOUR: "23",
         BACKUP_TIME_ZONE: "australia/perth",
@@ -90,6 +93,7 @@ describe("loadConfig", () => {
       organisationName: "Example Health",
       organisationLogoFile: "/data/branding/logo.svg",
       dashboardDir: "/app/dashboard",
+      filesDir: "/srv/reception/files",
       hrtUrl: "https://hrt.example.org",
       hrtApiKey: "another_key_fedcba9876543210fedcba9876543210",
       backup: { dir: "/backups", hour: 23, timeZone: "Australia/Perth" },
@@ -150,6 +154,7 @@ describe("loadConfig", () => {
       "ORGANISATION_NAME is required",
       "HRT_URL is required",
       "HRT_API_KEY is required",
+      "FILES_DIR is required",
     ]);
   });
 
@@ -162,6 +167,7 @@ describe("loadConfig", () => {
     "ORGANISATION_NAME",
     "HRT_URL",
     "HRT_API_KEY",
+    "FILES_DIR",
   ])("treats an empty %s as missing", (name) => {
     expect(problemsFor({ ...REQUIRED, [name]: "" })).toEqual([
       `${name} is required`,
@@ -249,6 +255,7 @@ describe("loadConfig", () => {
       "HRT_URL must be a URL like http://127.0.0.1:5844",
     ],
     ["DASHBOARD_DIR", "dist", "DASHBOARD_DIR must be an absolute path"],
+    ["FILES_DIR", "files", "FILES_DIR must be an absolute path"],
     [
       "HRT_API_KEY",
       "short",

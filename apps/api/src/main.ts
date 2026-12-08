@@ -21,6 +21,7 @@ import { createHrtClient } from "./hrt/client.js";
 import { createSyncRunner } from "./hrt/runner.js";
 import { createLogger, errorFields } from "./logger.js";
 import { createPairingGuard } from "./pairing-guard.js";
+import { checkFilesDir } from "./photos.js";
 import { RateLimiter } from "./rate-limit.js";
 import { apiRoutes } from "./routes/index.js";
 import { kioskRoutes } from "./routes/kiosk.js";
@@ -33,6 +34,7 @@ orExitOnConfigError(() => {
   checkDatabaseFile(config.databaseFile);
   if (config.dashboardDir !== null) checkDashboardDir(config.dashboardDir);
   if (config.backup !== null) checkBackupDir(config.backup.dir);
+  checkFilesDir(config.filesDir);
 });
 const logger = createLogger({ level: config.logLevel });
 

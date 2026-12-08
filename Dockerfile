@@ -51,7 +51,7 @@ RUN pnpm --filter @nextreception/dashboard run build
 RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
     pnpm --filter @nextreception/api deploy --prod --ignore-scripts /deploy
-RUN mkdir -p /app/engines /data /backups \
+RUN mkdir -p /app/engines /data /backups /files \
  && cp -r /deploy/node_modules /deploy/package.json /app/ \
  && cp -r apps/api/dist apps/api/prisma apps/api/prisma.config.ts /app/ \
  && cp -r apps/dashboard/dist /app/dashboard \
@@ -68,12 +68,15 @@ WORKDIR /app
 COPY --from=build /app /app
 # The volumes' mount points, owned by the app's user: Docker gives a new,
 # empty named volume the ownership of the folder it's mounted on, so the
-# first start can create the database there (and backups theirs).
+# first start can create the database there (and backups and photos
+# theirs). Mode 700: the photos in /files are for the API's user alone.
 COPY --from=build --chown=65532:65532 /data /data
 COPY --from=build --chown=65532:65532 /backups /backups
+COPY --from=build --chown=65532:65532 --chmod=700 /files /files
 ENV NODE_ENV=production \
     PORT=3000 \
     DASHBOARD_DIR=/app/dashboard \
+    FILES_DIR=/files \
     CHECKPOINT_DISABLE=1 \
     PRISMA_SCHEMA_ENGINE_BINARY=/app/engines/schema-engine
 # Distroless's unprivileged user.

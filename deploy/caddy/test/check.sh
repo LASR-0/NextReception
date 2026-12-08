@@ -75,6 +75,7 @@ start_caddy() {
 # the work folder first). Nothing answers at HRT_URL, so the startup sync
 # fails and logs that; it doesn't matter here.
 echo "Starting the API on 13000"
+mkdir "$WORK/files"
 (
   cd apps/api
   PORT=13000 LOG_LEVEL=warn DATABASE_FILE="$WORK/nextreception.db" \
@@ -82,7 +83,7 @@ echo "Starting the API on 13000"
     ADMIN_EMAILS=admin@example.org PUBLIC_ORIGIN="$ORIGIN" \
     PROXY_SECRET="$SECRET" ORGANISATION_NAME="Example Org" \
     HRT_URL=http://127.0.0.1:9 HRT_API_KEY="$(openssl rand -hex 24)" \
-    EMAIL_DOMAIN=example.org \
+    EMAIL_DOMAIN=example.org FILES_DIR="$WORK/files" \
     exec setsid node_modules/.bin/tsx --conditions=development src/start.ts
 ) >"$WORK/api.log" 2>&1 &
 API_PID=$!

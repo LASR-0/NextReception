@@ -6,7 +6,7 @@
 # Settings and secrets come from an env file outside the repo, mode 600
 # (D33): /etc/nextreception/nextreception.env unless NEXTRECEPTION_ENV_FILE
 # names another (D37). apps/api/.env.example lists every setting; this file
-# sets DATABASE_FILE, BACKUP_DIR and PORT itself.
+# sets DATABASE_FILE, BACKUP_DIR, FILES_DIR and PORT itself.
 #
 # The variables in ${...} below can be set in the shell or in a .env file
 # beside this one (git ignores it). Behind a TLS-inspecting firewall, see
@@ -41,6 +41,7 @@ services:
     environment:
       DATABASE_FILE: /data/nextreception.db
       BACKUP_DIR: /backups
+      FILES_DIR: /files
       PORT: "3000"
 
     # Caddy, on the host, reaches the API here. Only on 127.0.0.1 unless
@@ -61,6 +62,8 @@ services:
     volumes:
       - data:/data
       - backups:/backups
+      # Visitors' photos. Not backed up (D75).
+      - files:/files
 
     # Distroless has no shell or curl, so Node asks /health, which also
     # checks the database answers.
@@ -89,6 +92,7 @@ services:
 volumes:
   data:
   backups:
+  files:
 
 networks:
   nextreception:

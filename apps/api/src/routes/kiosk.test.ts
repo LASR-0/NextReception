@@ -49,6 +49,7 @@ const config: Config = {
   organisationName: "Example Org",
   organisationLogoFile: null,
   dashboardDir: null,
+  filesDir: "/unused-files",
   hrtUrl: "unused",
   hrtApiKey: "unused",
   backup: null,
