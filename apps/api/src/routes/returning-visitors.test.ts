@@ -1,0 +1,567 @@
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  Button,
+  DevicePairingCode,
+  KioskConfig,
+  KioskPairing,
+  KioskSignIn,
+  type SaveButtonRequest,
+} from "@nextreception/contract";
+import sharp from "sharp";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { createApp } from "../app.js";
+import type { Config } from "../config.js";
+import type { Database } from "../db.js";
+import { createLogger } from "../logger.js";
+import { createPairingGuard } from "../pairing-guard.js";
+import { RateLimiter } from "../rate-limit.js";
+import { seedSettings } from "../settings.js";
+import { NEW_SITE_DEFAULTS } from "../sites.js";
+import {
+  type TestDatabase,
+  migratedDatabase,
+} from "../test-support/database.js";
+import { apiRoutes } from "./index.js";
+import { kioskRoutes } from "./kiosk.js";
+
+// Returning visitors (brief 3, E4; D64, D65), through the whole app, as an
+// iPad reaches it through Caddy. Every site, person and visitor is
+// invented.
+
+const config: Config = {
+  port: 0,
+  bodyLimitBytes: 102_400,
+  logLevel: "info",
+  databaseFile: "/unused.db",
+  authEmailHeader: "x-user-email",
+  authNameHeader: null,
+  adminEmails: new Set(["admin@example.org"]),
+  wardenEmails: new Set(),
+  superUserEmails: new Set(),
+  publicOrigin: "https://reception.example.org",
+  proxySecret: "0123456789abcdef0123456789abcdef",
+  organisationName: "Example Org",
+  organisationLogoFile: null,
+  dashboardDir: null,
+  filesDir: mkdtempSync(join(tmpdir(), "nextreception-returning-")),
+  hrtUrl: "unused",
+  hrtApiKey: "unused",
+  backup: null,
+};
+
+const DAY_MS = 86_400_000;
+
+// Every line logged, to check nothing a visitor typed reaches one.
+const logLines: string[] = [];
+const logger = createLogger({
+  level: "info",
+  write: (line) => logLines.push(line),
+});
+const noSync = {
+  runNow: () => false,
+  status: () =>
+    Promise.resolve({
+      running: false,
+      runningSince: null,
+      lastSucceededAt: null,
+      lastRun: null,
+    }),
+};
+
+let testDb: TestDatabase;
+let db: Database;
+let server: Server;
+let base: string;
+let siteId: number;
+let otherSiteId: number;
+let alex: number;
+let jo: number;
+// A button that remembers visitors, one that doesn't, and the other site's.
+const buttons = { returning: 0, plain: 0, other: 0 };
+let token: string;
+let otherToken: string;
+const kiosks = new Map<string, KioskConfig>();
+// The rate limiter's clock: each request moves it on a minute, so the
+// tests stay within D72's limits.
+let limiterNow = 0;
+
+const viaCaddy = (
+  method: string,
+  path: string,
+  { body, headers = {} }: { body?: unknown; headers?: Record<string, string> },
+) =>
+  fetch(`${base}${path}`, {
+    method,
+    headers: {
+      "X-Proxy-Secret": config.proxySecret,
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...headers,
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+const asAdmin = (method: string, path: string, body?: unknown) =>
+  viaCaddy(method, path, {
+    body,
+    headers: {
+      "X-User-Email": "admin@example.org",
+      "Sec-Fetch-Site": "same-origin",
+    },
+  });
+
+const kioskHeaders = (deviceToken: string) => ({
+  Authorization: `Bearer ${deviceToken}`,
+  "Kiosk-Config-Version": "1",
+});
+
+async function pairedDevice(atSite: number, name: string): Promise<string> {
+  const added = await asAdmin("POST", "/api/devices", {
+    siteId: atSite,
+    name,
+  });
+  const { pairingCode } = DevicePairingCode.parse(await added.json());
+  const paired = await viaCaddy("POST", "/api/kiosk/pair", {
+    body: { code: pairingCode },
+  });
+  return KioskPairing.parse(await paired.json()).token;
+}
+
+const question = (
+  type: SaveButtonRequest["fields"][number]["type"],
+  title: string,
+  required = false,
+): SaveButtonRequest["fields"][number] => ({
+  type,
+  title,
+  placeholder: null,
+  required,
+  isActive: true,
+});
+
+async function addButton(
+  atSite: number,
+  button: Pick<
+    SaveButtonRequest,
+    "internalName" | "label" | "returningVisitors" | "fields"
+  >,
+  recipient: number,
+): Promise<number> {
+  const response = await asAdmin(
+    "POST",
+    `/api/sites/${String(atSite)}/buttons`,
+    {
+      type: "NOTIFY",
+      description: "For visitors",
+      iconPreset: null,
+      hostScope: null,
+      defaultVisitMinutes: null,
+      thanksHeader: "Thanks",
+      thanksBody: "Take a seat.",
+      deliveryDirections: null,
+      couriers: [],
+      recipients: [{ personId: recipient, role: "RECIPIENT" }],
+      ...button,
+    },
+  );
+  expect(response.status).toBe(201);
+  return Button.parse(await response.json()).id;
+}
+
+const publish = async (atSite: number) => {
+  expect(
+    (await asAdmin("POST", `/api/sites/${String(atSite)}/publish`)).status,
+  ).toBe(200);
+};
+
+async function readConfig(deviceToken: string): Promise<KioskConfig> {
+  const response = await viaCaddy("GET", "/api/kiosk/config", {
+    headers: kioskHeaders(deviceToken),
+  });
+  expect(response.status).toBe(200);
+  return KioskConfig.parse(await response.json());
+}
+
+// The id of a button's question of this type, as the kiosk reads it.
+function fieldId(buttonId: number, type: string): number {
+  for (const kiosk of kiosks.values()) {
+    const button = kiosk.buttons.find((b) => b.id === buttonId);
+    if (button === undefined || button.type === "SIGN_OUT") continue;
+    const field = button.fields.find((f) => f.type === type);
+    if (field !== undefined) return field.id;
+  }
+  throw new Error(`No ${type} question on button ${String(buttonId)}`);
+}
+
+let keys = 0;
+const newKey = () => {
+  keys += 1;
+  return `returning-key-${String(keys).padStart(6, "0")}`;
+};
+
+// A small photo, as the kiosk would send it.
+let photo: string;
+
+// A visitor's answers to a button, leaving out any given as undefined.
+function answers(
+  buttonId: number,
+  given: {
+    email?: string;
+    name?: string;
+    company?: string;
+    phone?: string;
+    photo?: string;
+  },
+) {
+  const all = [
+    given.email === undefined
+      ? null
+      : {
+          type: "EMAIL",
+          fieldId: fieldId(buttonId, "EMAIL"),
+          value: given.email,
+        },
+    {
+      type: "FULL_NAME",
+      fieldId: fieldId(buttonId, "FULL_NAME"),
+      value: given.name ?? "Sam Visitor",
+    },
+    given.company === undefined
+      ? null
+      : {
+          type: "COMPANY",
+          fieldId: fieldId(buttonId, "COMPANY"),
+          value: given.company,
+        },
+    given.phone === undefined
+      ? null
+      : {
+          type: "PHONE",
+          fieldId: fieldId(buttonId, "PHONE"),
+          value: given.phone,
+        },
+    given.photo === undefined
+      ? null
+      : {
+          type: "PHOTO",
+          fieldId: fieldId(buttonId, "PHOTO"),
+          jpeg: given.photo,
+        },
+  ];
+  return all.filter((answer) => answer !== null);
+}
+
+async function signedIn(
+  buttonId: number,
+  given: Parameters<typeof answers>[1],
+  deviceToken = token,
+) {
+  limiterNow += 60_000;
+  const response = await viaCaddy("POST", "/api/kiosk/sign-in", {
+    body: { signInKey: newKey(), buttonId, answers: answers(buttonId, given) },
+    headers: kioskHeaders(deviceToken),
+  });
+  expect(response.status).toBe(201);
+  const { visitId } = KioskSignIn.parse(await response.json());
+  return db.visit.findUniqueOrThrow({ where: { id: visitId } });
+}
+
+const visitorAt = (atSite: number, email: string) =>
+  db.visitor.findUnique({ where: { siteId_email: { siteId: atSite, email } } });
+
+beforeAll(async () => {
+  testDb = await migratedDatabase();
+  db = testDb.db;
+  await seedSettings(db, { EMAIL_DOMAIN: "example.org" }, logger);
+  const syncedAt = new Date("2026-12-01T00:00:00Z");
+  const location = (hrtId: number, name: string) =>
+    db.location.create({
+      data: {
+        hrtId,
+        name,
+        state: "QLD",
+        timezone: "Australia/Brisbane",
+        isActive: true,
+        syncedAt,
+      },
+    });
+  const north = await location(1, "Example North");
+  const south = await location(2, "Example South");
+  const site = async (locationId: number, displayName: string) =>
+    (
+      await db.site.create({
+        data: {
+          ...NEW_SITE_DEFAULTS,
+          locationId,
+          displayName,
+          timezone: "Australia/Brisbane",
+        },
+      })
+    ).id;
+  siteId = await site(north.id, "Example North");
+  otherSiteId = await site(south.id, "Example South");
+
+  const departmentId = (
+    await db.department.create({
+      data: {
+        hrtId: 10,
+        name: "Engineering",
+        level: 1,
+        isActive: true,
+        syncedAt,
+      },
+    })
+  ).id;
+  const person = async (
+    hrtId: number,
+    firstName: string,
+    lastName: string,
+    locationId: number,
+  ) =>
+    (
+      await db.person.create({
+        data: {
+          hrtId,
+          firstName,
+          lastName,
+          legalFirstName: firstName,
+          legalLastName: lastName,
+          title: "Engineer",
+          departmentId,
+          locationId,
+          isActive: true,
+          derivedEmail: `${firstName.toLowerCase()}@example.org`,
+          syncedAt,
+        },
+      })
+    ).id;
+  alex = await person(100, "Alex", "Example", north.id);
+  jo = await person(101, "Jo", "Sample", south.id);
+
+  const api = apiRoutes({
+    branding: { name: "Example Org", logo: null },
+    db,
+    hrtSync: noSync,
+  });
+  const kioskRouter = kioskRoutes({
+    branding: { name: "Example Org", logo: null },
+    db,
+    filesDir: config.filesDir,
+    limiter: new RateLimiter(logger, () => limiterNow),
+    pairingGuard: createPairingGuard({ logger }),
+  });
+  server = createApp(config, { logger, api, kiosk: kioskRouter }).listen(
+    0,
+    "127.0.0.1",
+  );
+  await once(server, "listening");
+  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+
+  const remembering = [
+    question("EMAIL", "Your email"),
+    question("FULL_NAME", "Your full name", true),
+    question("COMPANY", "Your company"),
+    question("PHONE", "Your mobile"),
+    question("PHOTO", "Your photo"),
+  ];
+  buttons.returning = await addButton(
+    siteId,
+    {
+      internalName: "Regular visitors",
+      label: "Visiting",
+      returningVisitors: true,
+      fields: remembering,
+    },
+    alex,
+  );
+  buttons.plain = await addButton(
+    siteId,
+    {
+      internalName: "One-off visitors",
+      label: "First time here",
+      returningVisitors: false,
+      fields: [
+        question("FULL_NAME", "Your full name", true),
+        question("EMAIL", "Your email"),
+      ],
+    },
+    alex,
+  );
+  buttons.other = await addButton(
+    otherSiteId,
+    {
+      internalName: "South visitors",
+      label: "Visiting",
+      returningVisitors: true,
+      fields: remembering,
+    },
+    jo,
+  );
+  await publish(siteId);
+  await publish(otherSiteId);
+
+  token = await pairedDevice(siteId, "Front desk");
+  otherToken = await pairedDevice(otherSiteId, "South desk");
+  kiosks.set("north", await readConfig(token));
+  kiosks.set("south", await readConfig(otherToken));
+
+  photo = (
+    await sharp({
+      create: { width: 40, height: 30, channels: 3, background: "#4080c0" },
+    })
+      .jpeg()
+      .toBuffer()
+  ).toString("base64");
+});
+afterAll(async () => {
+  server.close();
+  await testDb.close();
+  rmSync(config.filesDir, { recursive: true, force: true });
+});
+
+describe("the returning-visitor record at sign-in (D64)", () => {
+  test("is made from the first sign-in, with the email lowercased, and the visit links to it", async () => {
+    const visit = await signedIn(buttons.returning, {
+      email: " First.Visitor@Example.com ",
+      name: "Robin First",
+      company: "Example Pty Ltd",
+      phone: "0400 000 111",
+      photo,
+    });
+    const visitor = await visitorAt(siteId, "first.visitor@example.com");
+    expect(visitor).toMatchObject({
+      fullName: "Robin First",
+      company: "Example Pty Ltd",
+      phone: "0400 000 111",
+      lastPhotoFileId: visit.photoFileId,
+      firstVisitAt: visit.signedInAt,
+      lastVisitAt: visit.signedInAt,
+    });
+    expect(visit.photoFileId).not.toBeNull();
+    expect(visit.visitorId).toBe(visitor?.id);
+    // The site's returningVisitorDays, 183 for a new site.
+    expect(visitor?.deleteAfter.getTime()).toBe(
+      visit.signedInAt.getTime() + 183 * DAY_MS,
+    );
+  });
+
+  test("takes each later visit's answers, keeping the photo when none is taken", async () => {
+    const first = await signedIn(buttons.returning, {
+      email: "again@example.com",
+      name: "Casey Again",
+      company: "Old Company",
+      phone: "0400 000 222",
+      photo,
+    });
+    const second = await signedIn(buttons.returning, {
+      email: "Again@Example.com",
+      name: "Casey Again-Later",
+      phone: "0400 000 333",
+    });
+    const visitor = await visitorAt(siteId, "again@example.com");
+    expect(visitor).toMatchObject({
+      id: first.visitorId,
+      fullName: "Casey Again-Later",
+      // Left unanswered this time.
+      company: null,
+      phone: "0400 000 333",
+      lastPhotoFileId: first.photoFileId,
+      firstVisitAt: first.signedInAt,
+      lastVisitAt: second.signedInAt,
+    });
+    expect(second.visitorId).toBe(first.visitorId);
+    expect(visitor?.deleteAfter.getTime()).toBe(
+      second.signedInAt.getTime() + 183 * DAY_MS,
+    );
+
+    // A new photo replaces it.
+    const third = await signedIn(buttons.returning, {
+      email: "again@example.com",
+      photo,
+    });
+    expect(third.photoFileId).not.toBe(first.photoFileId);
+    expect(
+      (await visitorAt(siteId, "again@example.com"))?.lastPhotoFileId,
+    ).toBe(third.photoFileId);
+  });
+
+  test("starts again, without the photo, once the record is past its time", async () => {
+    const first = await signedIn(buttons.returning, {
+      email: "lapsed@example.com",
+      company: "Lapsed Co",
+      photo,
+    });
+    // Past its deleteAfter, but not yet deleted (brief 7's job).
+    await db.visitor.update({
+      where: { id: first.visitorId ?? 0 },
+      data: { deleteAfter: new Date(Date.now() - 1000) },
+    });
+    const again = await signedIn(buttons.returning, {
+      email: "lapsed@example.com",
+    });
+    expect(await visitorAt(siteId, "lapsed@example.com")).toMatchObject({
+      company: null,
+      lastPhotoFileId: null,
+      firstVisitAt: again.signedInAt,
+      lastVisitAt: again.signedInAt,
+    });
+  });
+
+  test("isn't made without an email, or by a button that doesn't remember visitors", async () => {
+    const before = await db.visitor.count();
+    const noEmail = await signedIn(buttons.returning, { name: "No Email" });
+    expect(noEmail.visitorId).toBeNull();
+    const plain = await signedIn(buttons.plain, {
+      email: "plain@example.com",
+    });
+    expect(plain.visitorId).toBeNull();
+    expect(await db.visitor.count()).toBe(before);
+  });
+
+  test("is kept per site", async () => {
+    const north = await signedIn(buttons.returning, {
+      email: "both@example.com",
+      name: "Both North",
+    });
+    const south = await signedIn(
+      buttons.other,
+      { email: "both@example.com", name: "Both South" },
+      otherToken,
+    );
+    expect(north.visitorId).not.toBe(south.visitorId);
+    expect((await visitorAt(siteId, "both@example.com"))?.fullName).toBe(
+      "Both North",
+    );
+    expect((await visitorAt(otherSiteId, "both@example.com"))?.fullName).toBe(
+      "Both South",
+    );
+  });
+
+  test("is remembered as long as the published setup says", async () => {
+    expect(
+      (
+        await asAdmin("PATCH", `/api/sites/${String(siteId)}`, {
+          returningVisitorDays: 30,
+        })
+      ).status,
+    ).toBe(200);
+    const draft = await signedIn(buttons.returning, {
+      email: "days@example.com",
+    });
+    expect(
+      (await visitorAt(siteId, "days@example.com"))?.deleteAfter.getTime(),
+    ).toBe(draft.signedInAt.getTime() + 183 * DAY_MS);
+
+    await publish(siteId);
+    const published = await signedIn(buttons.returning, {
+      email: "days@example.com",
+    });
+    expect(
+      (await visitorAt(siteId, "days@example.com"))?.deleteAfter.getTime(),
+    ).toBe(published.signedInAt.getTime() + 30 * DAY_MS);
+  });
+});

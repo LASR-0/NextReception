@@ -352,6 +352,64 @@ async function liveLinks(
   };
 }
 
+// The returning-visitor record (D64), when the button remembers visitors
+// and the visitor gave their email: their latest answers and photo, kept
+// the site's returningVisitorDays from this visit. A new photo replaces the
+// last; a sign-in without one keeps it. A record past its deleteAfter that
+// brief 7's job hasn't deleted yet starts again, as if new, without its
+// photo. Gives the record's id, for the visit.
+async function rememberVisitor(
+  tx: DatabaseClient,
+  siteId: number,
+  returningVisitorDays: number,
+  answerOf: (type: FieldType) => KioskAnswer | undefined,
+  photoFileId: number | null,
+  now: Date,
+): Promise<number | null> {
+  const email = answerOf("EMAIL");
+  if (email?.type !== "EMAIL") return null;
+  const name = answerOf("FULL_NAME");
+  const company = answerOf("COMPANY");
+  const phone = answerOf("PHONE");
+  const latest = {
+    fullName: name?.type === "FULL_NAME" ? name.value : "",
+    company: company?.type === "COMPANY" ? company.value : null,
+    phone: phone?.type === "PHONE" ? phone.value : null,
+    lastVisitAt: now,
+    deleteAfter: new Date(now.getTime() + returningVisitorDays * DAY_MS),
+  };
+
+  const known = await tx.visitor.findUnique({
+    where: { siteId_email: { siteId, email: email.value } },
+    select: { id: true, lastPhotoFileId: true, deleteAfter: true },
+  });
+  if (known === null) {
+    const created = await tx.visitor.create({
+      data: {
+        siteId,
+        email: email.value,
+        ...latest,
+        lastPhotoFileId: photoFileId,
+        firstVisitAt: now,
+      },
+      select: { id: true },
+    });
+    return created.id;
+  }
+  const forgotten = known.deleteAfter.getTime() <= now.getTime();
+  await tx.visitor.update({
+    where: { id: known.id },
+    data: {
+      ...latest,
+      lastPhotoFileId: forgotten
+        ? photoFileId
+        : (photoFileId ?? known.lastPhotoFileId),
+      ...(forgotten ? { firstVisitAt: now } : {}),
+    },
+  });
+  return known.id;
+}
+
 const toAnswer = (visit: {
   id: number;
   hostName: string | null;
@@ -389,9 +447,9 @@ interface Device {
   siteId: number;
 }
 
-// Signs a visitor in at a device's site (E2, E3): checks the sign-in
-// against the published setup, then writes the visit and its answers in
-// one transaction. A photo is re-encoded first and stored in the same
+// Signs a visitor in at a device's site (E2, E3, E4): checks the sign-in
+// against the published setup, then writes the visit, its answers and the
+// returning-visitor record in one transaction. A photo is re-encoded first and stored in the same
 // transaction (withStoredPhoto), so a sign-in refused for any reason
 // leaves no file. A delivery is signed out as it's made. A sign-in key the
 // device has used before gives that visit's answer and changes nothing
@@ -476,6 +534,16 @@ async function signIn(
   const name = answerOf("FULL_NAME");
   const company = answerOf("COMPANY");
   const isDelivery = button.type === "DELIVERY";
+  const visitorId = button.returningVisitors
+    ? await rememberVisitor(
+        tx,
+        device.siteId,
+        published.setup.settings.returningVisitorDays,
+        answerOf,
+        photoFileId,
+        now,
+      )
+    : null;
 
   const data: Prisma.VisitUncheckedCreateInput = {
     siteId: device.siteId,
@@ -498,6 +566,7 @@ async function signIn(
     deliveryCompanyId: links.courierId,
     courierName: checked.courier?.name ?? null,
     photoFileId,
+    visitorId,
     status: isDelivery ? "SIGNED_OUT" : "SIGNED_IN",
     signedInAt: now,
     signInDeviceId: device.id,
