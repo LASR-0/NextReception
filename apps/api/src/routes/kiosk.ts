@@ -9,8 +9,9 @@ import {
   KioskPairRequest,
   KioskSignIn,
   KioskSignInRequest,
+  SIGN_IN_BODY_LIMIT_BYTES,
 } from "@nextreception/contract";
-import { type Request, Router } from "express";
+import express, { type Request, Router } from "express";
 import type { Branding } from "../branding.js";
 import type { Database } from "../db.js";
 import { checkIn, pairDevice } from "../devices.js";
@@ -25,7 +26,7 @@ import type { PairingGuard } from "../pairing-guard.js";
 import { parseBody } from "../parse-body.js";
 import { KIOSK_LIMITS, type RateLimiter, rateLimit } from "../rate-limit.js";
 import { sendValid } from "../respond.js";
-import { signIn } from "../sign-in.js";
+import { signInVisitor } from "../sign-in.js";
 import { kioskLogoUrl, sendLogo } from "./organisation.js";
 
 // Whether the request's If-None-Match names this ETag (or any, as "*").
@@ -56,6 +57,8 @@ function configVersionOf(req: Request): number {
 export interface KioskDependencies {
   branding: Branding;
   db: Database;
+  // Where visitors' photos are kept (FILES_DIR).
+  filesDir: string;
   limiter: RateLimiter;
   pairingGuard: PairingGuard;
 }
@@ -68,6 +71,7 @@ export interface KioskDependencies {
 export function kioskRoutes({
   branding,
   db,
+  filesDir,
   limiter,
   pairingGuard,
 }: KioskDependencies): Router {
@@ -150,11 +154,19 @@ export function kioskRoutes({
     rateLimit(limiter, [KIOSK_LIMITS.signIn], (_req, res) =>
       String(deviceOf(res).id),
     ),
+    // Its body may hold a photo (D63), so it's read here, once the token
+    // and limits have let the request through, with a larger limit than
+    // the API's own; app.ts leaves this route's body to it.
+    express.json({ limit: SIGN_IN_BODY_LIMIT_BYTES, inflate: false }),
     async (req, res) => {
       const version = configVersionOf(req);
       const request = parseBody(KioskSignInRequest, req.body);
-      const answer = await db.$transaction((tx) =>
-        signIn(tx, deviceOf(res), request, version),
+      const answer = await signInVisitor(
+        db,
+        filesDir,
+        deviceOf(res),
+        request,
+        version,
       );
       sendValid(res, KioskSignIn, answer, 201);
     },

@@ -167,8 +167,8 @@ const Environment = z.object({
 
   // The largest request body any route accepts by default, in bytes. A whole
   // number, not a string like "100kb": Express once ignored an invalid limit
-  // string and stopped checking sizes (CVE-2026-12590). Routes that take
-  // larger bodies (photos, later) mount their own parser.
+  // string and stopped checking sizes (CVE-2026-12590). A route that takes
+  // a larger body (the kiosk's sign-in, with its photo) reads its own.
   BODY_LIMIT_BYTES: wholeNumber("BODY_LIMIT_BYTES", {
     min: 1,
     max: 1_048_576,

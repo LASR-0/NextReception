@@ -36,7 +36,11 @@ import {
 import { Me } from "./schemas/me.js";
 import { Organisation } from "./schemas/organisation.js";
 import { PeopleQuery, PeopleSearchResult } from "./schemas/person.js";
-import { KioskSignIn, KioskSignInRequest } from "./schemas/sign-in.js";
+import {
+  KioskSignIn,
+  KioskSignInRequest,
+  SIGN_IN_BODY_LIMIT_BYTES,
+} from "./schemas/sign-in.js";
 import {
   CreateSiteRequest,
   Site,
@@ -890,7 +894,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     operationId: "signIn",
     summary: "Sign a visitor in, or record a delivery",
     description:
-      "Checked against the site's published setup, for the version in Kiosk-Config-Version (D57): the button is on it, each answer is to one of its questions and suits it, every required question is answered, and the host and courier are ones it offers. A delivery is signed out as it's made. Sent again with the same signInKey, it gives the first sign-in's answer and makes no second visit (D76).",
+      "Checked against the site's published setup, for the version in Kiosk-Config-Version (D57): the button is on it, each answer is to one of its questions and suits it, every required question is answered, and the host and courier are ones it offers. A photo comes in the same request (D63) and is refused if it isn't a JPEG or is too large; a sign-in refused for any reason saves nothing. A delivery is signed out as it's made. Sent again with the same signInKey, it gives the first sign-in's answer and makes no second visit (D76).",
     security: deviceToken,
     request: {
       headers: versionHeader,
@@ -908,6 +912,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
       },
       404: {
         description: "The site hasn't been published yet",
+        content: json(ErrorResponse),
+      },
+      413: {
+        description: `The request is over ${String(SIGN_IN_BODY_LIMIT_BYTES / 1024 / 1024)} MiB`,
         content: json(ErrorResponse),
       },
       ...kioskErrors,

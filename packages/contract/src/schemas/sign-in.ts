@@ -204,7 +204,23 @@ export const KioskCourierAnswer = z
   })
   .meta({ id: "KioskCourierAnswer" });
 
-// One answered question. PHOTO joins with the photo itself (E3).
+// The visitor's photo, taken at the kiosk (D63): a JPEG, at most 4 MB,
+// base64 with padding. The API checks it, then keeps only its own
+// re-encoding, with no metadata, at most 800 px on the longer side.
+export const KioskPhotoAnswer = z
+  .strictObject({
+    type: z.literal("PHOTO"),
+    fieldId,
+    jpeg: z.string().meta({
+      contentEncoding: "base64",
+      contentMediaType: "image/jpeg",
+      description:
+        "The JPEG, base64 with padding: send one at most 1600 px on its longer side",
+    }),
+  })
+  .meta({ id: "KioskPhotoAnswer" });
+
+// One answered question.
 export const KioskAnswer = z
   .discriminatedUnion("type", [
     KioskNameAnswer,
@@ -217,9 +233,15 @@ export const KioskAnswer = z
     KioskDateAnswer,
     KioskHostAnswer,
     KioskCourierAnswer,
+    KioskPhotoAnswer,
   ])
   .meta({ id: "KioskAnswer" });
 export type KioskAnswer = z.infer<typeof KioskAnswer>;
+
+// The largest sign-in request the API reads, in bytes: a 4 MB photo in
+// base64 (a third larger) and every other answer, with room to spare. Other
+// requests have the API's own, smaller limit (BODY_LIMIT_BYTES).
+export const SIGN_IN_BODY_LIMIT_BYTES = 6 * 1024 * 1024;
 
 // The most answers a sign-in can have: one per question a button can ask.
 export const SIGN_IN_ANSWERS_MAX = 20;

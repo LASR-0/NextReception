@@ -94,6 +94,7 @@ const server = createApp(config, {
   kiosk: kioskRoutes({
     branding,
     db,
+    filesDir: config.filesDir,
     limiter: new RateLimiter(logger),
     pairingGuard: createPairingGuard({ logger }),
   }),

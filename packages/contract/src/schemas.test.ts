@@ -209,7 +209,10 @@ describe("KioskAnswer", () => {
     );
   });
 
-  test("has no PHOTO answer yet, and refuses fields an answer doesn't list", () => {
+  test("takes a photo as a string, checked by the API, and refuses fields an answer doesn't list", () => {
+    expect(parse({ type: "PHOTO", fieldId: 1, jpeg: "/9j/4AAQ" }).success).toBe(
+      true,
+    );
     expect(parse({ type: "PHOTO", fieldId: 1 }).success).toBe(false);
     expect(
       parse({ type: "TEXT", fieldId: 1, value: "Hello", extra: 1 }).success,

@@ -122,6 +122,7 @@ beforeAll(async () => {
   const kiosk = kioskRoutes({
     branding,
     db,
+    filesDir: config.filesDir,
     limiter,
     pairingGuard: createPairingGuard({ logger, now: () => guardNow }),
   });

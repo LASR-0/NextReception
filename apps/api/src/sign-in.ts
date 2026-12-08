@@ -8,11 +8,12 @@ import type {
   SetupButton,
   SiteSetup,
 } from "@nextreception/contract";
-import type { DatabaseClient } from "./db.js";
+import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { FieldType, Prisma } from "./generated/prisma/client.js";
 import { buildKioskConfig } from "./kiosk-config.js";
 import { type Problem, pathText, refusal } from "./parse-body.js";
+import { decodePhoto, reencodePhoto, withStoredPhoto } from "./photos.js";
 import {
   NOT_PUBLISHED,
   publishedKioskSetup,
@@ -258,9 +259,12 @@ async function checkedHost(
 
 // An answer as VisitAnswer keeps it: text as typed, an email lowercased,
 // yes or no as "yes" or "no", a number in JavaScript's own form, a date as
-// YYYY-MM-DD, and a host or courier by name as it was.
-function storedValue(answer: KioskAnswer, checked: Checked): string {
+// YYYY-MM-DD, and a host or courier by name as it was. A photo is kept as
+// the visit's own (photoFileId), so it has no answer row: null.
+function storedValue(answer: KioskAnswer, checked: Checked): string | null {
   switch (answer.type) {
+    case "PHOTO":
+      return null;
     case "YES_NO":
       return answer.value ? "yes" : "no";
     case "NUMBER":
@@ -357,28 +361,100 @@ const toAnswer = (visit: {
   hostName: visit.hostName ?? visit.buttonLabel,
 });
 
-// Signs a visitor in at a device's site, within the caller's transaction:
-// checks the sign-in against the published setup, then writes the visit
-// and its answers. A delivery is signed out as it's made. A sign-in key the
+// The visit an earlier request with this sign-in key made, if any (D76).
+async function earlierSignIn(
+  client: DatabaseClient,
+  deviceId: number,
+  signInKey: string,
+): Promise<KioskSignIn | null> {
+  const earlier = await client.visit.findUnique({
+    where: {
+      signInDeviceId_signInKey: { signInDeviceId: deviceId, signInKey },
+    },
+    select: { id: true, hostName: true, buttonLabel: true },
+  });
+  return earlier === null ? null : toAnswer(earlier);
+}
+
+// A sign-in that turned out to repeat an earlier one, thrown to roll back
+// the transaction holding a photo stored for it.
+class RepeatedSignIn extends Error {
+  constructor(readonly answer: KioskSignIn) {
+    super("repeated sign-in");
+  }
+}
+
+interface Device {
+  id: number;
+  siteId: number;
+}
+
+// Signs a visitor in at a device's site (E2, E3): checks the sign-in
+// against the published setup, then writes the visit and its answers in
+// one transaction. A photo is re-encoded first and stored in the same
+// transaction (withStoredPhoto), so a sign-in refused for any reason
+// leaves no file. A delivery is signed out as it's made. A sign-in key the
 // device has used before gives that visit's answer and changes nothing
-// (D76). `photoFileId` is the visit's stored photo, when it has one (E3).
-export async function signIn(
-  tx: DatabaseClient,
-  device: { id: number; siteId: number },
+// (D76), and a repeat with a photo stores none.
+export async function signInVisitor(
+  db: Database,
+  filesDir: string,
+  device: Device,
   request: KioskSignInRequest,
   version: number,
   now = new Date(),
 ): Promise<KioskSignIn> {
-  const earlier = await tx.visit.findUnique({
-    where: {
-      signInDeviceId_signInKey: {
-        signInDeviceId: device.id,
-        signInKey: request.signInKey,
+  const photoAt = request.answers.findIndex((a) => a.type === "PHOTO");
+  const photo = request.answers[photoAt];
+  if (photo?.type !== "PHOTO") {
+    return db.$transaction(async (tx) => {
+      const { answer } = await signIn(tx, device, request, version, null, now);
+      return answer;
+    });
+  }
+
+  const earlier = await earlierSignIn(db, device.id, request.signInKey);
+  if (earlier !== null) return earlier;
+  const path = `answers[${String(photoAt)}].jpeg`;
+  const jpeg = await reencodePhoto(decodePhoto(photo.jpeg, path), path);
+  try {
+    return await withStoredPhoto(
+      db,
+      filesDir,
+      jpeg,
+      async (tx, photoFileId) => {
+        const result = await signIn(
+          tx,
+          device,
+          request,
+          version,
+          photoFileId,
+          now,
+        );
+        // Another request with the key got in first.
+        if (result.repeated) throw new RepeatedSignIn(result.answer);
+        return result.answer;
       },
-    },
-    select: { id: true, hostName: true, buttonLabel: true },
-  });
-  if (earlier !== null) return toAnswer(earlier);
+      now,
+    );
+  } catch (error) {
+    if (error instanceof RepeatedSignIn) return error.answer;
+    throw error;
+  }
+}
+
+// One sign-in, within the caller's transaction, with the photo already
+// stored when it has one. `repeated` when the key was used before.
+async function signIn(
+  tx: DatabaseClient,
+  device: Device,
+  request: KioskSignInRequest,
+  version: number,
+  photoFileId: number | null,
+  now: Date,
+): Promise<{ answer: KioskSignIn; repeated: boolean }> {
+  const earlier = await earlierSignIn(tx, device.id, request.signInKey);
+  if (earlier !== null) return { answer: earlier, repeated: true };
 
   const published = await publishedSetup(tx, device.siteId);
   if (published === null) throw new HttpError("not_found", NOT_PUBLISHED);
@@ -421,6 +497,7 @@ export async function signIn(
     hostName: checked.hostName,
     deliveryCompanyId: links.courierId,
     courierName: checked.courier?.name ?? null,
+    photoFileId,
     status: isDelivery ? "SIGNED_OUT" : "SIGNED_IN",
     signedInAt: now,
     signInDeviceId: device.id,
@@ -435,18 +512,25 @@ export async function signIn(
     signedOutAt: isDelivery ? now : null,
     deleteAfter: new Date(now.getTime() + retentionDays * DAY_MS),
     answers: {
-      create: checked.answers.map(({ answer, field, position }) => ({
-        fieldId: links.fieldIds.has(field.id) ? field.id : null,
-        fieldType: field.type,
-        title: field.title,
-        position,
-        value: storedValue(answer, checked),
-      })),
+      create: checked.answers.flatMap(({ answer, field, position }) => {
+        const value = storedValue(answer, checked);
+        return value === null
+          ? []
+          : [
+              {
+                fieldId: links.fieldIds.has(field.id) ? field.id : null,
+                fieldType: field.type,
+                title: field.title,
+                position,
+                value,
+              },
+            ];
+      }),
     },
   };
   const visit = await tx.visit.create({
     data,
     select: { id: true, hostName: true, buttonLabel: true },
   });
-  return toAnswer(visit);
+  return { answer: toAnswer(visit), repeated: false };
 }

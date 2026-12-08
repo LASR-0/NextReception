@@ -143,7 +143,24 @@ export function createApp(
     next();
   });
 
-  app.use(express.json({ limit: config.bodyLimitBytes, inflate: false }));
+  // JSON bodies up to BODY_LIMIT_BYTES, except the kiosk's sign-in, which
+  // may carry a photo (D63): its route reads its own body, with a larger
+  // limit, only once the device's token and rate limit have let it
+  // through. Express matches routes without case or a trailing slash, so
+  // this does too. A path that only looks like it (encoded, say) doesn't
+  // reach that route, and one this misses is read here, with the smaller
+  // limit, which the route then leaves alone. As express.json's own check
+  // does, only a body sent as JSON is read: an empty POST with no type
+  // stays without one.
+  app.use(
+    express.json({
+      limit: config.bodyLimitBytes,
+      inflate: false,
+      type: (req) =>
+        mediaType(req.headers["content-type"]) === "application/json" &&
+        !KIOSK_SIGN_IN.test((req.url ?? "").split("?")[0] ?? ""),
+    }),
+  );
 
   // The kiosk API, for paired iPads with device tokens, never the
   // dashboard's sign-in. It ends in its own 404, so nothing under
@@ -169,6 +186,13 @@ export function createApp(
 
   return app;
 }
+
+// A Content-Type's media type, without parameters or case.
+const mediaType = (header: string | undefined) =>
+  (header ?? "").split(";")[0]?.trim().toLowerCase();
+
+// The kiosk's sign-in route (routes/kiosk.ts), which reads its own body.
+const KIOSK_SIGN_IN = /^\/api\/kiosk\/sign-in\/?$/i;
 
 // Kiosk routes when the app is given none, as in tests of other routes.
 function refuseKiosk(): Router {

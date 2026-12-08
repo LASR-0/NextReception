@@ -1,6 +1,9 @@
 import { once } from "node:events";
+import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   Button,
   DevicePairingCode,
@@ -10,6 +13,7 @@ import {
   KioskSignIn,
   type SaveButtonRequest,
 } from "@nextreception/contract";
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createApp } from "../app.js";
 import type { Config } from "../config.js";
@@ -47,7 +51,8 @@ const config: Config = {
   organisationName: "Example Org",
   organisationLogoFile: null,
   dashboardDir: null,
-  filesDir: "/unused-files",
+  // A folder of its own, made before the tests.
+  filesDir: mkdtempSync(join(tmpdir(), "nextreception-sign-in-")),
   hrtUrl: "unused",
   hrtApiKey: "unused",
   backup: null,
@@ -279,6 +284,8 @@ async function signedIn(body: Record<string, unknown>) {
 const counts = async () => ({
   visits: await db.visit.count(),
   answers: await db.visitAnswer.count(),
+  storedFiles: await db.storedFile.count(),
+  files: readdirSync(config.filesDir).length,
 });
 
 // Refused with this rule (at this path, if given), and nothing saved.
@@ -388,6 +395,7 @@ beforeAll(async () => {
   const kioskRouter = kioskRoutes({
     branding: { name: "Example Org", logo: null },
     db,
+    filesDir: config.filesDir,
     limiter: new RateLimiter(logger, () => limiterNow),
     pairingGuard: createPairingGuard({ logger }),
   });
@@ -512,6 +520,7 @@ beforeAll(async () => {
 afterAll(async () => {
   server.close();
   await testDb.close();
+  rmSync(config.filesDir, { recursive: true, force: true });
 });
 
 describe("POST /api/kiosk/sign-in", () => {
@@ -1159,7 +1168,6 @@ describe("a sign-in that breaks a rule is refused, naming it, with nothing saved
       "answers",
     );
     expect(error.message).toBe('"Who are you here to see?" needs an answer.');
-    // A photo can't be sent until E3, so a required one can't be answered.
     const photo = await refused(
       {
         buttonId: buttons.photo,
@@ -1294,7 +1302,10 @@ describe("a sign-in that breaks a rule is refused, naming it, with nothing saved
       "answers[0].value",
     );
     await refused(
-      { buttonId: buttons.visitor, answers: [{ type: "PHOTO", fieldId: 1 }] },
+      {
+        buttonId: buttons.visitor,
+        answers: [{ type: "SIGNATURE", fieldId: 1 }],
+      },
       "not_allowed",
     );
     await refused(
@@ -1302,5 +1313,167 @@ describe("a sign-in that breaks a rule is refused, naming it, with nothing saved
       "unknown_field",
       "extra",
     );
+  });
+});
+
+describe("a sign-in with a photo (D63)", () => {
+  // A phone's photo: 1600 by 1200, with a location in its EXIF. Noise
+  // makes it large, as a real photo is, and over the API's usual limit.
+  const phonePhoto = () =>
+    sharp({
+      create: {
+        width: 1600,
+        height: 1200,
+        channels: 3,
+        // Required by sharp's types; the noise replaces it.
+        background: "#808080",
+        noise: { type: "gaussian", mean: 128, sigma: 40 },
+      },
+    })
+      .jpeg({ quality: 95 })
+      .withExif({
+        IFD0: { Make: "Example Camera" },
+        IFD3: {
+          GPSLatitudeRef: "S",
+          GPSLatitude: "27/1 28/1 0/1",
+          GPSLongitudeRef: "E",
+          GPSLongitude: "153/1 1/1 0/1",
+        },
+      })
+      .toBuffer();
+  let photo: string;
+  beforeAll(async () => {
+    photo = (await phonePhoto()).toString("base64");
+  });
+
+  const withPhoto = (jpeg: string, more: Record<string, unknown>[] = []) => ({
+    buttonId: buttons.photo,
+    answers: [
+      {
+        type: "FULL_NAME",
+        fieldId: fieldId(buttons.photo, "FULL_NAME"),
+        value: "Sam Visitor",
+      },
+      { type: "PHOTO", fieldId: fieldId(buttons.photo, "PHOTO"), jpeg },
+      ...more,
+    ],
+  });
+
+  test("keeps the server's own re-encoding, with no metadata, as the visit's photo", async () => {
+    expect(photo.length).toBeGreaterThan(config.bodyLimitBytes);
+    const { visit } = await signedIn(withPhoto(photo));
+    expect(visit.photoFileId).not.toBeNull();
+    // The photo is the visit's own, so no answer row holds it.
+    expect(visit.answers.map((a) => a.fieldType)).toEqual(["FULL_NAME"]);
+
+    const stored = await db.storedFile.findUniqueOrThrow({
+      where: { id: visit.photoFileId ?? 0 },
+    });
+    expect(stored).toMatchObject({
+      kind: "VISITOR_PHOTO",
+      mimeType: "image/jpeg",
+      createdAt: visit.signedInAt,
+    });
+    // PHOTO_RETENTION_DAYS, 183 by default (D64).
+    expect(stored.deleteAfter?.getTime()).toBe(
+      visit.signedInAt.getTime() + 183 * 86_400_000,
+    );
+    const file = join(config.filesDir, stored.path);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(statSync(file).size).toBe(stored.bytes);
+    const kept = await sharp(file).metadata();
+    expect(kept).toMatchObject({ format: "jpeg", width: 800, height: 600 });
+    expect(kept.exif).toBeUndefined();
+  });
+
+  test("leaves nothing behind when the sign-in is refused", async () => {
+    // Anything at all wrong with the rest of it.
+    await refused(
+      withPhoto(photo, [
+        {
+          type: "TEXT",
+          fieldId: fieldId(buttons.visitor, "TEXT"),
+          value: "Not this button's question",
+        },
+      ]),
+      "question_not_found",
+      "answers[2].fieldId",
+    );
+  });
+
+  test("refuses a photo that isn't a JPEG, isn't base64 or is too large, naming it", async () => {
+    const png = (
+      await sharp({
+        create: { width: 10, height: 10, channels: 3, background: "#fff" },
+      })
+        .png()
+        .toBuffer()
+    ).toString("base64");
+    await refused(withPhoto(png), "photo_not_jpeg", "answers[1].jpeg");
+    await refused(
+      withPhoto("not base64!"),
+      "photo_not_base64",
+      "answers[1].jpeg",
+    );
+    // Over 4 MB once decoded, though within the route's limit.
+    await refused(
+      withPhoto("A".repeat(Math.ceil((4 * 1024 * 1024) / 3) * 4 + 4)),
+      "photo_too_large",
+      "answers[1].jpeg",
+    );
+  });
+
+  test("refuses a request over the route's own limit, saving nothing", async () => {
+    const before = await counts();
+    const response = await signIn(withPhoto("A".repeat(6.5 * 1024 * 1024)));
+    expect(response.status).toBe(413);
+    expect(await counts()).toEqual(before);
+  });
+
+  test("reads a large body only once the device's token is checked", async () => {
+    const response = await signIn(withPhoto(photo), {
+      "Kiosk-Config-Version": "1",
+    });
+    expect(response.status).toBe(401);
+    // Other routes keep the API's own limit.
+    const checkIn = await viaCaddy("POST", "/api/kiosk/check-in", {
+      body: { appVersion: "1", batteryLevel: null, isCharging: photo },
+      headers: kioskHeaders(token),
+    });
+    expect(checkIn.status).toBe(413);
+  });
+
+  test("reads its own body however Express matches its path", async () => {
+    limiterNow += 60_000;
+    const response = await viaCaddy("POST", "/API/Kiosk/Sign-In/", {
+      body: { ...withPhoto(photo), signInKey: newKey() },
+      headers: kioskHeaders(token),
+    });
+    expect(response.status).toBe(201);
+  });
+
+  test("stores no second photo for a repeated sign-in key (D76)", async () => {
+    const body = { ...withPhoto(photo), signInKey: newKey() };
+    const first = KioskSignIn.parse(await (await signIn(body)).json());
+    const before = await counts();
+    const again = await signIn(body);
+    expect(again.status).toBe(201);
+    expect(KioskSignIn.parse(await again.json())).toEqual(first);
+    expect(await counts()).toEqual(before);
+
+    // Both at once: one visit, one photo.
+    const raced = { ...body, signInKey: newKey() };
+    const both = await Promise.all([signIn(raced), signIn(raced)]);
+    expect(both.map((r) => r.status)).toEqual([201, 201]);
+    const after = await counts();
+    expect(after.visits).toBe(before.visits + 1);
+    expect(after.storedFiles).toBe(before.storedFiles + 1);
+    expect(after.files).toBe(before.files + 1);
+  });
+
+  test("logs nothing of the photo", async () => {
+    logLines.length = 0;
+    await signedIn(withPhoto(photo));
+    expect(logLines.join("\n")).not.toContain(photo.slice(0, 40));
   });
 });

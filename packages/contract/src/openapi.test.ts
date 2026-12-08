@@ -63,6 +63,7 @@ describe("the OpenAPI document", () => {
       "KioskPairRequest",
       "KioskPairing",
       "KioskPhoneAnswer",
+      "KioskPhotoAnswer",
       "KioskSignIn",
       "KioskSignInRequest",
       "KioskSignOutButton",
@@ -297,18 +298,18 @@ describe("the OpenAPI document", () => {
       "400",
       "401",
       "404",
+      "413",
       "429",
       "500",
     ]);
 
-    // Every question type the kiosk can answer now has a case of its own:
-    // all but PHOTO, which comes with the photo (E3).
+    // Every question type has a case of its own.
     const answer = doc.components?.schemas?.KioskAnswer as {
       discriminator?: { propertyName: string; mapping: Record<string, string> };
     };
     expect(answer.discriminator?.propertyName).toBe("type");
     expect(Object.keys(answer.discriminator?.mapping ?? {}).sort()).toEqual(
-      FieldType.options.filter((type) => type !== "PHOTO").sort(),
+      [...FieldType.options].sort(),
     );
   });
 

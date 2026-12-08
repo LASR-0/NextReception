@@ -21,7 +21,14 @@ const example = (file: string): unknown =>
 describe("the Swift client's examples", () => {
   test("a sign-in, with an answer of every kind, is one the API takes as sent", () => {
     const request = example("sign-in-request.json");
-    expect(KioskSignInRequest.parse(request)).toEqual(request);
+    const parsed = KioskSignInRequest.parse(request);
+    expect(parsed).toEqual(request);
+    // The photo's base64 holds the bytes Check.swift gives it: a JPEG's
+    // first four.
+    const photo = parsed.answers.find((a) => a.type === "PHOTO");
+    expect(
+      photo?.type === "PHOTO" && Buffer.from(photo.jpeg, "base64"),
+    ).toEqual(Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
   });
 
   test("the sign-in's answer is one the API gives", () => {

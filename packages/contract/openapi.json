@@ -2030,6 +2030,9 @@
           },
           {
             "$ref": "#/components/schemas/KioskCourierAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/KioskPhotoAnswer"
           }
         ],
         "discriminator": {
@@ -2045,7 +2048,8 @@
             "NUMBER": "#/components/schemas/KioskNumberAnswer",
             "DATE": "#/components/schemas/KioskDateAnswer",
             "HOST": "#/components/schemas/KioskHostAnswer",
-            "COURIER": "#/components/schemas/KioskCourierAnswer"
+            "COURIER": "#/components/schemas/KioskCourierAnswer",
+            "PHOTO": "#/components/schemas/KioskPhotoAnswer"
           }
         }
       },
@@ -2374,6 +2378,34 @@
           "type",
           "fieldId",
           "courierId"
+        ],
+        "additionalProperties": false
+      },
+      "KioskPhotoAnswer": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "PHOTO"
+            ]
+          },
+          "fieldId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The question's id, from the configuration"
+          },
+          "jpeg": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "contentMediaType": "image/jpeg",
+            "description": "The JPEG, base64 with padding: send one at most 1600 px on its longer side"
+          }
+        },
+        "required": [
+          "type",
+          "fieldId",
+          "jpeg"
         ],
         "additionalProperties": false
       }
@@ -5163,7 +5195,7 @@
       "post": {
         "operationId": "signIn",
         "summary": "Sign a visitor in, or record a delivery",
-        "description": "Checked against the site's published setup, for the version in Kiosk-Config-Version (D57): the button is on it, each answer is to one of its questions and suits it, every required question is answered, and the host and courier are ones it offers. A delivery is signed out as it's made. Sent again with the same signInKey, it gives the first sign-in's answer and makes no second visit (D76).",
+        "description": "Checked against the site's published setup, for the version in Kiosk-Config-Version (D57): the button is on it, each answer is to one of its questions and suits it, every required question is answered, and the host and courier are ones it offers. A photo comes in the same request (D63) and is refused if it isn't a JPEG or is too large; a sign-in refused for any reason saves nothing. A delivery is signed out as it's made. Sent again with the same signInKey, it gives the first sign-in's answer and makes no second visit (D76).",
         "security": [
           {
             "deviceToken": []
@@ -5226,6 +5258,16 @@
           },
           "404": {
             "description": "The site hasn't been published yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request is over 6 MiB",
             "content": {
               "application/json": {
                 "schema": {

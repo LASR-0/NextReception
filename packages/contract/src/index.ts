@@ -114,11 +114,13 @@ export {
   KioskNameAnswer,
   KioskNumberAnswer,
   KioskPhoneAnswer,
+  KioskPhotoAnswer,
   KioskSignIn,
   KioskSignInRequest,
   KioskTextAnswer,
   KioskYesNoAnswer,
   SIGN_IN_ANSWERS_MAX,
+  SIGN_IN_BODY_LIMIT_BYTES,
 } from "./schemas/sign-in.js";
 export {
   SITE_BUTTONS_MAX,
