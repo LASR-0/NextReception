@@ -2,8 +2,10 @@ import { once } from "node:events";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
+  DeviceList,
   DevicePairingCode,
   ErrorResponse,
+  KioskCheckIn,
   KioskPairing,
 } from "@nextreception/contract";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -398,6 +400,136 @@ describe("the device token", () => {
     expect(response.headers.get("retry-after")).not.toBeNull();
     // Another device has its own allowance.
     expect((await withToken((await paired("Quiet")).token)).status).toBe(404);
+  });
+});
+
+describe("POST /api/kiosk/check-in", () => {
+  const checkIn = (token: string, body: unknown) =>
+    viaCaddy("POST", "/api/kiosk/check-in", {
+      body,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  const report = {
+    appVersion: "1.0 (14)",
+    batteryLevel: 0.86,
+    isCharging: true,
+  };
+
+  test("records what the iPad reports, so the device shows online, with no audit event", async () => {
+    const { token, device } = await paired("Checks in");
+    const events = await db.auditEvent.count();
+    const before = Date.now();
+    const response = await checkIn(token, report);
+    expect(response.status).toBe(200);
+    expect(KioskCheckIn.parse(await response.json())).toEqual({
+      publishedAt: null,
+    });
+    const stored = await db.device.findUniqueOrThrow({
+      where: { id: device.id },
+    });
+    expect(stored).toMatchObject({
+      appVersion: "1.0 (14)",
+      batteryLevel: 0.86,
+      isCharging: true,
+    });
+    expect(stored.lastSeenAt?.getTime()).toBeGreaterThanOrEqual(before);
+    expect(await db.auditEvent.count()).toBe(events);
+
+    const list = DeviceList.parse(
+      await (await asAdmin("GET", "/api/devices")).json(),
+    );
+    expect(list.devices.find(({ id }) => id === device.id)).toMatchObject({
+      pairing: "PAIRED",
+      isOnline: true,
+      appVersion: "1.0 (14)",
+      batteryLevel: 0.86,
+      isCharging: true,
+    });
+  });
+
+  test("takes a battery iOS can't read", async () => {
+    const { token } = await paired("Unknown battery");
+    const response = await checkIn(token, {
+      appVersion: "1.0 (14)",
+      batteryLevel: null,
+      isCharging: null,
+    });
+    expect(response.status).toBe(200);
+  });
+
+  test("answers with when its own site's setup was last published", async () => {
+    const { token } = await paired("Published site");
+    const publishedAt = new Date("2026-12-08T01:02:03.000Z");
+    await db.publishedSiteSetup.create({
+      data: {
+        siteId,
+        setup: {},
+        publishedAt,
+        publishedBy: "admin@example.org",
+      },
+    });
+    // Another site's publishing isn't this device's business.
+    const otherLocation = await db.location.create({
+      data: {
+        hrtId: 2,
+        name: "Example South",
+        state: "WA",
+        timezone: "Australia/Perth",
+        isActive: true,
+        syncedAt: new Date("2026-12-01T00:00:00Z"),
+      },
+    });
+    const other = await db.site.create({
+      data: {
+        ...NEW_SITE_DEFAULTS,
+        locationId: otherLocation.id,
+        displayName: "Example South",
+        timezone: "Australia/Perth",
+      },
+    });
+    const elsewhere = DevicePairingCode.parse(
+      await (
+        await asAdmin("POST", "/api/devices", {
+          siteId: other.id,
+          name: "South desk",
+        })
+      ).json(),
+    );
+    const southToken = KioskPairing.parse(
+      await (await pair(elsewhere.pairingCode)).json(),
+    ).token;
+
+    expect(await (await checkIn(token, report)).json()).toEqual({
+      publishedAt: publishedAt.toISOString(),
+    });
+    expect(await (await checkIn(southToken, report)).json()).toEqual({
+      publishedAt: null,
+    });
+  });
+
+  test.each([
+    ["no app version", { batteryLevel: 0.5, isCharging: false }],
+    ["a blank app version", { ...report, appVersion: "  " }],
+    ["a long app version", { ...report, appVersion: "1".repeat(41) }],
+    ["a battery over 1", { ...report, batteryLevel: 1.5 }],
+    ["iOS's -1 for unknown", { ...report, batteryLevel: -1 }],
+    ["a field it doesn't take", { ...report, siteId: 99 }],
+  ])("refuses %s, recording nothing", async (_case, body) => {
+    const { token, device } = await paired("Bad report");
+    const response = await checkIn(token, body);
+    expect(response.status).toBe(400);
+    expect(
+      (await db.device.findUniqueOrThrow({ where: { id: device.id } }))
+        .lastSeenAt,
+    ).toBeNull();
+  });
+
+  test("is refused once the device is unpaired", async () => {
+    const { token, device } = await paired("Stops checking in");
+    await asAdmin("POST", `/api/devices/${String(device.id)}/unpair`);
+    const response = await checkIn(token, report);
+    expect(response.status).toBe(401);
+    expect((await errorOf(response)).message).toBe(NOT_PAIRED);
   });
 });
 

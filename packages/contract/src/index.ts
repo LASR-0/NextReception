@@ -21,12 +21,15 @@ export {
 } from "./schemas/button.js";
 export {
   AddDeviceRequest,
+  APP_VERSION_MAX,
   Device,
   DEVICE_NAME_MAX,
   DeviceList,
   DevicePairing,
   DevicePairingCode,
   DeviceSite,
+  KioskCheckIn,
+  KioskCheckInRequest,
   KioskPairing,
   KioskPairRequest,
   RenameDeviceRequest,

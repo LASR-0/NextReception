@@ -143,3 +143,38 @@ export const KioskPairing = z
   })
   .meta({ id: "KioskPairing" });
 export type KioskPairing = z.infer<typeof KioskPairing>;
+
+// The longest app version a check-in can report, e.g. "1.0 (14)".
+export const APP_VERSION_MAX = 40;
+
+// POST /api/kiosk/check-in, about once a minute (C4): what the iPad
+// reports about itself.
+export const KioskCheckInRequest = z
+  .strictObject({
+    appVersion: plainText({ max: APP_VERSION_MAX })
+      .min(1)
+      .describe('The app\'s version and build, e.g. "1.0 (14)"'),
+    batteryLevel: z
+      .number()
+      .min(0)
+      .max(1)
+      .nullable()
+      .describe("0 to 1, as iOS reports it; null when iOS doesn't know"),
+    isCharging: z.boolean().nullable().describe("Null when iOS doesn't know"),
+  })
+  .meta({ id: "KioskCheckInRequest" });
+export type KioskCheckInRequest = z.infer<typeof KioskCheckInRequest>;
+
+// What the kiosk needs to know back: whether to fetch its configuration
+// again.
+export const KioskCheckIn = z
+  .object({
+    publishedAt: z.iso
+      .datetime()
+      .nullable()
+      .describe(
+        "When the site's setup was last published (D59): fetch the configuration again when it differs from the last one fetched. Null if it never has been",
+      ),
+  })
+  .meta({ id: "KioskCheckIn" });
+export type KioskCheckIn = z.infer<typeof KioskCheckIn>;

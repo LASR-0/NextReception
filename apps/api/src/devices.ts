@@ -5,6 +5,8 @@ import type {
   DeviceList,
   DevicePairing,
   DevicePairingCode,
+  KioskCheckIn,
+  KioskCheckInRequest,
   KioskPairing,
 } from "@nextreception/contract";
 import { recordAudit } from "./audit.js";
@@ -394,4 +396,32 @@ export async function deviceForToken(
     where: { tokenHash: hashSecret(token) },
     select: { id: true, siteId: true },
   });
+}
+
+// The one-minute check-in (C4): records what the iPad reports and when, and
+// answers with when its site's setup was last published, so the kiosk
+// knows to fetch its configuration again. No audit event: it's not a
+// change anyone made. Null if the device was unpaired since its token was
+// checked.
+export async function checkIn(
+  db: Database,
+  device: { id: number; siteId: number },
+  report: KioskCheckInRequest,
+  now = new Date(),
+): Promise<KioskCheckIn | null> {
+  const updated = await db.device.updateMany({
+    where: { id: device.id, tokenHash: { not: null } },
+    data: {
+      lastSeenAt: now,
+      appVersion: report.appVersion,
+      batteryLevel: report.batteryLevel,
+      isCharging: report.isCharging,
+    },
+  });
+  if (updated.count === 0) return null;
+  const published = await db.publishedSiteSetup.findUnique({
+    where: { siteId: device.siteId },
+    select: { publishedAt: true },
+  });
+  return { publishedAt: iso(published?.publishedAt ?? null) };
 }

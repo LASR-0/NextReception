@@ -5,6 +5,13 @@
     "version": "0.0.0"
   },
   "components": {
+    "securitySchemes": {
+      "deviceToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The token from POST /api/kiosk/pair. Refused from the moment the device is unpaired"
+      }
+    },
     "schemas": {
       "KioskConfig": {
         "type": "object",
@@ -1886,6 +1893,55 @@
         },
         "required": [
           "code"
+        ],
+        "additionalProperties": false
+      },
+      "KioskCheckIn": {
+        "type": "object",
+        "properties": {
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the site's setup was last published (D59): fetch the configuration again when it differs from the last one fetched. Null if it never has been"
+          }
+        },
+        "required": [
+          "publishedAt"
+        ]
+      },
+      "KioskCheckInRequest": {
+        "type": "object",
+        "properties": {
+          "appVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "The app's version and build, e.g. \"1.0 (14)\""
+          },
+          "batteryLevel": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1,
+            "description": "0 to 1, as iOS reports it; null when iOS doesn't know"
+          },
+          "isCharging": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null when iOS doesn't know"
+          }
+        },
+        "required": [
+          "appVersion",
+          "batteryLevel",
+          "isCharging"
         ],
         "additionalProperties": false
       }
@@ -4451,6 +4507,80 @@
           },
           "429": {
             "description": "Pairing is stopped after too many wrong codes; Retry-After says for how many seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosk/check-in": {
+      "post": {
+        "operationId": "checkIn",
+        "summary": "Report the iPad's state, about once a minute",
+        "description": "Records the time, app version and battery. The device counts as online while its check-ins keep coming (DEVICE_ONLINE_MINUTES).",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskCheckInRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "When the site's setup was last published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KioskCheckIn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body isn't valid (see details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or one that names no paired device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the device's rate limit; Retry-After says for how many seconds",
             "content": {
               "application/json": {
                 "schema": {

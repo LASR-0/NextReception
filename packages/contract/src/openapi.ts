@@ -19,6 +19,8 @@ import {
   Device,
   DeviceList,
   DevicePairingCode,
+  KioskCheckIn,
+  KioskCheckInRequest,
   KioskPairing,
   KioskPairRequest,
   RenameDeviceRequest,
@@ -780,6 +782,52 @@ export function buildOpenApiDocument(): OpenApiDocument {
         content: json(ErrorResponse),
       },
       500: errorResponses[500],
+    },
+  });
+
+  // The routes after pairing: the device's token, and the device's rate
+  // limit (D72).
+  registry.registerComponent("securitySchemes", "deviceToken", {
+    type: "http",
+    scheme: "bearer",
+    description:
+      "The token from POST /api/kiosk/pair. Refused from the moment the device is unpaired",
+  });
+  const deviceToken = [{ deviceToken: [] }];
+  const kioskErrors = {
+    401: {
+      description: "No token, or one that names no paired device",
+      content: json(ErrorResponse),
+    },
+    429: {
+      description:
+        "Over the device's rate limit; Retry-After says for how many seconds",
+      content: json(ErrorResponse),
+    },
+    500: errorResponses[500],
+  };
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/kiosk/check-in",
+    operationId: "checkIn",
+    summary: "Report the iPad's state, about once a minute",
+    description:
+      "Records the time, app version and battery. The device counts as online while its check-ins keep coming (DEVICE_ONLINE_MINUTES).",
+    security: deviceToken,
+    request: {
+      body: { required: true, content: json(KioskCheckInRequest) },
+    },
+    responses: {
+      200: {
+        description: "When the site's setup was last published",
+        content: json(KioskCheckIn),
+      },
+      400: {
+        description: "The body isn't valid (see details)",
+        content: json(ErrorResponse),
+      },
+      ...kioskErrors,
     },
   });
 

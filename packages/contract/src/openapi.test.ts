@@ -38,7 +38,9 @@ describe("the OpenAPI document", () => {
       "HrtSyncStatus",
       "IconPreset",
       "KioskButton",
+      "KioskCheckIn",
       "KioskCheckInButton",
+      "KioskCheckInRequest",
       "KioskChoiceField",
       "KioskConfig",
       "KioskCourier",
@@ -250,6 +252,39 @@ describe("the OpenAPI document", () => {
       "429",
       "500",
     ]);
+  });
+
+  test("describes the check-in, behind the device token", () => {
+    expect(doc.components?.securitySchemes?.deviceToken).toMatchObject({
+      type: "http",
+      scheme: "bearer",
+    });
+    const checkIn = doc.paths?.["/api/kiosk/check-in"]?.post;
+    expect(checkIn?.security).toEqual([{ deviceToken: [] }]);
+    expect(checkIn?.requestBody).toMatchObject({
+      required: true,
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/KioskCheckInRequest" },
+        },
+      },
+    });
+    expect(checkIn?.responses?.["200"]).toMatchObject({
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/KioskCheckIn" },
+        },
+      },
+    });
+    expect(Object.keys(checkIn?.responses ?? {}).sort()).toEqual([
+      "200",
+      "400",
+      "401",
+      "429",
+      "500",
+    ]);
+    // Pairing is how a token is had, so it needs none.
+    expect(doc.paths?.["/api/kiosk/pair"]?.post?.security).toBeUndefined();
   });
 
   test("describes GET /api/me by reference to the Me schema", () => {

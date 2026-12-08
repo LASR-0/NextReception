@@ -1,9 +1,14 @@
-import { KioskPairing, KioskPairRequest } from "@nextreception/contract";
+import {
+  KioskCheckIn,
+  KioskCheckInRequest,
+  KioskPairing,
+  KioskPairRequest,
+} from "@nextreception/contract";
 import { Router } from "express";
 import type { Database } from "../db.js";
-import { pairDevice } from "../devices.js";
+import { checkIn, pairDevice } from "../devices.js";
 import { HttpError } from "../errors.js";
-import { deviceOf, requireDevice } from "../kiosk-auth.js";
+import { NOT_PAIRED, deviceOf, requireDevice } from "../kiosk-auth.js";
 import type { PairingGuard } from "../pairing-guard.js";
 import { parseBody } from "../parse-body.js";
 import { KIOSK_LIMITS, type RateLimiter, rateLimit } from "../rate-limit.js";
@@ -58,6 +63,14 @@ export function kioskRoutes({
       String(deviceOf(res).id),
     ),
   );
+
+  // About once a minute, from every paired iPad (C4).
+  router.post("/check-in", async (req, res) => {
+    const report = parseBody(KioskCheckInRequest, req.body);
+    const answer = await checkIn(db, deviceOf(res), report);
+    if (answer === null) throw new HttpError("unauthenticated", NOT_PAIRED);
+    sendValid(res, KioskCheckIn, answer);
+  });
 
   return router;
 }
