@@ -4,12 +4,12 @@ The working state of the project, kept up to date between Claude sessions. Read 
 
 No deployment-specific details here (staff names, sites, addresses, secrets). Those stay in the local `handover/` folder.
 
-Last updated: 7 Dec 2026
+Last updated: 8 Dec 2026
 
 ## Now
 
 - **Brief:** 3, visitors and visits, device pairing and kiosk tokens, photos (`handover/briefs/03-visitors-visits-devices-photos.md`, local). Section 8 settled with Luke on 7 Dec (D63 to D80), the commit map agreed the same day.
-- **Step:** packages A and B done, and C1; C2 next.
+- **Step:** packages A and B done, and C1 and C2; C3 next.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed), lead 5 (who answers for the 8 departments with no linked HRT manager), the list of choices to confirm (log, 7 Dec), D58's SF Symbols.
 - **Also due:** Node 26.14.0 as one change (D41), from 10:20 AEST on 8 Dec, when both the release (30 Nov 23:01 UTC) and its `node:26.14.0-trixie-slim` image (1 Dec 00:20 UTC) are 7 days old.
 
@@ -311,7 +311,7 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 | # | Commit | Status |
 | --- | --- | --- |
 | C1 | The rate limiter (D72) | done `023764e` |
-| C2 | Admin device routes: list with status, add (code), pair again, rename, unpair, delete (D70), each audited | |
+| C2 | Admin device routes: list with status, add (code), pair again, rename, unpair, delete (D70), each audited | done `2325244` |
 | C3 | Kiosk pairing with the guessing limit (D71); the token check on `/api/kiosk` replacing the reserved refusal | |
 | C4 | The one-minute check-in | |
 | C5 | The Caddy block for `/api/kiosk/*`, checked in a local Caddy, and the runbook's pairing section (lead 3) | |
@@ -448,3 +448,4 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 - 7 Dec 2026: B1 committed (`920a851`): a question's `isActive` in saves, responses, copies and setup files (on if left out, so existing files import). Chosen, for Luke to confirm: every rule about what a button asks counts only questions that are on, including "only on" rules, so a switched-off host question can sit on a notify button, or a question on a sign-out button, until someone switches it on; a question's own shape (a choice's answers, ids listed twice) is checked either way. A switched-off question of a newer type no longer keeps its button from an older kiosk (D57).
 - 7 Dec 2026: B2 committed (`fb8e749`): a DELIVERY button may ask the host question, with its own scope (D66). New rules `host_question_needs_scope` and `recipient_courier_needs_host_question`; `host_scope_only_on_check_in` and `host_question_only_on_check_in` renamed `..._on_check_in_or_delivery` (nothing outside the API used the names yet). `KioskDeliveryButton.hostScope` is optional, there only when the button asks the question; a delivery button whose scope is newer than the kiosk is left out (D57). Chosen, for Luke to confirm: a delivery button may keep a scope with no host question (harmless; it's not sent). **Setup files:** a delivery button with an active courier going to the recipient and no host question is now refused on import, so Luke's site files need the question added for such couriers (lead 4).
 - 7 Dec 2026: C1 committed: `rate-limit.ts`, a token bucket per key and limit, with `KIOSK_LIMITS` (D72) and a `too_many_requests` (429) error code with Retry-After. Chosen, for Luke to confirm: every kiosk route counts against the 300 a minute as well as its own limit; a request refused by one limit still uses up the others; one warn line per burst, naming the limit and never the device; counts live in memory, so a restart forgets them.
+- 8 Dec 2026: C2 committed (`2325244`): the admin device routes, `GET` and `POST /api/devices`, `PATCH` and `DELETE /api/devices/:id`, `POST .../pair-again` and `.../unpair`, with `devices.ts` (`hashSecret` and the code drawing, for C3 to reuse). Chosen, for Luke to confirm: one list across every site, as the Devices design shows it, so a new device names its site in the body; a name is required, 1 to 60 characters; a device's pairing is `PAIRED`, `CODE_WAITING` or `UNPAIRED`, and only a paired one counts as online; **"Pair again" revokes a token at once** (the old iPad stops on its next request, rather than when the new code is used); unpairing also cancels a waiting code, and on a device with neither changes and records nothing; `revokedAt` is set only when a token is revoked; expired codes are cleared whenever a new one is drawn, so a spent code's hash never blocks its number (the hash is unique).
