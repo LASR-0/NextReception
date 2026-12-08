@@ -41,10 +41,13 @@ export const AUDIT_ACTIONS = [
   "device.code_issued",
   "device.unpaired",
   "device.deleted",
+  // By the device itself, as device:<id>.
+  "device.paired",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-// The sync and other jobs act as "system"; a staff member by their email.
+// The sync and other jobs act as "system"; a staff member by their email;
+// a kiosk iPad as device:<id> (devices.ts).
 export const SYSTEM_ACTOR = "system";
 
 export interface AuditEventInput {

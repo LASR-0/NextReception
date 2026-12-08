@@ -20,7 +20,10 @@ import { createErrorAlert } from "./error-alert.js";
 import { createHrtClient } from "./hrt/client.js";
 import { createSyncRunner } from "./hrt/runner.js";
 import { createLogger, errorFields } from "./logger.js";
+import { createPairingGuard } from "./pairing-guard.js";
+import { RateLimiter } from "./rate-limit.js";
 import { apiRoutes } from "./routes/index.js";
+import { kioskRoutes } from "./routes/kiosk.js";
 import { seedSettings } from "./settings.js";
 
 // Before the logger exists, so problems go to stderr as plain text.
@@ -86,6 +89,11 @@ const serverErrors = createErrorAlert({ logger });
 const server = createApp(config, {
   logger,
   api: apiRoutes({ branding, db, hrtSync }),
+  kiosk: kioskRoutes({
+    db,
+    limiter: new RateLimiter(logger),
+    pairingGuard: createPairingGuard({ logger }),
+  }),
   isHealthy: () => databaseAnswers(db),
   onServerError: serverErrors.record,
 }).listen(config.port, (error) => {

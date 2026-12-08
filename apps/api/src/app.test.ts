@@ -358,7 +358,7 @@ describe("errors", () => {
   });
 
   test.each(["/api/kiosk", "/api/kiosk/visits", "/api/kiosk/anything/else"])(
-    "refuses %s until kiosk device tokens exist",
+    "refuses %s when the app is given no kiosk routes",
     async (path) => {
       const response = await send(path);
       expect(response.status).toBe(401);

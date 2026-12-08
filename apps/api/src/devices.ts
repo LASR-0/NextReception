@@ -1,13 +1,14 @@
-import { createHash, randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import type {
   AddDeviceRequest,
   Device,
   DeviceList,
   DevicePairing,
   DevicePairingCode,
+  KioskPairing,
 } from "@nextreception/contract";
 import { recordAudit } from "./audit.js";
-import type { Database } from "./db.js";
+import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import { readNumberSetting } from "./settings.js";
@@ -324,5 +325,73 @@ export async function deleteDevice(
       summary: `Device "${device.name}" deleted from site "${device.site.displayName}"`,
       details: { siteId: device.siteId, wasPaired: device.tokenHash !== null },
     });
+  });
+}
+
+// The audit log's actor for something a device did itself.
+export const deviceActor = (id: number) => `device:${String(id)}`;
+
+// Pairs the iPad holding `code` (C3): the device waiting on it, if the code
+// hasn't expired, gets a new token, and the code is used up. Null for a
+// code that's wrong, used or expired. Claiming the code and setting the
+// token is one update, so two iPads sending the same code can't both pair.
+// What the last iPad reported is cleared, so the new one's check-ins start
+// afresh.
+export async function pairDevice(
+  db: Database,
+  code: string,
+  now = new Date(),
+): Promise<KioskPairing | null> {
+  const token = randomBytes(32).toString("base64url");
+  const tokenHash = hashSecret(token);
+  return db.$transaction(async (tx) => {
+    const claimed = await tx.device.updateMany({
+      where: {
+        pairingCodeHash: hashSecret(code),
+        pairingExpiresAt: { gt: now },
+      },
+      data: {
+        tokenHash,
+        pairingCodeHash: null,
+        pairingExpiresAt: null,
+        pairedAt: now,
+        lastSeenAt: null,
+        appVersion: null,
+        batteryLevel: null,
+        isCharging: null,
+        offlineAlertSentAt: null,
+      },
+    });
+    if (claimed.count === 0) return null;
+
+    const device = await tx.device.findUniqueOrThrow({
+      where: { tokenHash },
+      include: includeSite,
+    });
+    await recordAudit(tx, {
+      actor: deviceActor(device.id),
+      action: "device.paired",
+      entity: "Device",
+      entityId: device.id,
+      summary: `Device "${device.name}" paired with an iPad`,
+      details: { siteId: device.siteId },
+    });
+    return {
+      token,
+      deviceName: device.name,
+      siteName: device.site.displayName,
+    };
+  });
+}
+
+// The paired device a token belongs to, or null. An unpaired device has no
+// token, so a revoked one names nothing from the moment it's revoked.
+export async function deviceForToken(
+  db: DatabaseClient,
+  token: string,
+): Promise<{ id: number; siteId: number } | null> {
+  return db.device.findUnique({
+    where: { tokenHash: hashSecret(token) },
+    select: { id: true, siteId: true },
   });
 }

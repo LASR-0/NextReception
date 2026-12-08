@@ -118,3 +118,28 @@ export const DevicePairingCode = z
   })
   .meta({ id: "DevicePairingCode" });
 export type DevicePairingCode = z.infer<typeof DevicePairingCode>;
+
+// The kiosk's side (C3). POST /api/kiosk/pair: the code an admin was shown.
+export const KioskPairRequest = z
+  .strictObject({
+    code: z
+      .string()
+      .regex(/^\d{6}$/, "A pairing code is six digits.")
+      .describe("The six digits from the dashboard"),
+  })
+  .meta({ id: "KioskPairRequest" });
+export type KioskPairRequest = z.infer<typeof KioskPairRequest>;
+
+// The iPad's token, shown this once: it keeps it in the Keychain and sends
+// it with every other kiosk request as `Authorization: Bearer <token>`.
+export const KioskPairing = z
+  .object({
+    token: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{43}$/)
+      .describe("32 random bytes, base64url without padding"),
+    deviceName: z.string(),
+    siteName: z.string().describe("The site's display name"),
+  })
+  .meta({ id: "KioskPairing" });
+export type KioskPairing = z.infer<typeof KioskPairing>;

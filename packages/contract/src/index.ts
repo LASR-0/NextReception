@@ -27,6 +27,8 @@ export {
   DevicePairing,
   DevicePairingCode,
   DeviceSite,
+  KioskPairing,
+  KioskPairRequest,
   RenameDeviceRequest,
 } from "./schemas/device.js";
 export { ErrorCode, ErrorDetail, ErrorResponse } from "./schemas/error.js";

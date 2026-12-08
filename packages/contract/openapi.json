@@ -1852,6 +1852,42 @@
           "name"
         ],
         "additionalProperties": false
+      },
+      "KioskPairing": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "description": "32 random bytes, base64url without padding"
+          },
+          "deviceName": {
+            "type": "string"
+          },
+          "siteName": {
+            "type": "string",
+            "description": "The site's display name"
+          }
+        },
+        "required": [
+          "token",
+          "deviceName",
+          "siteName"
+        ]
+      },
+      "KioskPairRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "description": "The six digits from the dashboard"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -4356,6 +4392,65 @@
           },
           "404": {
             "description": "No device has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosk/pair": {
+      "post": {
+        "operationId": "pairKiosk",
+        "summary": "Exchange a pairing code for this iPad's token",
+        "description": "A code works once, for 10 minutes. Ten wrong codes within 10 minutes, from any iPad, stop all pairing until they're 10 minutes old (D71).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskPairRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The token, shown this once, and what it's paired as",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KioskPairing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body isn't valid, or the code is wrong, used or expired (rule pairing_code_not_valid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Pairing is stopped after too many wrong codes; Retry-After says for how many seconds",
             "content": {
               "application/json": {
                 "schema": {

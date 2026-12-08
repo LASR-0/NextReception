@@ -46,6 +46,8 @@ describe("the OpenAPI document", () => {
       "KioskDepartment",
       "KioskField",
       "KioskNotifyButton",
+      "KioskPairRequest",
+      "KioskPairing",
       "KioskSignOutButton",
       "KioskSimpleField",
       "KioskSite",
@@ -225,6 +227,31 @@ describe("the OpenAPI document", () => {
     expect(unpair?.responses?.["200"]).toMatchObject(ref("Device"));
   });
 
+  test("describes kiosk pairing, which needs no sign-in", () => {
+    const pair = doc.paths?.["/api/kiosk/pair"]?.post;
+    expect(pair?.requestBody).toMatchObject({
+      required: true,
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/KioskPairRequest" },
+        },
+      },
+    });
+    expect(pair?.responses?.["200"]).toMatchObject({
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/KioskPairing" },
+        },
+      },
+    });
+    expect(Object.keys(pair?.responses ?? {}).sort()).toEqual([
+      "200",
+      "400",
+      "429",
+      "500",
+    ]);
+  });
+
   test("describes GET /api/me by reference to the Me schema", () => {
     const getMe = doc.paths?.["/api/me"]?.get;
     expect(getMe?.operationId).toBe("getMe");
@@ -267,7 +294,8 @@ describe("the OpenAPI document", () => {
     );
     for (const [path, responses] of operations) {
       const errors = Object.keys(responses).filter((s) => Number(s) >= 400);
-      expect(errors, path).toContain("401");
+      // Pairing is the one route that needs no sign-in or token.
+      if (path !== "/api/kiosk/pair") expect(errors, path).toContain("401");
       for (const status of errors) {
         expect(responses[status], `${path} ${status}`).toMatchObject({
           content: {

@@ -5,6 +5,7 @@ import type { Config } from "./config.js";
 import { HttpError, createErrorHandler } from "./errors.js";
 import { dashboardRoutes } from "./dashboard.js";
 import { requireStaff } from "./identity.js";
+import { NO_TOKEN } from "./kiosk-auth.js";
 import { requireProxySecret } from "./proxy-secret.js";
 import { requireSameOrigin } from "./same-origin.js";
 import { type Logger, runWithRequestId } from "./logger.js";
@@ -14,6 +15,9 @@ export interface AppDependencies {
   // The /api routes (routes/index.ts). Passed in, so tests can add their
   // own alongside.
   api?: Router;
+  // The kiosk API (routes/kiosk.ts). Without one, every kiosk route is
+  // refused for want of a device token.
+  kiosk?: Router;
   // Whether the API can do its job: in main.ts, whether the database
   // answers.
   isHealthy?: () => Promise<boolean>;
@@ -26,6 +30,7 @@ export function createApp(
   {
     logger,
     api = express.Router(),
+    kiosk = refuseKiosk(),
     isHealthy = () => Promise.resolve(true),
     onServerError,
   }: AppDependencies,
@@ -131,11 +136,11 @@ export function createApp(
 
   app.use(express.json({ limit: config.bodyLimitBytes, inflate: false }));
 
-  // Reserved for kiosk routes, which will authenticate with device tokens
-  // (a later brief). Until then everything under it is refused, so nothing
-  // can be mounted there by accident behind dashboard auth.
-  app.use("/api/kiosk", (_req, _res, next) => {
-    next(new HttpError("unauthenticated", "Kiosk routes need a device token."));
+  // The kiosk API, for paired iPads with device tokens, never the
+  // dashboard's sign-in. It ends in its own 404, so nothing under
+  // /api/kiosk ever falls through to the dashboard's routes.
+  app.use("/api/kiosk", kiosk, (_req, _res, next) => {
+    next(new HttpError("not_found"));
   });
 
   // Everything else under /api is the dashboard's: changes must come from
@@ -154,4 +159,13 @@ export function createApp(
   app.use(createErrorHandler(logger, onServerError));
 
   return app;
+}
+
+// Kiosk routes when the app is given none, as in tests of other routes.
+function refuseKiosk(): Router {
+  const router = express.Router();
+  router.use((_req, _res, next) => {
+    next(new HttpError("unauthenticated", NO_TOKEN));
+  });
+  return router;
 }

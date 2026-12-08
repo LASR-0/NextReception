@@ -239,6 +239,7 @@ sudo docker compose logs --since 24h api | grep '"alert":'
 | `backup_failed` | The daily backup failed | Check the volume has space; the backup is tried again every hour |
 | `migration_failed` | A migration failed at startup, so the container exits and restarts | Read `reason`. Restore a backup, or roll back to the previous version, and ask a developer |
 | `repeated_errors` | 5 or more server errors (500s) within 10 minutes. Logged at most once an hour | Look at the `Request failed` lines just before it for the cause |
+| `pairing_locked` | 10 wrong pairing codes within 10 minutes, from any iPad, so all pairing stops until they're 10 minutes old (D71). Logged at most once every 10 minutes | If no admin was pairing an iPad then, something on the network is guessing codes: look at the `POST /api/kiosk/pair` request lines around it. Otherwise wait 10 minutes and pair again |
 
 ## Backups and restoring one
 

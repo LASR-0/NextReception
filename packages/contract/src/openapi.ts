@@ -19,6 +19,8 @@ import {
   Device,
   DeviceList,
   DevicePairingCode,
+  KioskPairing,
+  KioskPairRequest,
   RenameDeviceRequest,
 } from "./schemas/device.js";
 import { ErrorResponse } from "./schemas/error.js";
@@ -747,6 +749,37 @@ export function buildOpenApiDocument(): OpenApiDocument {
         content: json(ErrorResponse),
       },
       ...errorResponses,
+    },
+  });
+
+  // Brief 3: the kiosk API. Nothing there takes the dashboard's sign-in;
+  // every route but pairing needs a device token.
+  registry.registerPath({
+    method: "post",
+    path: "/api/kiosk/pair",
+    operationId: "pairKiosk",
+    summary: "Exchange a pairing code for this iPad's token",
+    description:
+      "A code works once, for 10 minutes. Ten wrong codes within 10 minutes, from any iPad, stop all pairing until they're 10 minutes old (D71).",
+    request: {
+      body: { required: true, content: json(KioskPairRequest) },
+    },
+    responses: {
+      200: {
+        description: "The token, shown this once, and what it's paired as",
+        content: json(KioskPairing),
+      },
+      400: {
+        description:
+          "The body isn't valid, or the code is wrong, used or expired (rule pairing_code_not_valid)",
+        content: json(ErrorResponse),
+      },
+      429: {
+        description:
+          "Pairing is stopped after too many wrong codes; Retry-After says for how many seconds",
+        content: json(ErrorResponse),
+      },
+      500: errorResponses[500],
     },
   });
 

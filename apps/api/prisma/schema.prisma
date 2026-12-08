@@ -601,8 +601,8 @@ model Setting {
 model AuditEvent {
   id       Int      @id @default(autoincrement())
   at       DateTime @default(now())
-  // Who or what: a staff member's email, or "system" for the sync. Devices
-  // join in a later brief.
+  // Who or what: a staff member's email, "system" for the sync, or
+  // device:<id> for a kiosk iPad.
   actor    String
   // What kind of change, from the list in src/audit.ts.
   action   String
