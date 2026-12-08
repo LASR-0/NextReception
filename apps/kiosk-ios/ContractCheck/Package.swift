@@ -21,5 +21,11 @@ let package = Package(
             ],
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
+        // Runs the generated types against Examples/ (brief 3, lead 4).
+        .executableTarget(
+            name: "ContractRun",
+            dependencies: ["KioskAPI"],
+            swiftSettings: [.treatAllWarnings(as: .error)]
+        ),
     ]
 )

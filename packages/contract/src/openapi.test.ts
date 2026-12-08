@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { buildOpenApiDocument, serialiseOpenApiDocument } from "./openapi.js";
+import { FieldType } from "./schemas/kiosk-enums.js";
 
 describe("the OpenAPI document", () => {
   const doc = buildOpenApiDocument();
@@ -37,22 +38,38 @@ describe("the OpenAPI document", () => {
       "HostScope",
       "HrtSyncStatus",
       "IconPreset",
+      "KioskAnswer",
       "KioskButton",
       "KioskCheckIn",
       "KioskCheckInButton",
       "KioskCheckInRequest",
+      "KioskChoiceAnswer",
       "KioskChoiceField",
       "KioskConfig",
       "KioskCourier",
+      "KioskCourierAnswer",
+      "KioskDateAnswer",
       "KioskDeliveryButton",
       "KioskDepartment",
+      "KioskEmailAnswer",
       "KioskField",
+      "KioskHostAnswer",
+      "KioskHostDepartment",
+      "KioskHostPerson",
+      "KioskHostPick",
+      "KioskNameAnswer",
       "KioskNotifyButton",
+      "KioskNumberAnswer",
       "KioskPairRequest",
       "KioskPairing",
+      "KioskPhoneAnswer",
+      "KioskSignIn",
+      "KioskSignInRequest",
       "KioskSignOutButton",
       "KioskSimpleField",
       "KioskSite",
+      "KioskTextAnswer",
+      "KioskYesNoAnswer",
       "Me",
       "Organisation",
       "PeopleSearchResult",
@@ -252,6 +269,47 @@ describe("the OpenAPI document", () => {
       "429",
       "500",
     ]);
+  });
+
+  test("describes the sign-in, with an answer for each question type", () => {
+    const signIn = doc.paths?.["/api/kiosk/sign-in"]?.post;
+    expect(signIn?.security).toEqual([{ deviceToken: [] }]);
+    expect(signIn?.parameters).toMatchObject([
+      { name: "Kiosk-Config-Version", in: "header", required: true },
+    ]);
+    expect(signIn?.requestBody).toMatchObject({
+      required: true,
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/KioskSignInRequest" },
+        },
+      },
+    });
+    expect(signIn?.responses?.["201"]).toMatchObject({
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/KioskSignIn" },
+        },
+      },
+    });
+    expect(Object.keys(signIn?.responses ?? {}).sort()).toEqual([
+      "201",
+      "400",
+      "401",
+      "404",
+      "429",
+      "500",
+    ]);
+
+    // Every question type the kiosk can answer now has a case of its own:
+    // all but PHOTO, which comes with the photo (E3).
+    const answer = doc.components?.schemas?.KioskAnswer as {
+      discriminator?: { propertyName: string; mapping: Record<string, string> };
+    };
+    expect(answer.discriminator?.propertyName).toBe("type");
+    expect(Object.keys(answer.discriminator?.mapping ?? {}).sort()).toEqual(
+      FieldType.options.filter((type) => type !== "PHOTO").sort(),
+    );
   });
 
   test("describes the check-in, behind the device token", () => {

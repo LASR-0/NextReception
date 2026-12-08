@@ -1,0 +1,452 @@
+import type {
+  KioskAnswer,
+  KioskButton,
+  KioskConfig,
+  KioskCourier,
+  KioskSignIn,
+  KioskSignInRequest,
+  SetupButton,
+  SiteSetup,
+} from "@nextreception/contract";
+import type { DatabaseClient } from "./db.js";
+import { HttpError } from "./errors.js";
+import type { FieldType, Prisma } from "./generated/prisma/client.js";
+import { buildKioskConfig } from "./kiosk-config.js";
+import { type Problem, pathText, refusal } from "./parse-body.js";
+import {
+  NOT_PUBLISHED,
+  publishedKioskSetup,
+  publishedSetup,
+} from "./publish.js";
+import { readNumberSetting } from "./settings.js";
+
+// Signing in at the kiosk (brief 3, E2). The kiosk app is trusted to
+// behave, not to be right: every sign-in is checked against what the
+// device's site last published (D59), as built for the configuration
+// version the app reads (D57), before anything is saved. A visit keeps
+// snapshots of what it showed (data model rule 1), and links to the
+// button, questions and courier only while they still exist (D67, D68).
+// Nothing a visitor typed is logged, here or by the routes.
+
+const DAY_MS = 86_400_000;
+
+type AskingButton = Exclude<KioskButton, { type: "SIGN_OUT" }>;
+type KioskQuestion = AskingButton["fields"][number];
+
+// What a checked sign-in saves, beyond what the request names.
+interface Checked {
+  button: AskingButton;
+  setupButton: SetupButton;
+  // Each answer with the question it answers, in the button's order.
+  answers: { answer: KioskAnswer; field: KioskQuestion; position: number }[];
+  host: { personId: number } | { departmentId: number } | null;
+  hostName: string | null;
+  courier: { id: number; name: string } | null;
+}
+
+// The published setup's button, and the configuration's, for the visitor's
+// choice: refused unless the configuration offers it and it asks questions.
+function chosenButton(
+  config: KioskConfig,
+  setup: SiteSetup,
+  buttonId: number,
+): { button: AskingButton; setupButton: SetupButton } {
+  const button = config.buttons.find((b) => b.id === buttonId);
+  const setupButton = setup.buttons.find((b) => b.id === buttonId);
+  if (button === undefined || setupButton === undefined) {
+    throw refusal([
+      {
+        path: "buttonId",
+        rule: "button_not_found",
+        sentence:
+          "That button isn't on this kiosk any more. Go back to the start and choose again.",
+      },
+    ]);
+  }
+  if (button.type === "SIGN_OUT") {
+    throw refusal([
+      {
+        path: "buttonId",
+        rule: "sign_out_button",
+        sentence: "The sign-out button signs visitors out, not in.",
+      },
+    ]);
+  }
+  return { button, setupButton };
+}
+
+// Every rule a sign-in breaks against its button (brief 3, section 4), in
+// the order of its answers, then the questions left unanswered.
+async function checkSignIn(
+  tx: DatabaseClient,
+  config: KioskConfig,
+  setup: SiteSetup,
+  request: KioskSignInRequest,
+): Promise<Checked> {
+  const { button, setupButton } = chosenButton(config, setup, request.buttonId);
+  const problems: Problem[] = [];
+  const problem = (path: (string | number)[], rule: string, sentence: string) =>
+    problems.push({ path: pathText(path), rule, sentence });
+
+  const answers: Checked["answers"] = [];
+  let host: Checked["host"] = null;
+  let hostName: string | null = null;
+  let hostAt = -1;
+  let courier: KioskCourier | null = null;
+
+  for (const [i, answer] of request.answers.entries()) {
+    const position = button.fields.findIndex((f) => f.id === answer.fieldId);
+    const field = button.fields[position];
+    if (field === undefined) {
+      problem(
+        ["answers", i, "fieldId"],
+        "question_not_found",
+        "One of the answers is to a question this button doesn't ask. Go back to the start and try again.",
+      );
+      continue;
+    }
+    if (answer.type !== field.type) {
+      problem(
+        ["answers", i, "type"],
+        "answer_wrong_type",
+        `The answer to "${field.title}" isn't the kind that question takes.`,
+      );
+      continue;
+    }
+    if (answers.some((a) => a.field.id === field.id)) {
+      problem(
+        ["answers", i, "fieldId"],
+        "answered_twice",
+        `"${field.title}" is answered twice.`,
+      );
+      continue;
+    }
+
+    if (answer.type === "CHOICE" && field.type === "CHOICE") {
+      if (!field.options.includes(answer.value)) {
+        problem(
+          ["answers", i, "value"],
+          "not_an_option",
+          `The answer to "${field.title}" isn't one of its options.`,
+        );
+        continue;
+      }
+    } else if (answer.type === "COURIER") {
+      const picked =
+        button.type === "DELIVERY"
+          ? button.couriers.find((c) => c.id === answer.courierId)
+          : undefined;
+      if (picked === undefined) {
+        problem(
+          ["answers", i, "courierId"],
+          "courier_not_found",
+          "That courier isn't on this kiosk any more. Go back and choose again.",
+        );
+        continue;
+      }
+      courier = picked;
+    } else if (answer.type === "HOST") {
+      const found = await checkedHost(tx, config, button, answer.host);
+      if ("rule" in found) {
+        problem(["answers", i, "host"], found.rule, found.sentence);
+        continue;
+      }
+      host = found.host;
+      hostName = found.name;
+      hostAt = i;
+    }
+    answers.push({ answer, field, position });
+  }
+
+  // Who a delivery goes to follows its courier (D66): the HOST question is
+  // asked exactly when the courier goes to the person picked. A delivery
+  // always names its courier, whatever its question says, as no one could
+  // be told without one.
+  const required = (field: KioskQuestion): boolean => {
+    if (button.type === "DELIVERY") {
+      if (field.type === "COURIER") return true;
+      if (field.type === "HOST") return courier?.routing === "RECIPIENT";
+    }
+    return field.required;
+  };
+  const answered = new Set(answers.map((a) => a.field.id));
+  for (const field of button.fields) {
+    if (!answered.has(field.id) && required(field)) {
+      problem(
+        ["answers"],
+        "answer_required",
+        `"${field.title}" needs an answer.`,
+      );
+    }
+  }
+  if (
+    button.type === "DELIVERY" &&
+    courier?.routing === "DISPATCH" &&
+    hostAt >= 0
+  ) {
+    problem(
+      ["answers", hostAt, "host"],
+      "host_not_asked",
+      "This courier's deliveries go to the people this button tells, so no one is picked.",
+    );
+  }
+
+  if (problems.length > 0) throw refusal(problems);
+  answers.sort((a, b) => a.position - b.position);
+  return {
+    button,
+    setupButton,
+    answers,
+    host,
+    hostName,
+    courier: courier === null ? null : { id: courier.id, name: courier.name },
+  };
+}
+
+// A host the visitor picked, if the button's scope allows it and the kiosk
+// offers it: an active person, or a department on the configuration (active
+// in HRT and not hidden at this site).
+async function checkedHost(
+  tx: DatabaseClient,
+  config: KioskConfig,
+  button: AskingButton,
+  pick: Extract<KioskAnswer, { type: "HOST" }>["host"],
+): Promise<
+  | { host: NonNullable<Checked["host"]>; name: string }
+  | { rule: string; sentence: string }
+> {
+  const scope =
+    button.type === "CHECK_IN" || button.type === "DELIVERY"
+      ? button.hostScope
+      : undefined;
+  const allowed =
+    pick.kind === "PERSON"
+      ? scope === "PEOPLE" || scope === "BOTH"
+      : scope === "DEPARTMENTS" || scope === "BOTH";
+  if (!allowed) {
+    return {
+      rule: "host_not_in_scope",
+      sentence:
+        pick.kind === "PERSON"
+          ? "This button asks for a department, not a person."
+          : "This button asks for a person, not a department.",
+    };
+  }
+  const gone = {
+    rule: "host_not_found",
+    sentence: "We can't find who you picked any more. Search again.",
+  };
+  if (pick.kind === "DEPARTMENT") {
+    const department = config.departments.find(
+      (d) => d.id === pick.departmentId,
+    );
+    return department === undefined
+      ? gone
+      : { host: { departmentId: department.id }, name: department.name };
+  }
+  const person = await tx.person.findUnique({
+    where: { id: pick.personId },
+    select: { firstName: true, lastName: true, isActive: true },
+  });
+  return person?.isActive
+    ? {
+        host: { personId: pick.personId },
+        name: `${person.firstName} ${person.lastName}`,
+      }
+    : gone;
+}
+
+// An answer as VisitAnswer keeps it: text as typed, an email lowercased,
+// yes or no as "yes" or "no", a number in JavaScript's own form, a date as
+// YYYY-MM-DD, and a host or courier by name as it was.
+function storedValue(answer: KioskAnswer, checked: Checked): string {
+  switch (answer.type) {
+    case "YES_NO":
+      return answer.value ? "yes" : "no";
+    case "NUMBER":
+      return String(answer.value);
+    case "HOST":
+      return checked.hostName ?? "";
+    case "COURIER":
+      return checked.courier?.name ?? "";
+    default:
+      return answer.value;
+  }
+}
+
+// When a visit's window ends (D79): the button's default length from now if
+// it sets one; otherwise the site's working day end if that's still to come
+// before the next end-of-day sign-out; otherwise that sign-out. Times of
+// day are in the site's zone; on a daylight saving change, a time that
+// doesn't exist that day moves forward by the hour skipped.
+export function expectedOutAt(
+  now: Date,
+  defaultVisitMinutes: number | null,
+  site: Pick<
+    SiteSetup["settings"],
+    "timezone" | "workdayEndsAt" | "endOfDaySignOut"
+  >,
+): Date {
+  if (defaultVisitMinutes !== null) {
+    return new Date(now.getTime() + defaultVisitMinutes * 60_000);
+  }
+  const local = Temporal.Instant.fromEpochMilliseconds(
+    now.getTime(),
+  ).toZonedDateTimeISO(site.timezone);
+  const today = (time: string) => {
+    const [hour, minute] = time.split(":").map(Number);
+    return local.startOfDay().with({ hour, minute });
+  };
+  const after = (a: Temporal.ZonedDateTime, b: Temporal.ZonedDateTime) =>
+    Temporal.ZonedDateTime.compare(a, b) > 0;
+
+  let endOfDay = today(site.endOfDaySignOut);
+  if (!after(endOfDay, local)) {
+    const [hour, minute] = site.endOfDaySignOut.split(":").map(Number);
+    endOfDay = local.add({ days: 1 }).startOfDay().with({ hour, minute });
+  }
+  if (site.workdayEndsAt !== null) {
+    const workdayEnd = today(site.workdayEndsAt);
+    if (after(workdayEnd, local) && after(endOfDay, workdayEnd)) {
+      return new Date(workdayEnd.epochMilliseconds);
+    }
+  }
+  return new Date(endOfDay.epochMilliseconds);
+}
+
+// The ids a visit can link to: those in the published setup that still
+// exist on the same button (D68). Ids aren't reused while their row exists,
+// but one deleted can be, so a link is kept only to the same button's row.
+async function liveLinks(
+  tx: DatabaseClient,
+  siteId: number,
+  checked: Checked,
+): Promise<{
+  buttonId: number | null;
+  fieldIds: Set<number>;
+  courierId: number | null;
+}> {
+  const buttonId = checked.button.id;
+  const button = await tx.button.findFirst({
+    where: { id: buttonId, siteId },
+    select: {
+      fields: { select: { id: true } },
+      couriers: { select: { id: true } },
+    },
+  });
+  if (button === null) {
+    return { buttonId: null, fieldIds: new Set(), courierId: null };
+  }
+  const courierId = checked.courier?.id ?? null;
+  return {
+    buttonId,
+    fieldIds: new Set(button.fields.map((f) => f.id)),
+    courierId:
+      courierId !== null && button.couriers.some((c) => c.id === courierId)
+        ? courierId
+        : null,
+  };
+}
+
+const toAnswer = (visit: {
+  id: number;
+  hostName: string | null;
+  buttonLabel: string;
+}): KioskSignIn => ({
+  visitId: visit.id,
+  hostName: visit.hostName ?? visit.buttonLabel,
+});
+
+// Signs a visitor in at a device's site, within the caller's transaction:
+// checks the sign-in against the published setup, then writes the visit
+// and its answers. A delivery is signed out as it's made. A sign-in key the
+// device has used before gives that visit's answer and changes nothing
+// (D76). `photoFileId` is the visit's stored photo, when it has one (E3).
+export async function signIn(
+  tx: DatabaseClient,
+  device: { id: number; siteId: number },
+  request: KioskSignInRequest,
+  version: number,
+  now = new Date(),
+): Promise<KioskSignIn> {
+  const earlier = await tx.visit.findUnique({
+    where: {
+      signInDeviceId_signInKey: {
+        signInDeviceId: device.id,
+        signInKey: request.signInKey,
+      },
+    },
+    select: { id: true, hostName: true, buttonLabel: true },
+  });
+  if (earlier !== null) return toAnswer(earlier);
+
+  const published = await publishedSetup(tx, device.siteId);
+  if (published === null) throw new HttpError("not_found", NOT_PUBLISHED);
+  const departments = await tx.department.findMany({
+    where: { isActive: true },
+    select: { id: true, name: true },
+  });
+  const config = buildKioskConfig(
+    publishedKioskSetup(published.setup, departments, null),
+    version,
+  );
+  const checked = await checkSignIn(tx, config, published.setup, request);
+  const { button, setupButton } = checked;
+  const links = await liveLinks(tx, device.siteId, checked);
+  const retentionDays = await readNumberSetting(tx, "VISIT_RETENTION_DAYS");
+
+  const answerOf = (type: FieldType) =>
+    checked.answers.find((a) => a.answer.type === type)?.answer;
+  const name = answerOf("FULL_NAME");
+  const company = answerOf("COMPANY");
+  const isDelivery = button.type === "DELIVERY";
+
+  const data: Prisma.VisitUncheckedCreateInput = {
+    siteId: device.siteId,
+    buttonId: links.buttonId,
+    buttonName: setupButton.internalName,
+    buttonLabel: setupButton.label,
+    buttonType: button.type,
+    // Every button but sign-out asks for the full name, required.
+    visitorName: name?.type === "FULL_NAME" ? name.value : "",
+    visitorCompany: company?.type === "COMPANY" ? company.value : null,
+    hostPersonId:
+      checked.host !== null && "personId" in checked.host
+        ? checked.host.personId
+        : null,
+    hostDepartmentId:
+      checked.host !== null && "departmentId" in checked.host
+        ? checked.host.departmentId
+        : null,
+    hostName: checked.hostName,
+    deliveryCompanyId: links.courierId,
+    courierName: checked.courier?.name ?? null,
+    status: isDelivery ? "SIGNED_OUT" : "SIGNED_IN",
+    signedInAt: now,
+    signInDeviceId: device.id,
+    signInKey: request.signInKey,
+    expectedOutAt: isDelivery
+      ? null
+      : expectedOutAt(
+          now,
+          setupButton.defaultVisitMinutes,
+          published.setup.settings,
+        ),
+    signedOutAt: isDelivery ? now : null,
+    deleteAfter: new Date(now.getTime() + retentionDays * DAY_MS),
+    answers: {
+      create: checked.answers.map(({ answer, field, position }) => ({
+        fieldId: links.fieldIds.has(field.id) ? field.id : null,
+        fieldType: field.type,
+        title: field.title,
+        position,
+        value: storedValue(answer, checked),
+      })),
+    },
+  };
+  const visit = await tx.visit.create({
+    data,
+    select: { id: true, hostName: true, buttonLabel: true },
+  });
+  return toAnswer(visit);
+}

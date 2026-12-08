@@ -7,18 +7,25 @@ import {
   KioskConfigVersion,
   KioskPairing,
   KioskPairRequest,
+  KioskSignIn,
+  KioskSignInRequest,
 } from "@nextreception/contract";
 import { type Request, Router } from "express";
 import type { Branding } from "../branding.js";
 import type { Database } from "../db.js";
 import { checkIn, pairDevice } from "../devices.js";
-import { configFingerprint, publishedKioskConfig } from "../publish.js";
+import {
+  NOT_PUBLISHED,
+  configFingerprint,
+  publishedKioskConfig,
+} from "../publish.js";
 import { HttpError } from "../errors.js";
 import { NOT_PAIRED, deviceOf, requireDevice } from "../kiosk-auth.js";
 import type { PairingGuard } from "../pairing-guard.js";
 import { parseBody } from "../parse-body.js";
 import { KIOSK_LIMITS, type RateLimiter, rateLimit } from "../rate-limit.js";
 import { sendValid } from "../respond.js";
+import { signIn } from "../sign-in.js";
 import { kioskLogoUrl, sendLogo } from "./organisation.js";
 
 // Whether the request's If-None-Match names this ETag (or any, as "*").
@@ -125,10 +132,7 @@ export function kioskRoutes({
       version,
     );
     if (config === null) {
-      throw new HttpError(
-        "not_found",
-        "This site's kiosk setup hasn't been published yet. Ask an admin to publish it.",
-      );
+      throw new HttpError("not_found", NOT_PUBLISHED);
     }
     const etag = `"${configFingerprint(config)}"`;
     res.setHeader("ETag", etag);
@@ -138,6 +142,23 @@ export function kioskRoutes({
     }
     sendValid(res, KioskConfig, config);
   });
+
+  // A visitor signing in, or a delivery (E2): checked against the published
+  // setup and saved in one transaction, or refused with nothing saved.
+  router.post(
+    "/sign-in",
+    rateLimit(limiter, [KIOSK_LIMITS.signIn], (_req, res) =>
+      String(deviceOf(res).id),
+    ),
+    async (req, res) => {
+      const version = configVersionOf(req);
+      const request = parseBody(KioskSignInRequest, req.body);
+      const answer = await db.$transaction((tx) =>
+        signIn(tx, deviceOf(res), request, version),
+      );
+      sendValid(res, KioskSignIn, answer, 201);
+    },
+  );
 
   // The organisation's logo, as the configuration's logoUrl names it.
   router.get("/logo", (_req, res, next) => {

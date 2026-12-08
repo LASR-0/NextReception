@@ -2,3 +2,43 @@
 // committed). Naming the configuration here fails the build if the
 // contract stops describing it.
 public typealias KioskConfiguration = Components.Schemas.KioskConfig
+
+// Values the kiosk will build and read, written with the generated types
+// (brief 3, lead 4). ContractRun checks each against the JSON in
+// Examples/, which the contract's own tests read through its zod schemas,
+// so the Swift client and the API agree on the shape sent.
+public enum Examples {
+    // A sign-in with an answer of every kind a question takes (E2).
+    public static let signInRequest = Components.Schemas.KioskSignInRequest(
+        signInKey: "E621E1F8-C36C-495A-93FC-0C247A3E6E5F",
+        buttonId: 1,
+        answers: [
+            .FULL_NAME(.init(_type: .FULL_NAME, fieldId: 1, value: "Sam Visitor")),
+            .COMPANY(.init(_type: .COMPANY, fieldId: 2, value: "Example Pty Ltd")),
+            .EMAIL(.init(_type: .EMAIL, fieldId: 3, value: "sam.visitor@example.com")),
+            .PHONE(.init(_type: .PHONE, fieldId: 4, value: "0400 000 000")),
+            .HOST(.init(_type: .HOST, fieldId: 5, host: .PERSON(.init(kind: .PERSON, personId: 7)))),
+            .TEXT(.init(_type: .TEXT, fieldId: 6, value: "Here for the audit")),
+            .YES_NO(.init(_type: .YES_NO, fieldId: 7, value: true)),
+            .CHOICE(.init(_type: .CHOICE, fieldId: 8, value: "Truck")),
+            .NUMBER(.init(_type: .NUMBER, fieldId: 9, value: 2.5)),
+            .DATE(.init(_type: .DATE, fieldId: 10, value: "2026-11-30")),
+            .COURIER(.init(_type: .COURIER, fieldId: 11, courierId: 3)),
+            .HOST(.init(_type: .HOST, fieldId: 12, host: .DEPARTMENT(.init(kind: .DEPARTMENT, departmentId: 4)))),
+        ]
+    )
+
+    // The request as the client sends it, with the configuration version
+    // in its header. The device token is added by a middleware in the app,
+    // as the generator leaves authentication to it.
+    public static let signInInput = Operations.signIn.Input(
+        headers: .init(Kiosk_hyphen_Config_hyphen_Version: "1"),
+        body: .json(signInRequest)
+    )
+
+    // What the Thanks screen is given.
+    public static let signIn = Components.Schemas.KioskSignIn(
+        visitId: 42,
+        hostName: "Alex Example"
+    )
+}

@@ -36,5 +36,10 @@ if [ -s "$diagnostics" ] && grep -q 'severity' "$diagnostics"; then
 fi
 
 swift build --package-path "$here" --only-use-versions-from-resolved-file \
-  --target KioskAPI
+  --product ContractRun
 echo "The Swift client generates from the contract and compiles."
+
+# The generated types against the JSON the API takes and gives (brief 3,
+# lead 4), which the contract's tests read through its zod schemas too.
+"$bin/ContractRun" "$here/Examples"
+echo "The generated types read and write the examples."

@@ -36,6 +36,7 @@ import {
 import { Me } from "./schemas/me.js";
 import { Organisation } from "./schemas/organisation.js";
 import { PeopleQuery, PeopleSearchResult } from "./schemas/person.js";
+import { KioskSignIn, KioskSignInRequest } from "./schemas/sign-in.js";
 import {
   CreateSiteRequest,
   Site,
@@ -873,6 +874,36 @@ export function buildOpenApiDocument(): OpenApiDocument {
       400: {
         description:
           "Kiosk-Config-Version is missing or not a version this server knows",
+        content: json(ErrorResponse),
+      },
+      404: {
+        description: "The site hasn't been published yet",
+        content: json(ErrorResponse),
+      },
+      ...kioskErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/kiosk/sign-in",
+    operationId: "signIn",
+    summary: "Sign a visitor in, or record a delivery",
+    description:
+      "Checked against the site's published setup, for the version in Kiosk-Config-Version (D57): the button is on it, each answer is to one of its questions and suits it, every required question is answered, and the host and courier are ones it offers. A delivery is signed out as it's made. Sent again with the same signInKey, it gives the first sign-in's answer and makes no second visit (D76).",
+    security: deviceToken,
+    request: {
+      headers: versionHeader,
+      body: { required: true, content: json(KioskSignInRequest) },
+    },
+    responses: {
+      201: {
+        description: "Signed in, now or by the first request with this key",
+        content: json(KioskSignIn),
+      },
+      400: {
+        description:
+          "The body isn't valid, an answer doesn't fit the published setup, or Kiosk-Config-Version is missing or not a version this server knows (see details). Nothing is saved",
         content: json(ErrorResponse),
       },
       404: {

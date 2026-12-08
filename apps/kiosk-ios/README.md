@@ -16,7 +16,7 @@ Not started. The Xcode project arrives with the kiosk brief, which comes after t
 
 ## The contract check
 
-`ContractCheck/` is a small Swift package, not the app: `check.sh` generates the client from `openapi.json` with swift-openapi-generator and compiles it, failing on any warning, since the generator only warns when it skips part of the contract. CI runs it (`.github/workflows/swift-client.yml`) when the contract changes. To run it with Docker, from the repository root:
+`ContractCheck/` is a small Swift package, not the app: `check.sh` generates the client from `openapi.json` with swift-openapi-generator and compiles it, failing on any warning, since the generator only warns when it skips part of the contract. It then runs `ContractRun`, which checks that the JSON in `ContractCheck/Examples/` decodes to the values `Check.swift` builds with the generated types; the contract's tests read the same files through its zod schemas, so the client and the API agree on what's sent. CI runs it (`.github/workflows/swift-client.yml`) when the contract changes. To run it with Docker, from the repository root:
 
 ```sh
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/repo" -w /repo \

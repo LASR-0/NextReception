@@ -1953,6 +1953,429 @@
           "isCharging"
         ],
         "additionalProperties": false
+      },
+      "KioskSignIn": {
+        "type": "object",
+        "properties": {
+          "visitId": {
+            "type": "integer"
+          },
+          "hostName": {
+            "type": "string",
+            "description": "Who has been told: the person or department picked, or the button's label when its own people are told"
+          }
+        },
+        "required": [
+          "visitId",
+          "hostName"
+        ]
+      },
+      "KioskSignInRequest": {
+        "type": "object",
+        "properties": {
+          "signInKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,64}$",
+            "description": "A new random key for each sign-in, such as a UUID; a sign-in sent again with the same key gives the first one's answer and makes no second visit (D76)"
+          },
+          "buttonId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The button the visitor chose, from the configuration"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KioskAnswer"
+            },
+            "maxItems": 20,
+            "description": "The questions answered, each once, in any order; one not answered is left out"
+          }
+        },
+        "required": [
+          "signInKey",
+          "buttonId",
+          "answers"
+        ],
+        "additionalProperties": false
+      },
+      "KioskAnswer": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/KioskNameAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/KioskTextAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/KioskEmailAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/KioskPhoneAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/KioskYesNoAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/KioskChoiceAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/KioskNumberAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/KioskDateAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/KioskHostAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/KioskCourierAnswer"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "FULL_NAME": "#/components/schemas/KioskNameAnswer",
+            "COMPANY": "#/components/schemas/KioskNameAnswer",
+            "TEXT": "#/components/schemas/KioskTextAnswer",
+            "EMAIL": "#/components/schemas/KioskEmailAnswer",
+            "PHONE": "#/components/schemas/KioskPhoneAnswer",
+            "YES_NO": "#/components/schemas/KioskYesNoAnswer",
+            "CHOICE": "#/components/schemas/KioskChoiceAnswer",
+            "NUMBER": "#/components/schemas/KioskNumberAnswer",
+            "DATE": "#/components/schemas/KioskDateAnswer",
+            "HOST": "#/components/schemas/KioskHostAnswer",
+            "COURIER": "#/components/schemas/KioskCourierAnswer"
+          }
+        }
+      },
+      "KioskNameAnswer": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "FULL_NAME",
+              "COMPANY"
+            ]
+          },
+          "fieldId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The question's id, from the configuration"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "type",
+          "fieldId",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "KioskTextAnswer": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "TEXT"
+            ]
+          },
+          "fieldId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The question's id, from the configuration"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "type",
+          "fieldId",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "KioskEmailAnswer": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "EMAIL"
+            ]
+          },
+          "fieldId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The question's id, from the configuration"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 254,
+            "description": "Kept lowercased"
+          }
+        },
+        "required": [
+          "type",
+          "fieldId",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "KioskPhoneAnswer": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "PHONE"
+            ]
+          },
+          "fieldId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The question's id, from the configuration"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30,
+            "pattern": "^\\+?[\\d ()-]+$"
+          }
+        },
+        "required": [
+          "type",
+          "fieldId",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "KioskYesNoAnswer": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "YES_NO"
+            ]
+          },
+          "fieldId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The question's id, from the configuration"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "fieldId",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "KioskChoiceAnswer": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "CHOICE"
+            ]
+          },
+          "fieldId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The question's id, from the configuration"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "One of the question's options, as the configuration gives it"
+          }
+        },
+        "required": [
+          "type",
+          "fieldId",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "KioskNumberAnswer": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "NUMBER"
+            ]
+          },
+          "fieldId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The question's id, from the configuration"
+          },
+          "value": {
+            "type": "number",
+            "minimum": -999999999,
+            "maximum": 999999999
+          }
+        },
+        "required": [
+          "type",
+          "fieldId",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "KioskDateAnswer": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "DATE"
+            ]
+          },
+          "fieldId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The question's id, from the configuration"
+          },
+          "value": {
+            "type": "string",
+            "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})$",
+            "description": "A calendar day, YYYY-MM-DD, from 1900 to 2100",
+            "example": "2026-12-08"
+          }
+        },
+        "required": [
+          "type",
+          "fieldId",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "KioskHostAnswer": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "HOST"
+            ]
+          },
+          "fieldId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The question's id, from the configuration"
+          },
+          "host": {
+            "$ref": "#/components/schemas/KioskHostPick"
+          }
+        },
+        "required": [
+          "type",
+          "fieldId",
+          "host"
+        ],
+        "additionalProperties": false
+      },
+      "KioskHostPick": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/KioskHostPerson"
+          },
+          {
+            "$ref": "#/components/schemas/KioskHostDepartment"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "PERSON": "#/components/schemas/KioskHostPerson",
+            "DEPARTMENT": "#/components/schemas/KioskHostDepartment"
+          }
+        }
+      },
+      "KioskHostPerson": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERSON"
+            ]
+          },
+          "personId": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "kind",
+          "personId"
+        ],
+        "additionalProperties": false
+      },
+      "KioskHostDepartment": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DEPARTMENT"
+            ]
+          },
+          "departmentId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "One of the configuration's departments"
+          }
+        },
+        "required": [
+          "kind",
+          "departmentId"
+        ],
+        "additionalProperties": false
+      },
+      "KioskCourierAnswer": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "COURIER"
+            ]
+          },
+          "fieldId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The question's id, from the configuration"
+          },
+          "courierId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "One of the button's couriers, from the configuration"
+          }
+        },
+        "required": [
+          "type",
+          "fieldId",
+          "courierId"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -4685,6 +5108,104 @@
           },
           "400": {
             "description": "Kiosk-Config-Version is missing or not a version this server knows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or one that names no paired device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The site hasn't been published yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosk/sign-in": {
+      "post": {
+        "operationId": "signIn",
+        "summary": "Sign a visitor in, or record a delivery",
+        "description": "Checked against the site's published setup, for the version in Kiosk-Config-Version (D57): the button is on it, each answer is to one of its questions and suits it, every required question is answered, and the host and courier are ones it offers. A delivery is signed out as it's made. Sent again with the same signInKey, it gives the first sign-in's answer and makes no second visit (D76).",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{0,3}$",
+              "description": "The configuration version the app reads, from 1 to 1",
+              "example": "1"
+            },
+            "required": true,
+            "description": "The configuration version the app reads, from 1 to 1",
+            "name": "Kiosk-Config-Version",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskSignInRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Signed in, now or by the first request with this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KioskSignIn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body isn't valid, an answer doesn't fit the published setup, or Kiosk-Config-Version is missing or not a version this server knows (see details). Nothing is saved",
             "content": {
               "application/json": {
                 "schema": {

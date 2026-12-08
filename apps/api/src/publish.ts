@@ -177,6 +177,11 @@ export function publishedKioskSetup(
   };
 }
 
+// Why a kiosk at a site never published can't show anything or sign anyone
+// in.
+export const NOT_PUBLISHED =
+  "This site's kiosk setup hasn't been published yet. Ask an admin to publish it.";
+
 // What a site's kiosk shows, for the configuration version it reads (D57):
 // its published setup, with HRT's active departments as they are now.
 // Null until the site is first published.
