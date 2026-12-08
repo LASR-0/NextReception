@@ -23,7 +23,7 @@ Nothing in it faces the internet.
 
 ## Requirements
 
-- **Node 26.13.1** (the version in `.nvmrc`, which CI and the containers use). The install refuses anything older than Node 24.22.3; that lower floor is only so Dependabot, which runs on Node 24, can update dependencies.
+- **Node 26.14.0** (the version in `.nvmrc`, which CI and the containers use). The install refuses anything older than Node 24.22.3; that lower floor is only so Dependabot, which runs on Node 24, can update dependencies.
 - **pnpm 11.29.0** (pinned in `package.json`).
 - **Linux, macOS or WSL2.** On Windows, develop inside WSL2, not in plain Windows, so native modules build the same way they do in CI and the containers.
 
@@ -42,8 +42,8 @@ These steps are for WSL2 on Windows. On Linux or macOS, start at step 2.
 2. **Install Node with nvm.** Follow the install steps in the [nvm README](https://github.com/nvm-sh/nvm#installing-and-updating), open a new terminal, then:
 
    ```sh
-   nvm install 26.13.1
-   nvm alias default 26.13.1
+   nvm install 26.14.0
+   nvm alias default 26.14.0
    ```
 
 3. **Install pnpm:**

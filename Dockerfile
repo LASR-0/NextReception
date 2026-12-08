@@ -8,8 +8,8 @@
 # nothing changes. Every step that downloads mounts it, because a secret
 # isn't part of a step's cache key.
 
-# Build: Node 26.13.1 on Debian 13, pinned by digest (Dependabot updates it).
-FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS build
+# Build: Node 26.14.0 on Debian 13, pinned by digest (Dependabot updates it).
+FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS build
 SHELL ["/bin/sh", "-eu", "-c"]
 # Node 25 dropped Corepack, so pnpm comes from npm, at the version the
 # workspace names.
@@ -61,7 +61,7 @@ RUN mkdir -p /app/engines /data /backups \
 # Runtime: distroless Node 26 on Debian 13 (Node, glibc and OpenSSL; no
 # shell, no package manager), pinned by digest. The tag is there for
 # Dependabot, which only updates a digest that has one.
-FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:13e3ac17e2911d238622fea7808a7a161ba6b33a41e542ded6e399387e1dbc84
+FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:f85ef9442fcc1358b379e2dd37e1514e08f02cf3df92bb3f87be946c05507b0b
 WORKDIR /app
 # Owned by root and not writable by the app; the root filesystem is
 # read-only anyway (compose.yaml).

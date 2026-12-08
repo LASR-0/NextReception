@@ -327,10 +327,10 @@ The proxy secret is in two places, which must match: `PROXY_SECRET` in the env f
 
 Apply a critical Node security release within 48 hours, and others within a week. Dependabot proposes new base images only after a 7-day cooldown, so for a security release, update them by hand:
 
-1. Note the new Node 26 version, for example `26.13.2`, and find the new images' digests:
+1. Note the new Node 26 version, for example `26.14.1`, and find the new images' digests:
 
    ```sh
-   docker buildx imagetools inspect node:26.13.2-trixie-slim --format '{{ json .Manifest.Digest }}'
+   docker buildx imagetools inspect node:26.14.1-trixie-slim --format '{{ json .Manifest.Digest }}'
    docker buildx imagetools inspect gcr.io/distroless/nodejs26-debian13:latest --format '{{ json .Manifest.Digest }}'
    ```
 
@@ -340,7 +340,7 @@ Apply a critical Node security release within 48 hours, and others within a week
    docker run --rm gcr.io/distroless/nodejs26-debian13@<digest> --version
    ```
 
-3. In a branch, update both `FROM` lines in the `Dockerfile` (tag and digest), and the Node version everywhere else it's written (`git grep -n 26.13.1`: `.nvmrc`, the README and `CLAUDE.md`).
+3. In a branch, update both `FROM` lines in the `Dockerfile` (tag and digest), and the Node version everywhere else it's written (`git grep -n 26.14.0`: `.nvmrc`, the README, `CLAUDE.md` and a comment in `pnpm-workspace.yaml`). To run the checks on it locally: `nvm install <version>`, then `npm install -g pnpm@11.29.0` again, since nvm keeps global packages per Node version.
 4. Open a pull request. CI builds and scans the new image. Merge when it passes.
 5. On the server, [update](#updating-to-a-new-version), then check the running version:
 
@@ -364,7 +364,7 @@ The CA is only used while building; it isn't kept in the image. Git ignores both
 
 ```sh
 # On a machine that can download them:
-docker pull node:26.13.1-trixie-slim@sha256:<digest from the Dockerfile>
+docker pull node:26.14.0-trixie-slim@sha256:<digest from the Dockerfile>
 docker pull gcr.io/distroless/nodejs26-debian13:latest@sha256:<digest from the Dockerfile>
 docker save node@sha256:<digest> gcr.io/distroless/nodejs26-debian13@sha256:<digest> -o base-images.tar
 
