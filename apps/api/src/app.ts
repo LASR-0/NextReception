@@ -37,6 +37,10 @@ export function createApp(
 ) {
   const app = express();
   app.disable("x-powered-by");
+  // Caddy, on the same machine, sets X-Forwarded-For to the client's
+  // address. Trusted only from loopback, so req.ip is the client's address
+  // behind Caddy, and the sender's own otherwise.
+  app.set("trust proxy", "loopback");
 
   // Security headers on every response, errors included, so this runs
   // first. The policy suits a JSON API: nothing loads, frames or is framed,
@@ -73,7 +77,9 @@ export function createApp(
   // causes, so a person reporting an error and the server's lines for it
   // can be matched up. One line per request when it closes: the method, the
   // path without its query string (later links carry tokens there), the
-  // status and the time taken. Never headers or bodies.
+  // status and the time taken, and for kiosk routes the client's address,
+  // since no one is signed in there (to find what's guessing pairing codes,
+  // say). Never headers or bodies.
   app.use((req, res, next) => {
     const requestId = randomUUID();
     res.locals.requestId = requestId;
@@ -84,6 +90,8 @@ export function createApp(
       const path = req.originalUrl.split("?")[0] ?? "";
       // Docker checks health every few seconds; keep that out of info.
       const log = path === "/health" ? logger.debug : logger.info;
+      // Express routes paths case-insensitively, so this matches them so.
+      const isKiosk = /^\/api\/kiosk(\/|$)/i.test(path);
       runWithRequestId(requestId, () => {
         log("Request", {
           method: req.method,
@@ -91,6 +99,7 @@ export function createApp(
           status: res.statusCode,
           durationMs: Math.round(performance.now() - started),
           completed: res.writableFinished,
+          ...(isKiosk && req.ip !== undefined ? { client: req.ip } : {}),
         });
       });
     });

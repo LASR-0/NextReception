@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Checks deploy/caddy/nextreception.caddy against a real Caddy and the real
-# API: forged identity headers never reach the API, and the API refuses
-# anything that skips Caddy. Run from the repo root after `pnpm install`:
+# API: forged identity headers never reach the API, kiosk routes skip the
+# sign-in but not the proxy secret, and the API refuses anything that skips
+# Caddy. A second copy of the block, in front of an echo of the headers it
+# receives, shows exactly what Caddy forwards. Run from the repo root after
+# `pnpm install`:
 #
 #   deploy/caddy/test/check.sh
 #
 # Needs Docker (for Caddy, on the host network) and curl. Uses local ports
-# 13000 (the API), 15844 (the stand-in SSO service) and 18443 (Caddy).
+# 13000 (the API), 13001 (the echo), 15844 (the stand-in SSO service) and
+# 18443 (Caddy).
 set -euo pipefail
 
 CADDY_IMAGE="caddy:2.11.4@sha256:0c994536bddb66445885237f1a5dcc1916bccea922661c76b4e9fc24061f9b52"
@@ -28,6 +32,11 @@ trap cleanup EXIT
 sed -e 's/127\.0\.0\.1:5844/127.0.0.1:15844/' \
   -e 's/127\.0\.0\.1:3020/127.0.0.1:13000/' \
   deploy/caddy/nextreception.caddy >"$WORK/site.caddy"
+# The same block under another name, in front of the echo.
+sed -e 's/^reception\.example\.org {/echo.example.org {/' \
+  -e 's/127\.0\.0\.1:5844/127.0.0.1:15844/' \
+  -e 's/127\.0\.0\.1:3020/127.0.0.1:13001/' \
+  deploy/caddy/nextreception.caddy >"$WORK/echo-site.caddy"
 cp deploy/caddy/test/stand-in-sso.caddy "$WORK/"
 cat >"$WORK/Caddyfile" <<CADDY
 {
@@ -38,7 +47,14 @@ cat >"$WORK/Caddyfile" <<CADDY
 	https_port 18443
 }
 import /work/site.caddy
+import /work/echo-site.caddy
 import /work/stand-in-sso.caddy
+
+# The echo: the headers the API would have been given.
+http://:13001 {
+	bind 127.0.0.1
+	respond "for={header.X-Forwarded-For} secret={header.X-Proxy-Secret} email={header.X-User-Email}"
+}
 CADDY
 
 start_caddy() {
@@ -100,6 +116,14 @@ via_caddy() {
   echo "$status${body:+ $body}"
 }
 
+# Through the copy in front of the echo: the status, then what it echoed.
+via_echo() {
+  local path="${*: -1}" out
+  out="$(curl -sk --resolve echo.example.org:18443:127.0.0.1 \
+    -w ' %{http_code}' "${@:1:$#-1}" "https://echo.example.org:18443$path")"
+  echo "${out##* } ${out% *}"
+}
+
 echo "Through Caddy"
 check "signed out: redirected to the SSO login" \
   "302" "$(via_caddy -o /dev/null "$ORIGIN/api/me")"
@@ -127,6 +151,25 @@ check "a change from the dashboard's own origin is let through" \
 check "a change from another site is refused" \
   "403" "$(via_caddy -o /dev/null -b session=sam -X POST \
     -H 'Origin: https://elsewhere.example.org' "$ORIGIN/api/nothing-here")"
+
+echo "Kiosk routes, through Caddy"
+check "pairing needs no sign-in, and reaches the API with the secret" \
+  "400" "$(via_caddy -o /dev/null -X POST -H 'Content-Type: application/json' \
+    -d '{"code":"000000"}' "$ORIGIN/api/kiosk/pair")"
+check "a kiosk route without a device token is the API's to refuse" \
+  '401 {"error":{"code":"unauthenticated","message":"Kiosk routes need a device token."}}' \
+  "$(via_caddy "$ORIGIN/api/kiosk/check-in" | sed 's/,"requestId":"[^"]*"//')"
+check "in capitals, it's still a kiosk route, to Caddy and the API alike" \
+  "401" "$(via_caddy -o /dev/null "$ORIGIN/API/KIOSK/check-in")"
+check "a path that cleans to a staff route still needs a sign-in" \
+  "302" "$(via_caddy -o /dev/null --path-as-is "$ORIGIN/api/kiosk/../me")"
+check "a staff route dressed up as a kiosk route gets no identity" \
+  "401" "$(via_caddy -o /dev/null --path-as-is \
+    -H 'X-User-Email: admin@example.org' "$ORIGIN/api/me/../kiosk/x")"
+check "Caddy forwards the client's address and its secret, and no identity" \
+  "200 for=127.0.0.1 secret=$SECRET email=" \
+  "$(via_echo -H 'X-Forwarded-For: 203.0.113.9' -H 'X-Proxy-Secret: forged' \
+    -H 'X-User-Email: admin@example.org' /api/kiosk/pair)"
 
 echo "Straight to the API, skipping Caddy"
 check "refused, even with identity headers" \

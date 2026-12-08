@@ -7,9 +7,11 @@
 #   2. Hides the API's health check, which is for Docker only.
 #   3. Checks the person's sign-in with the SSO service (forward auth). Without
 #      a session, the service's redirect to its login page goes back to the
-#      browser.
+#      browser. Kiosk routes (/api/kiosk/...) skip this: the iPads have no
+#      staff session, and the API checks their device tokens instead.
 #   4. Passes the request to the API with the proxy secret, which the API
-#      requires on every request (decision D24).
+#      requires on every request (decision D24), kiosk routes included, and
+#      the client's address in X-Forwarded-For.
 #
 # The proxy secret comes from Caddy's environment (for a systemd install,
 # the EnvironmentFile in its drop-in) as NEXTRECEPTION_PROXY_SECRET. It must
@@ -33,11 +35,14 @@ reception.example.org {
 		# 2. Docker checks /health inside the container.
 		respond /health 404
 
-		# Kiosk routes (a later brief) will skip forward auth here: they
-		# sign in with device tokens instead.
+		# 3. Everything but the kiosk API needs a staff session. A request
+		# that skips it reaches the API with no identity headers (step 1), so
+		# a path dressed up to look like a kiosk route (/api/me/../kiosk/x)
+		# still gets no further than the API's own sign-in check.
+		@staff not path /api/kiosk /api/kiosk/*
 
-		# 3. Change: the SSO service's address and validation path.
-		forward_auth 127.0.0.1:5844 {
+		# Change: the SSO service's address and validation path.
+		forward_auth @staff 127.0.0.1:5844 {
 			uri /api/auth/validate
 			copy_headers X-User-Email X-User-Name
 		}
@@ -45,6 +50,8 @@ reception.example.org {
 		# 4. Change: the host port the API is published on (compose.yaml's
 		# NEXTRECEPTION_PORT, default 3020). Plain HTTP/1.1: Caddy terminates
 		# TLS and HTTP/2. header_up replaces any X-Proxy-Secret a client sent.
+		# Caddy sets X-Forwarded-For to the client's address, replacing any
+		# the client sent; the API trusts it only from this machine.
 		reverse_proxy 127.0.0.1:3020 {
 			header_up X-Proxy-Secret {env.NEXTRECEPTION_PROXY_SECRET}
 		}

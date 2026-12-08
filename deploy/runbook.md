@@ -158,6 +158,11 @@ sudo docker compose exec api /nodejs/bin/node -e \
 
 # Skipping Caddy is refused, even with an identity header: expect 403.
 curl -s -o /dev/null -w '%{http_code}\n' -H 'X-User-Email: someone@example.org' http://127.0.0.1:3020/api/me
+
+# Kiosk routes skip the sign-in but not the secret: expect 400 (the code is
+# malformed on purpose, so it isn't counted as a wrong guess). 302 means
+# Caddy sent it to the sign-in; 403, that Caddy has no secret.
+curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{"code":"x"}' https://reception.example.org/api/kiosk/pair
 ```
 
 In a browser, at NextReception's address:
@@ -203,6 +208,32 @@ An import is all or nothing: any problem (an email no one has, a department that
 On a development machine, the same commands run as `pnpm --filter @nextreception/api --silent site-setup ...` (`--silent` keeps pnpm's own lines out of an exported file).
 
 To check what the kiosk will show, as an admin in the browser: `/api/sites/1/kiosk-config` is the setup as it is now, and `/api/sites/1/kiosk-config?source=published` is what's published. `/api/sites/1` says whether the site has unpublished changes. Discarding them (`POST /api/sites/1/discard`) waits for the dashboard's pages.
+
+## Pairing a kiosk iPad
+
+Each reception iPad is a device of one site: it shows that site's published setup, and visitors who sign in on it are that site's. Pairing gives the iPad a token, which it keeps in its Keychain and sends with every request; the server keeps only a hash of it.
+
+1. **Add the device.** Until the dashboard's Devices page exists, an admin does this in the browser: signed in at NextReception's address, open the developer tools' console and run, with the site's id (`site_setup sites` lists them) and a name for the iPad:
+
+   ```js
+   await (await fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ siteId: 1, name: "Front desk" }) })).json()
+   ```
+
+   The answer has a six-digit `pairingCode`. It works once, until `pairingExpiresAt` (10 minutes), and isn't shown again.
+
+2. **Type the code on the iPad**, in the app's pairing screen.
+3. **Check the device list** (`/api/devices` in the browser): the device is `PAIRED`, and `isOnline` once it checks in, within about a minute.
+
+Afterwards, with the device's `id` (from the list), in the console:
+
+- **The code expired, or a new iPad replaces this one:** `POST /api/devices/<id>/pair-again` gives a new code. If the device was paired, its old iPad is stopped at once.
+- **An iPad is lost, or retired:** `POST /api/devices/<id>/unpair` stops it on its next request. The device stays, to be paired again.
+- **Rename it:** `PATCH /api/devices/<id>` with `{"name": "..."}`.
+- **Delete it:** `DELETE /api/devices/<id>`, only for a device no visitor signed in on (otherwise, unpair it).
+
+Ten wrong codes within 10 minutes, from any iPad, stop all pairing until they're 10 minutes old, and log a `pairing_locked` alert line (below). Wait, then try again.
+
+The iPads need two things from Caddy: the site block's `@staff` matcher, which lets `/api/kiosk/...` skip the sign-in (a block copied before 8 Dec 2026 doesn't have it: copy it again), and a certificate they trust (installed by your device management, for example). The last check in [6. Check it works](#6-check-it-works) tests the first.
 
 ## Updating to a new version
 

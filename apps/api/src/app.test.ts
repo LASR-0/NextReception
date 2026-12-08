@@ -385,6 +385,29 @@ describe("logging", () => {
     });
   });
 
+  test("logs the client's address on kiosk routes, as Caddy forwards it", async () => {
+    for (const path of ["/api/kiosk/visits", "/API/Kiosk", "/api/kiosk"]) {
+      const response = await viaProxy(path, {
+        headers: { "X-Forwarded-For": "203.0.113.9" },
+      });
+      expect(await requestLineFor(response), path).toMatchObject({
+        path,
+        client: "203.0.113.9",
+      });
+    }
+  });
+
+  test("logs no address for the dashboard's requests", async () => {
+    const response = await send("/api/nothing-here", {
+      headers: { "X-Forwarded-For": "203.0.113.9" },
+    });
+    expect(await requestLineFor(response)).not.toHaveProperty("client");
+    const lookalike = await viaProxy("/api/kioskish", {
+      headers: { "X-Forwarded-For": "203.0.113.9" },
+    });
+    expect(await requestLineFor(lookalike)).not.toHaveProperty("client");
+  });
+
   test("never logs the query string", async () => {
     const response = await send(`/api/nothing-here?token=abc123`);
     await requestLineFor(response);
