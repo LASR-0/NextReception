@@ -295,6 +295,37 @@ describe("the OpenAPI document", () => {
     expect(doc.paths?.["/api/kiosk/pair"]?.post?.security).toBeUndefined();
   });
 
+  test("describes what the kiosk reads, behind the device token", () => {
+    const config = doc.paths?.["/api/kiosk/config"]?.get;
+    expect(config?.security).toEqual([{ deviceToken: [] }]);
+    expect(config?.parameters).toMatchObject([
+      { name: "Kiosk-Config-Version", in: "header", required: true },
+      { name: "If-None-Match", in: "header", required: false },
+    ]);
+    expect(config?.responses?.["200"]).toMatchObject({
+      headers: { ETag: { schema: { type: "string" } } },
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/KioskConfig" },
+        },
+      },
+    });
+    expect(Object.keys(config?.responses ?? {}).sort()).toEqual([
+      "200",
+      "304",
+      "400",
+      "401",
+      "404",
+      "429",
+      "500",
+    ]);
+    const logo = doc.paths?.["/api/kiosk/logo"]?.get;
+    expect(logo?.security).toEqual([{ deviceToken: [] }]);
+    const ok = logo?.responses?.["200"] as
+      { content?: Record<string, unknown> } | undefined;
+    expect(Object.keys(ok?.content ?? {})).toContain("image/svg+xml");
+  });
+
   test("describes GET /api/me by reference to the Me schema", () => {
     const getMe = doc.paths?.["/api/me"]?.get;
     expect(getMe?.operationId).toBe("getMe");

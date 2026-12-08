@@ -3,6 +3,7 @@ import {
   KIOSK_CONFIG_VERSION_HEADER,
   KioskCheckIn,
   KioskCheckInRequest,
+  KioskConfig,
   KioskConfigVersion,
   KioskPairing,
   KioskPairRequest,
@@ -11,13 +12,24 @@ import { type Request, Router } from "express";
 import type { Branding } from "../branding.js";
 import type { Database } from "../db.js";
 import { checkIn, pairDevice } from "../devices.js";
+import { configFingerprint, publishedKioskConfig } from "../publish.js";
 import { HttpError } from "../errors.js";
 import { NOT_PAIRED, deviceOf, requireDevice } from "../kiosk-auth.js";
 import type { PairingGuard } from "../pairing-guard.js";
 import { parseBody } from "../parse-body.js";
 import { KIOSK_LIMITS, type RateLimiter, rateLimit } from "../rate-limit.js";
 import { sendValid } from "../respond.js";
-import { logoUrl } from "./organisation.js";
+import { kioskLogoUrl, sendLogo } from "./organisation.js";
+
+// Whether the request's If-None-Match names this ETag (or any, as "*").
+function alreadyHas(req: Request, etag: string): boolean {
+  const header = req.get("If-None-Match");
+  if (header === undefined) return false;
+  return header
+    .split(",")
+    .map((tag) => tag.trim().replace(/^W\//, ""))
+    .some((tag) => tag === etag || tag === "*");
+}
 
 // The configuration version the kiosk reads (D57), from its header.
 function configVersionOf(req: Request): number {
@@ -91,11 +103,45 @@ export function kioskRoutes({
     const version = configVersionOf(req);
     const report = parseBody(KioskCheckInRequest, req.body);
     const answer = await checkIn(db, deviceOf(res), report, {
-      logoUrl: logoUrl(branding.logo),
+      logoUrl: kioskLogoUrl(branding.logo),
       version,
     });
     if (answer === null) throw new HttpError("unauthenticated", NOT_PAIRED);
     sendValid(res, KioskCheckIn, answer);
+  });
+
+  // What the kiosk shows (D1): its site's published setup, for the version
+  // it reads (D57). The ETag is the check-in's fingerprint (D81), so the
+  // kiosk can ask with If-None-Match and get a 304 when nothing changed.
+  // Checked here rather than left to Express, which answers in full
+  // whenever the request also says Cache-Control: no-cache, as clients
+  // following the fetch standard add to any request with If-None-Match.
+  router.get("/config", async (req, res) => {
+    const version = configVersionOf(req);
+    const config = await publishedKioskConfig(
+      db,
+      deviceOf(res).siteId,
+      kioskLogoUrl(branding.logo),
+      version,
+    );
+    if (config === null) {
+      throw new HttpError(
+        "not_found",
+        "This site's kiosk setup hasn't been published yet. Ask an admin to publish it.",
+      );
+    }
+    const etag = `"${configFingerprint(config)}"`;
+    res.setHeader("ETag", etag);
+    if (alreadyHas(req, etag)) {
+      res.status(304).end();
+      return;
+    }
+    sendValid(res, KioskConfig, config);
+  });
+
+  // The organisation's logo, as the configuration's logoUrl names it.
+  router.get("/logo", (_req, res, next) => {
+    sendLogo(branding.logo, res, next);
   });
 
   return router;

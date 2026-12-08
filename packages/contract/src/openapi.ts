@@ -157,8 +157,6 @@ export function buildOpenApiDocument(): OpenApiDocument {
     },
   });
 
-  // The kiosk's configuration, before its routes exist (F1 for admins, brief
-  // 3 for the kiosk), so the Swift client can be generated from it now.
   // Brief 2: kiosk configuration, admins only. Changes must come from the
   // dashboard's own pages (the CSRF check), and each records an audit event.
   const adminOnly = {
@@ -812,6 +810,12 @@ export function buildOpenApiDocument(): OpenApiDocument {
     500: errorResponses[500],
   };
 
+  // The configuration version the kiosk reads (D57), on routes whose
+  // answer depends on it.
+  const versionHeader = z.object({
+    [KIOSK_CONFIG_VERSION_HEADER]: KioskConfigVersion,
+  });
+
   registry.registerPath({
     method: "post",
     path: "/api/kiosk/check-in",
@@ -821,7 +825,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
       "Records the time, app version and battery. The device counts as online while its check-ins keep coming (DEVICE_ONLINE_MINUTES).",
     security: deviceToken,
     request: {
-      headers: z.object({ [KIOSK_CONFIG_VERSION_HEADER]: KioskConfigVersion }),
+      headers: versionHeader,
       body: { required: true, content: json(KioskCheckInRequest) },
     },
     responses: {
@@ -835,6 +839,67 @@ export function buildOpenApiDocument(): OpenApiDocument {
           "The body isn't valid, or Kiosk-Config-Version is missing or not a version this server knows (see details)",
         content: json(ErrorResponse),
       },
+      ...kioskErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/kiosk/config",
+    operationId: "getKioskConfig",
+    summary: "What this iPad's site shows, as last published",
+    description:
+      "Built for the version in Kiosk-Config-Version (D57). The ETag is the check-in's configFingerprint: send it back in If-None-Match to get a 304 when nothing has changed.",
+    security: deviceToken,
+    request: {
+      headers: versionHeader.extend({
+        "If-None-Match": z
+          .string()
+          .optional()
+          .describe("The ETag of the configuration the kiosk has"),
+      }),
+    },
+    responses: {
+      200: {
+        description: "The configuration",
+        headers: z.object({
+          ETag: z
+            .string()
+            .describe("The configuration's fingerprint, in double quotes"),
+        }),
+        content: json(KioskConfig),
+      },
+      304: { description: "Unchanged since the ETag sent" },
+      400: {
+        description:
+          "Kiosk-Config-Version is missing or not a version this server knows",
+        content: json(ErrorResponse),
+      },
+      404: {
+        description: "The site hasn't been published yet",
+        content: json(ErrorResponse),
+      },
+      ...kioskErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/kiosk/logo",
+    operationId: "getKioskLogo",
+    summary: "The organisation's logo, for the kiosk",
+    security: deviceToken,
+    responses: {
+      200: {
+        description: "The logo image",
+        content: {
+          "image/png": image,
+          "image/jpeg": image,
+          "image/webp": image,
+          "image/svg+xml": image,
+        },
+      },
+      404: { description: "No logo is set", content: json(ErrorResponse) },
       ...kioskErrors,
     },
   });

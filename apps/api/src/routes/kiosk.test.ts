@@ -6,6 +6,7 @@ import {
   DevicePairingCode,
   ErrorResponse,
   KioskCheckIn,
+  KioskConfig,
   KioskPairing,
 } from "@nextreception/contract";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -70,6 +71,15 @@ const noSync = {
       lastRun: null,
     }),
 };
+// The organisation's logo, as an invented one.
+const branding = {
+  name: "Example Org",
+  logo: {
+    bytes: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
+    contentType: "image/svg+xml" as const,
+    version: "abc123",
+  },
+};
 // The guard's clock, which the guessing tests move on.
 let guardNow = 1_000_000;
 const limiter = new RateLimiter(logger);
@@ -110,7 +120,7 @@ beforeAll(async () => {
     hrtSync: noSync,
   });
   const kiosk = kioskRoutes({
-    branding: { name: "Example Org", logo: null },
+    branding,
     db,
     limiter,
     pairingGuard: createPairingGuard({ logger, now: () => guardNow }),
@@ -583,6 +593,132 @@ describe("POST /api/kiosk/check-in", () => {
     const response = await checkIn(token, report);
     expect(response.status).toBe(401);
     expect((await errorOf(response)).message).toBe(NOT_PAIRED);
+  });
+});
+
+describe("GET /api/kiosk/config and /api/kiosk/logo", () => {
+  const getConfig = (
+    token: string,
+    headers: Record<string, string> = { "Kiosk-Config-Version": "1" },
+  ) =>
+    viaCaddy("GET", "/api/kiosk/config", {
+      headers: { Authorization: `Bearer ${token}`, ...headers },
+    });
+
+  test("gives the published configuration, with the check-in's fingerprint as its ETag", async () => {
+    const { token } = await paired("Reads its setup");
+    await asAdmin("POST", `/api/sites/${String(siteId)}/publish`);
+    const response = await getConfig(token);
+    expect(response.status).toBe(200);
+    const config = KioskConfig.parse(await response.json());
+    expect(config.site.displayName).toBe("Example North");
+    // The kiosk's own logo route, not the dashboard's.
+    expect(config.site.logoUrl).toBe("/api/kiosk/logo?v=abc123");
+    // What the admins' preview of the published setup shows, for the
+    // dashboard's logo URL.
+    const preview = KioskConfig.parse(
+      await (
+        await asAdmin(
+          "GET",
+          `/api/sites/${String(siteId)}/kiosk-config?source=published`,
+        )
+      ).json(),
+    );
+    expect(config).toEqual({
+      ...preview,
+      site: { ...preview.site, logoUrl: "/api/kiosk/logo?v=abc123" },
+    });
+
+    const checkIn = KioskCheckIn.parse(
+      await (
+        await viaCaddy("POST", "/api/kiosk/check-in", {
+          body: { appVersion: "1.0 (14)", batteryLevel: 1, isCharging: true },
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Kiosk-Config-Version": "1",
+          },
+        })
+      ).json(),
+    );
+    expect(response.headers.get("etag")).toBe(
+      `"${checkIn.configFingerprint ?? ""}"`,
+    );
+  });
+
+  test("answers 304 when the kiosk already has it, and 200 once it changes", async () => {
+    const { token } = await paired("Asks if changed");
+    await asAdmin("POST", `/api/sites/${String(siteId)}/publish`);
+    const etag = (await getConfig(token)).headers.get("etag") ?? "";
+    const same = await getConfig(token, {
+      "Kiosk-Config-Version": "1",
+      "If-None-Match": etag,
+    });
+    expect(same.status).toBe(304);
+    await db.department.create({
+      data: {
+        hrtId: 600,
+        name: "Another Example Department",
+        level: 1,
+        isActive: true,
+        syncedAt: new Date(),
+      },
+    });
+    const changed = await getConfig(token, {
+      "Kiosk-Config-Version": "1",
+      "If-None-Match": etag,
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.headers.get("etag")).not.toBe(etag);
+  });
+
+  test("is a 404 for a site not yet published, and only ever its own site's", async () => {
+    const location = await db.location.create({
+      data: {
+        hrtId: 3,
+        name: "Example East",
+        state: "QLD",
+        timezone: "Australia/Brisbane",
+        isActive: true,
+        syncedAt: new Date("2026-12-01T00:00:00Z"),
+      },
+    });
+    const east = await db.site.create({
+      data: {
+        ...NEW_SITE_DEFAULTS,
+        locationId: location.id,
+        displayName: "Example East",
+        timezone: "Australia/Brisbane",
+      },
+    });
+    const added = DevicePairingCode.parse(
+      await (
+        await asAdmin("POST", "/api/devices", {
+          siteId: east.id,
+          name: "East desk",
+        })
+      ).json(),
+    );
+    const { token } = KioskPairing.parse(
+      await (await pair(added.pairingCode)).json(),
+    );
+    const response = await getConfig(token);
+    expect(response.status).toBe(404);
+    expect((await errorOf(response)).message).toMatch(/published/);
+  });
+
+  test("needs the version header", async () => {
+    const { token } = await paired("No header");
+    const response = await getConfig(token, {});
+    expect(response.status).toBe(400);
+  });
+
+  test("serves the logo to a paired iPad, and to nothing else", async () => {
+    const { token } = await paired("Shows the logo");
+    const response = await withToken(token, "/api/kiosk/logo");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toMatch(/^image\/svg\+xml/);
+    expect(await response.text()).toBe(branding.logo.bytes.toString());
+    expect((await viaCaddy("GET", "/api/kiosk/logo", {})).status).toBe(401);
   });
 });
 
