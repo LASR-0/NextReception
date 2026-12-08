@@ -166,14 +166,21 @@ export const KioskCheckInRequest = z
 export type KioskCheckInRequest = z.infer<typeof KioskCheckInRequest>;
 
 // What the kiosk needs to know back: whether to fetch its configuration
-// again.
+// again (D81).
 export const KioskCheckIn = z
   .object({
     publishedAt: z.iso
       .datetime()
       .nullable()
       .describe(
-        "When the site's setup was last published (D59): fetch the configuration again when it differs from the last one fetched. Null if it never has been",
+        "When the site's setup was last published (D59); null if it never has been",
+      ),
+    configFingerprint: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{22}$/)
+      .nullable()
+      .describe(
+        "A fingerprint of the configuration for the version sent in Kiosk-Config-Version. It changes whenever anything the kiosk shows does, whether published or from HRT: fetch the configuration again when it differs from the last one seen. Null until the site is published",
       ),
   })
   .meta({ id: "KioskCheckIn" });

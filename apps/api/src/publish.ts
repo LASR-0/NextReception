@@ -1,10 +1,11 @@
-import type { Site } from "@nextreception/contract";
+import { createHash } from "node:crypto";
+import type { KioskConfig, Site } from "@nextreception/contract";
 import { SiteSetup } from "@nextreception/contract";
 import { recordAudit } from "./audit.js";
 import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
-import type { KioskSetup } from "./kiosk-config.js";
+import { type KioskSetup, buildKioskConfig } from "./kiosk-config.js";
 import { differences, exportSiteSetup, replaceSetup } from "./site-setup.js";
 
 // Publishing a site's setup to its kiosk (brief 2, F5; D59). Admins change
@@ -175,3 +176,35 @@ export function publishedKioskSetup(
     })),
   };
 }
+
+// What a site's kiosk shows, for the configuration version it reads (D57):
+// its published setup, with HRT's active departments as they are now.
+// Null until the site is first published.
+export async function publishedKioskConfig(
+  client: DatabaseClient,
+  siteId: number,
+  logoUrl: string | null,
+  version: number,
+): Promise<KioskConfig | null> {
+  const published = await publishedSetup(client, siteId);
+  if (published === null) return null;
+  const departments = await client.department.findMany({
+    where: { isActive: true },
+    select: { id: true, name: true },
+  });
+  return buildKioskConfig(
+    publishedKioskSetup(published.setup, departments, logoUrl),
+    version,
+  );
+}
+
+// A short fingerprint of a configuration (D81): it changes whenever
+// anything the kiosk would show does, published or synced from HRT, so the
+// one-minute check-in can say when to fetch it again. The builder makes
+// the same configuration with its keys in the same order every time, so
+// its JSON is a fair thing to hash. 22 base64url characters: 132 bits.
+export const configFingerprint = (config: KioskConfig): string =>
+  createHash("sha256")
+    .update(JSON.stringify(config), "utf8")
+    .digest("base64url")
+    .slice(0, 22);

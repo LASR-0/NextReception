@@ -1905,11 +1905,20 @@
               "null"
             ],
             "format": "date-time",
-            "description": "When the site's setup was last published (D59): fetch the configuration again when it differs from the last one fetched. Null if it never has been"
+            "description": "When the site's setup was last published (D59); null if it never has been"
+          },
+          "configFingerprint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9_-]{22}$",
+            "description": "A fingerprint of the configuration for the version sent in Kiosk-Config-Version. It changes whenever anything the kiosk shows does, whether published or from HRT: fetch the configuration again when it differs from the last one seen. Null until the site is published"
           }
         },
         "required": [
-          "publishedAt"
+          "publishedAt",
+          "configFingerprint"
         ]
       },
       "KioskCheckInRequest": {
@@ -4538,6 +4547,20 @@
             "deviceToken": []
           }
         ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{0,3}$",
+              "description": "The configuration version the app reads, from 1 to 1",
+              "example": "1"
+            },
+            "required": true,
+            "description": "The configuration version the app reads, from 1 to 1",
+            "name": "Kiosk-Config-Version",
+            "in": "header"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4550,7 +4573,7 @@
         },
         "responses": {
           "200": {
-            "description": "When the site's setup was last published",
+            "description": "When the site's setup was last published, and its configuration's fingerprint",
             "content": {
               "application/json": {
                 "schema": {
@@ -4560,7 +4583,7 @@
             }
           },
           "400": {
-            "description": "The body isn't valid (see details)",
+            "description": "The body isn't valid, or Kiosk-Config-Version is missing or not a version this server knows (see details)",
             "content": {
               "application/json": {
                 "schema": {

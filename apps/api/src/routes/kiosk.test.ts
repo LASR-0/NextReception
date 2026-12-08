@@ -109,6 +109,7 @@ beforeAll(async () => {
     hrtSync: noSync,
   });
   const kiosk = kioskRoutes({
+    branding: { name: "Example Org", logo: null },
     db,
     limiter,
     pairingGuard: createPairingGuard({ logger, now: () => guardNow }),
@@ -404,11 +405,17 @@ describe("the device token", () => {
 });
 
 describe("POST /api/kiosk/check-in", () => {
-  const checkIn = (token: string, body: unknown) =>
+  const checkIn = (
+    token: string,
+    body: unknown,
+    headers: Record<string, string> = { "Kiosk-Config-Version": "1" },
+  ) =>
     viaCaddy("POST", "/api/kiosk/check-in", {
       body,
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${token}`, ...headers },
     });
+  const answerTo = async (token: string) =>
+    KioskCheckIn.parse(await (await checkIn(token, report)).json());
   const report = {
     appVersion: "1.0 (14)",
     batteryLevel: 0.86,
@@ -423,6 +430,7 @@ describe("POST /api/kiosk/check-in", () => {
     expect(response.status).toBe(200);
     expect(KioskCheckIn.parse(await response.json())).toEqual({
       publishedAt: null,
+      configFingerprint: null,
     });
     const stored = await db.device.findUniqueOrThrow({
       where: { id: device.id },
@@ -457,17 +465,46 @@ describe("POST /api/kiosk/check-in", () => {
     expect(response.status).toBe(200);
   });
 
-  test("answers with when its own site's setup was last published", async () => {
+  test("answers with its own site's publishing, and a fingerprint that changes with what the kiosk shows (D81)", async () => {
     const { token } = await paired("Published site");
-    const publishedAt = new Date("2026-12-08T01:02:03.000Z");
-    await db.publishedSiteSetup.create({
+    expect(
+      (await asAdmin("POST", `/api/sites/${String(siteId)}/publish`)).status,
+    ).toBe(200);
+    const published = await db.publishedSiteSetup.findUniqueOrThrow({
+      where: { siteId },
+    });
+    const first = await answerTo(token);
+    expect(first.publishedAt).toBe(published.publishedAt.toISOString());
+    expect(first.configFingerprint).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    // The same configuration, the same fingerprint.
+    expect(await answerTo(token)).toEqual(first);
+
+    // HRT adds a department: the kiosk shows it with no publish.
+    await db.department.create({
       data: {
-        siteId,
-        setup: {},
-        publishedAt,
-        publishedBy: "admin@example.org",
+        hrtId: 500,
+        name: "Example Department",
+        level: 1,
+        isActive: true,
+        syncedAt: new Date(),
       },
     });
+    const synced = await answerTo(token);
+    expect(synced.publishedAt).toBe(first.publishedAt);
+    expect(synced.configFingerprint).not.toBe(first.configFingerprint);
+
+    // An admin's change counts once it's published, not before.
+    await asAdmin("PATCH", `/api/sites/${String(siteId)}`, {
+      welcomeText: "Welcome to Example North",
+    });
+    expect((await answerTo(token)).configFingerprint).toBe(
+      synced.configFingerprint,
+    );
+    await asAdmin("POST", `/api/sites/${String(siteId)}/publish`);
+    const republished = await answerTo(token);
+    expect(republished.publishedAt).not.toBe(first.publishedAt);
+    expect(republished.configFingerprint).not.toBe(synced.configFingerprint);
+
     // Another site's publishing isn't this device's business.
     const otherLocation = await db.location.create({
       data: {
@@ -498,13 +535,28 @@ describe("POST /api/kiosk/check-in", () => {
     const southToken = KioskPairing.parse(
       await (await pair(elsewhere.pairingCode)).json(),
     ).token;
-
-    expect(await (await checkIn(token, report)).json()).toEqual({
-      publishedAt: publishedAt.toISOString(),
-    });
-    expect(await (await checkIn(southToken, report)).json()).toEqual({
+    expect(await answerTo(southToken)).toEqual({
       publishedAt: null,
+      configFingerprint: null,
     });
+  });
+
+  test.each([
+    ["no version header", {}],
+    ["version 0", { "Kiosk-Config-Version": "0" }],
+    ["a version newer than the server's", { "Kiosk-Config-Version": "2" }],
+    ["a version that isn't a number", { "Kiosk-Config-Version": "one" }],
+  ])("refuses %s, recording nothing", async (_case, headers) => {
+    const { token, device } = await paired("No version");
+    const response = await checkIn(token, report, headers);
+    expect(response.status).toBe(400);
+    expect((await errorOf(response)).details).toEqual([
+      { path: "Kiosk-Config-Version", rule: "config_version" },
+    ]);
+    expect(
+      (await db.device.findUniqueOrThrow({ where: { id: device.id } }))
+        .lastSeenAt,
+    ).toBeNull();
   });
 
   test.each([

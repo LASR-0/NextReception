@@ -258,6 +258,21 @@ export type KioskConfig = z.infer<typeof KioskConfig>;
 // GET /api/sites/:id/kiosk-config?version=: an admin's preview of what a
 // kiosk reading this version would get (D57). Without a version, the
 // newest.
+// The header in which a kiosk sends the configuration version it reads
+// (D57), on every kiosk request whose answer depends on it.
+export const KIOSK_CONFIG_VERSION_HEADER = "Kiosk-Config-Version";
+
+// The header's value: a whole number from 1 to KIOSK_CONFIG_VERSION.
+export const KioskConfigVersion = z
+  .string()
+  .regex(/^[1-9]\d{0,3}$/)
+  .transform(Number)
+  .pipe(z.number().int().max(KIOSK_CONFIG_VERSION))
+  .meta({
+    description: `The configuration version the app reads, from 1 to ${String(KIOSK_CONFIG_VERSION)}`,
+    example: String(KIOSK_CONFIG_VERSION),
+  });
+
 export const KioskConfigQuery = z.strictObject({
   version: z.coerce
     .number()

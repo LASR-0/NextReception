@@ -261,6 +261,14 @@ describe("the OpenAPI document", () => {
     });
     const checkIn = doc.paths?.["/api/kiosk/check-in"]?.post;
     expect(checkIn?.security).toEqual([{ deviceToken: [] }]);
+    expect(checkIn?.parameters).toMatchObject([
+      {
+        name: "Kiosk-Config-Version",
+        in: "header",
+        required: true,
+        schema: { type: "string", pattern: "^[1-9]\\d{0,3}$" },
+      },
+    ]);
     expect(checkIn?.requestBody).toMatchObject({
       required: true,
       content: {

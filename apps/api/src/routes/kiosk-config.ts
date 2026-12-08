@@ -12,7 +12,7 @@ import { HttpError } from "../errors.js";
 import { requireAdmin } from "../identity.js";
 import { buildKioskConfig } from "../kiosk-config.js";
 import { parseBody } from "../parse-body.js";
-import { publishedKioskSetup, publishedSetup } from "../publish.js";
+import { publishedKioskConfig } from "../publish.js";
 import { sendValid } from "../respond.js";
 import { getSite } from "../sites.js";
 import { logoUrl } from "./organisation.js";
@@ -35,19 +35,14 @@ export function kioskConfigRoutes(db: Database, branding: Branding): Router {
     const logo = logoUrl(branding.logo);
 
     if (source === "published") {
-      const published = await publishedSetup(db, siteId);
-      if (published === null) {
+      const config = await publishedKioskConfig(db, siteId, logo, version);
+      if (config === null) {
         throw new HttpError(
           "not_found",
           "This site hasn't been published yet.",
         );
       }
-      const departments = await db.department.findMany({
-        where: { isActive: true },
-        select: { id: true, name: true },
-      });
-      const setup = publishedKioskSetup(published.setup, departments, logo);
-      sendValid(res, KioskConfig, buildKioskConfig(setup, version));
+      sendValid(res, KioskConfig, config);
       return;
     }
 

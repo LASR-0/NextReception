@@ -13,6 +13,7 @@ import { recordAudit } from "./audit.js";
 import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
+import { configFingerprint, publishedKioskConfig } from "./publish.js";
 import { readNumberSetting } from "./settings.js";
 
 // Kiosk iPads (brief 3, C2), for admins. An admin adds a device to a site
@@ -399,14 +400,16 @@ export async function deviceForToken(
 }
 
 // The one-minute check-in (C4): records what the iPad reports and when, and
-// answers with when its site's setup was last published, so the kiosk
-// knows to fetch its configuration again. No audit event: it's not a
-// change anyone made. Null if the device was unpaired since its token was
-// checked.
+// answers with when its site's setup was last published and the
+// fingerprint of the configuration it would fetch now, for the version it
+// reads (D81), so it knows when to fetch it again. No audit event: it's not
+// a change anyone made. Null if the device was unpaired since its token
+// was checked.
 export async function checkIn(
   db: Database,
   device: { id: number; siteId: number },
   report: KioskCheckInRequest,
+  { logoUrl, version }: { logoUrl: string | null; version: number },
   now = new Date(),
 ): Promise<KioskCheckIn | null> {
   const updated = await db.device.updateMany({
@@ -419,9 +422,15 @@ export async function checkIn(
     },
   });
   if (updated.count === 0) return null;
-  const published = await db.publishedSiteSetup.findUnique({
-    where: { siteId: device.siteId },
-    select: { publishedAt: true },
-  });
-  return { publishedAt: iso(published?.publishedAt ?? null) };
+  const [published, config] = await Promise.all([
+    db.publishedSiteSetup.findUnique({
+      where: { siteId: device.siteId },
+      select: { publishedAt: true },
+    }),
+    publishedKioskConfig(db, device.siteId, logoUrl, version),
+  ]);
+  return {
+    publishedAt: iso(published?.publishedAt ?? null),
+    configFingerprint: config === null ? null : configFingerprint(config),
+  };
 }

@@ -1,10 +1,14 @@
 import {
+  KIOSK_CONFIG_VERSION,
+  KIOSK_CONFIG_VERSION_HEADER,
   KioskCheckIn,
   KioskCheckInRequest,
+  KioskConfigVersion,
   KioskPairing,
   KioskPairRequest,
 } from "@nextreception/contract";
-import { Router } from "express";
+import { type Request, Router } from "express";
+import type { Branding } from "../branding.js";
 import type { Database } from "../db.js";
 import { checkIn, pairDevice } from "../devices.js";
 import { HttpError } from "../errors.js";
@@ -13,8 +17,25 @@ import type { PairingGuard } from "../pairing-guard.js";
 import { parseBody } from "../parse-body.js";
 import { KIOSK_LIMITS, type RateLimiter, rateLimit } from "../rate-limit.js";
 import { sendValid } from "../respond.js";
+import { logoUrl } from "./organisation.js";
+
+// The configuration version the kiosk reads (D57), from its header.
+function configVersionOf(req: Request): number {
+  const version = KioskConfigVersion.safeParse(
+    req.get(KIOSK_CONFIG_VERSION_HEADER),
+  );
+  if (!version.success) {
+    throw new HttpError(
+      "bad_request",
+      `Send the configuration version this app reads, from 1 to ${String(KIOSK_CONFIG_VERSION)}, in the ${KIOSK_CONFIG_VERSION_HEADER} header.`,
+      [{ path: KIOSK_CONFIG_VERSION_HEADER, rule: "config_version" }],
+    );
+  }
+  return version.data;
+}
 
 export interface KioskDependencies {
+  branding: Branding;
   db: Database;
   limiter: RateLimiter;
   pairingGuard: PairingGuard;
@@ -26,6 +47,7 @@ export interface KioskDependencies {
 // Not the dashboard's: no identity headers and no CSRF check, as no browser
 // sends a bearer token by itself. Each work package adds its routes here.
 export function kioskRoutes({
+  branding,
   db,
   limiter,
   pairingGuard,
@@ -66,8 +88,12 @@ export function kioskRoutes({
 
   // About once a minute, from every paired iPad (C4).
   router.post("/check-in", async (req, res) => {
+    const version = configVersionOf(req);
     const report = parseBody(KioskCheckInRequest, req.body);
-    const answer = await checkIn(db, deviceOf(res), report);
+    const answer = await checkIn(db, deviceOf(res), report, {
+      logoUrl: logoUrl(branding.logo),
+      version,
+    });
     if (answer === null) throw new HttpError("unauthenticated", NOT_PAIRED);
     sendValid(res, KioskCheckIn, answer);
   });

@@ -27,7 +27,12 @@ import {
 } from "./schemas/device.js";
 import { ErrorResponse } from "./schemas/error.js";
 import { HrtSyncStatus } from "./schemas/hrt-sync.js";
-import { KioskConfig, KioskConfigQuery } from "./schemas/kiosk-config.js";
+import {
+  KIOSK_CONFIG_VERSION_HEADER,
+  KioskConfig,
+  KioskConfigQuery,
+  KioskConfigVersion,
+} from "./schemas/kiosk-config.js";
 import { Me } from "./schemas/me.js";
 import { Organisation } from "./schemas/organisation.js";
 import { PeopleQuery, PeopleSearchResult } from "./schemas/person.js";
@@ -816,15 +821,18 @@ export function buildOpenApiDocument(): OpenApiDocument {
       "Records the time, app version and battery. The device counts as online while its check-ins keep coming (DEVICE_ONLINE_MINUTES).",
     security: deviceToken,
     request: {
+      headers: z.object({ [KIOSK_CONFIG_VERSION_HEADER]: KioskConfigVersion }),
       body: { required: true, content: json(KioskCheckInRequest) },
     },
     responses: {
       200: {
-        description: "When the site's setup was last published",
+        description:
+          "When the site's setup was last published, and its configuration's fingerprint",
         content: json(KioskCheckIn),
       },
       400: {
-        description: "The body isn't valid (see details)",
+        description:
+          "The body isn't valid, or Kiosk-Config-Version is missing or not a version this server knows (see details)",
         content: json(ErrorResponse),
       },
       ...kioskErrors,

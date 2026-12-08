@@ -90,6 +90,7 @@ const server = createApp(config, {
   logger,
   api: apiRoutes({ branding, db, hrtSync }),
   kiosk: kioskRoutes({
+    branding,
     db,
     limiter: new RateLimiter(logger),
     pairingGuard: createPairingGuard({ logger }),
