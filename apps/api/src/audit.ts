@@ -45,6 +45,9 @@ export const AUDIT_ACTIONS = [
   "device.paired",
   // Settings (brief 3, F1): one event per setting changed, by an admin.
   "setting.updated",
+  // Visits (brief 3, F4): a sign-out from the dashboard, by a staff member.
+  // Never the visitor's name or anything they typed.
+  "visit.signed_out",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

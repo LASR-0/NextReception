@@ -154,6 +154,7 @@ export {
   VisitAnswerSummary,
   VisitDetail,
   VisitList,
+  VisitSignOut,
   VisitStatus,
   VisitSummary,
   VisitsQuery,

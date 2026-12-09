@@ -1979,6 +1979,21 @@
           "value"
         ]
       },
+      "VisitSignOut": {
+        "type": "object",
+        "properties": {
+          "alreadySignedOut": {
+            "type": "boolean"
+          },
+          "visit": {
+            "$ref": "#/components/schemas/VisitDetail"
+          }
+        },
+        "required": [
+          "alreadySignedOut",
+          "visit"
+        ]
+      },
       "Settings": {
         "type": "object",
         "properties": {
@@ -5327,6 +5342,78 @@
           },
           "404": {
             "description": "No visit has that id, the caller may not see it, or it has no photo (none was taken, or it has expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/visits/{id}/sign-out": {
+      "post": {
+        "operationId": "signOutVisit",
+        "summary": "Sign a visitor out from the dashboard",
+        "description": "For anyone who may act on the visit (D69): admins, the site's wardens and super users, and those responsible for it. Records who did it and an audit event. Signing out a visit already signed out changes nothing and says so.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The visit's id"
+            },
+            "required": true,
+            "description": "The visit's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed out, now or before",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitSignOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may see the visit but not act on it, or the request isn't from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No visit has that id, or the caller may not see it",
             "content": {
               "application/json": {
                 "schema": {

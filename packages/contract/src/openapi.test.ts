@@ -104,6 +104,7 @@ describe("the OpenAPI document", () => {
       "VisitAnswerSummary",
       "VisitDetail",
       "VisitList",
+      "VisitSignOut",
       "VisitStatus",
       "VisitSummary",
     ]);

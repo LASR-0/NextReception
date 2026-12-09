@@ -14,6 +14,7 @@ import {
   type SaveButtonRequest,
   VisitDetail,
   VisitList,
+  VisitSignOut,
 } from "@nextreception/contract";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -652,5 +653,115 @@ describe("GET /api/visits/{id}/photo", () => {
       await (await asAdmin("GET", `/api/visits/${String(visits.hal)}`)).json(),
     );
     expect(visit.hasPhoto).toBe(false);
+  });
+});
+
+describe("POST /api/visits/{id}/sign-out", () => {
+  // A new visit to Hal at the north site, still signed in.
+  const meeting = () =>
+    signedIn(buttons.meeting, [
+      name(buttons.meeting, "Casey Leaving"),
+      {
+        type: "HOST",
+        fieldId: fieldId(buttons.meeting, "HOST"),
+        host: { kind: "PERSON", personId: people.hal },
+      },
+    ]);
+  const signOut = (email: string, id: number) =>
+    as(email, "POST", `/api/visits/${String(id)}/sign-out`);
+  const signOutEvents = (id: number) =>
+    db.auditEvent.findMany({
+      where: { action: "visit.signed_out", entityId: String(id) },
+    });
+
+  test("signs the visit out, recording who did it and an audit event with nothing the visitor typed", async () => {
+    const id = await meeting();
+    const before = Date.now();
+    const response = await signOut("hal@example.org", id);
+    expect(response.status).toBe(200);
+    const answer = VisitSignOut.parse(await response.json());
+    expect(answer.alreadySignedOut).toBe(false);
+    expect(answer.visit).toMatchObject({
+      id,
+      status: "SIGNED_OUT",
+      signOutMethod: "DASHBOARD",
+      signedOutBy: "hal@example.org",
+      canAct: true,
+    });
+    expect(
+      new Date(answer.visit.signedOutAt ?? 0).getTime(),
+    ).toBeGreaterThanOrEqual(before - 1000);
+
+    const events = await signOutEvents(id);
+    expect(events).toMatchObject([
+      {
+        actor: "hal@example.org",
+        entity: "Visit",
+        summary: `Visit ${String(id)} signed out from the dashboard`,
+        details: { siteId: sites.north },
+      },
+    ]);
+    expect(JSON.stringify(events)).not.toContain("Casey");
+    // No longer on site.
+    expect(
+      (
+        await listed("admin@example.org", `${north()}&status=SIGNED_IN`)
+      ).visits.map((v) => v.id),
+    ).not.toContain(id);
+  });
+
+  test("twice is harmless: the second time changes nothing, records nothing, and says so", async () => {
+    const id = await meeting();
+    await signOut("wendy@example.org", id);
+    const first = await db.visit.findUniqueOrThrow({ where: { id } });
+    const again = await signOut("admin@example.org", id);
+    expect(again.status).toBe(200);
+    const answer = VisitSignOut.parse(await again.json());
+    expect(answer.alreadySignedOut).toBe(true);
+    expect(answer.visit.signedOutBy).toBe("wendy@example.org");
+    expect(await db.visit.findUniqueOrThrow({ where: { id } })).toEqual(first);
+    expect(await signOutEvents(id)).toHaveLength(1);
+
+    // Two at once: one signs out, the other is told it's done.
+    const raced = await meeting();
+    const both = await Promise.all([
+      signOut("admin@example.org", raced),
+      signOut("hal@example.org", raced),
+    ]);
+    const answers = await Promise.all(
+      both.map(async (r) => VisitSignOut.parse(await r.json())),
+    );
+    expect(answers.map((a) => a.alreadySignedOut).sort()).toEqual([
+      false,
+      true,
+    ]);
+    expect(await signOutEvents(raced)).toHaveLength(1);
+  });
+
+  test("is refused to someone who may only see the visit (403), or not even that (404), changing nothing", async () => {
+    const id = await meeting();
+    // A recipient at the site: sees it, can't act on it.
+    const seeOnly = await signOut("rita@example.org", id);
+    expect(seeOnly.status).toBe(403);
+    for (const email of ["nora@example.org", "sue@example.org"]) {
+      expect((await signOut(email, id)).status).toBe(404);
+    }
+    expect((await signOut("admin@example.org", 999_999)).status).toBe(404);
+    // A change from another site's page is refused before anything else.
+    const crossSite = await viaCaddy(
+      "POST",
+      `/api/visits/${String(id)}/sign-out`,
+      {
+        headers: {
+          "X-User-Email": "admin@example.org",
+          "Sec-Fetch-Site": "cross-site",
+        },
+      },
+    );
+    expect(crossSite.status).toBe(403);
+    expect((await db.visit.findUniqueOrThrow({ where: { id } })).status).toBe(
+      "SIGNED_IN",
+    );
+    expect(await signOutEvents(id)).toEqual([]);
   });
 });

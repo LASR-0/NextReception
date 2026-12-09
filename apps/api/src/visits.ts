@@ -1,10 +1,12 @@
 import type {
   VisitDetail,
   VisitList,
+  VisitSignOut,
   VisitSummary,
   VisitsQuery,
 } from "@nextreception/contract";
-import type { DatabaseClient } from "./db.js";
+import { recordAudit } from "./audit.js";
+import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import { keptPhoto } from "./photos.js";
@@ -178,4 +180,63 @@ export async function visitPhoto(
   return (
     (await keptPhoto(client, filesDir, visit.photoFileId, now))?.jpeg ?? null
   );
+}
+
+// Signs a visit out from the dashboard (F4), for someone who may act on it
+// (D69): recorded as DASHBOARD, by their email, with an audit event that
+// names the visit but nothing the visitor typed. Signing out a visit
+// already signed out changes nothing, records nothing, and says so; of two
+// clicks at once, one signs out. Someone who may only see the visit gets a
+// 403; someone who may not see it, a 404 as for no visit.
+export async function signOutVisit(
+  db: Database,
+  access: VisitAccess,
+  id: number,
+  actor: string,
+  now = new Date(),
+): Promise<VisitSignOut> {
+  return db.$transaction(async (tx) => {
+    const visit = await tx.visit.findUnique({
+      where: { id },
+      select: {
+        siteId: true,
+        buttonId: true,
+        hostPersonId: true,
+        hostDepartmentId: true,
+      },
+    });
+    const permissions = visit === null ? null : access.permissionsFor(visit);
+    if (visit === null || permissions?.canSee !== true) {
+      throw new HttpError("not_found", NO_VISIT);
+    }
+    if (!permissions.canAct) {
+      throw new HttpError(
+        "forbidden",
+        "You can see this visit, but only its host, the people responsible for it, the site's wardens and admins can sign it out.",
+      );
+    }
+    const { count } = await tx.visit.updateMany({
+      where: { id, status: "SIGNED_IN" },
+      data: {
+        status: "SIGNED_OUT",
+        signedOutAt: now,
+        signOutMethod: "DASHBOARD",
+        signedOutBy: actor,
+      },
+    });
+    if (count > 0) {
+      await recordAudit(tx, {
+        actor,
+        action: "visit.signed_out",
+        entity: "Visit",
+        entityId: id,
+        summary: `Visit ${String(id)} signed out from the dashboard`,
+        details: { siteId: visit.siteId },
+      });
+    }
+    return {
+      alreadySignedOut: count === 0,
+      visit: await getVisit(tx, access, id, now),
+    };
+  });
 }

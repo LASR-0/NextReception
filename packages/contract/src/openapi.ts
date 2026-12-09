@@ -52,7 +52,12 @@ import {
   KioskSignedInList,
 } from "./schemas/sign-out.js";
 import { Settings, UpdateSettingsRequest } from "./schemas/settings.js";
-import { VisitDetail, VisitList, VisitsQuery } from "./schemas/visit.js";
+import {
+  VisitDetail,
+  VisitList,
+  VisitSignOut,
+  VisitsQuery,
+} from "./schemas/visit.js";
 import {
   CreateSiteRequest,
   Site,
@@ -724,6 +729,29 @@ export function buildOpenApiDocument(): OpenApiDocument {
           "No visit has that id, the caller may not see it, or it has no photo (none was taken, or it has expired)",
         content: json(ErrorResponse),
       },
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/visits/{id}/sign-out",
+    operationId: "signOutVisit",
+    summary: "Sign a visitor out from the dashboard",
+    description:
+      "For anyone who may act on the visit (D69): admins, the site's wardens and super users, and those responsible for it. Records who did it and an audit event. Signing out a visit already signed out changes nothing and says so.",
+    request: { params: visitId },
+    responses: {
+      200: {
+        description: "Signed out, now or before",
+        content: json(VisitSignOut),
+      },
+      403: {
+        description:
+          "The caller may see the visit but not act on it, or the request isn't from the dashboard's own pages",
+        content: json(ErrorResponse),
+      },
+      ...noVisit,
       ...errorResponses,
     },
   });

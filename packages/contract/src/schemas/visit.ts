@@ -125,3 +125,14 @@ export const VisitDetail = z
   })
   .meta({ id: "VisitDetail" });
 export type VisitDetail = z.infer<typeof VisitDetail>;
+
+// POST /api/visits/{id}/sign-out: the visit as it is after, and whether it
+// was already signed out (by the visitor, someone else, or an earlier
+// click), when nothing changed.
+export const VisitSignOut = z
+  .object({
+    alreadySignedOut: z.boolean(),
+    visit: VisitDetail,
+  })
+  .meta({ id: "VisitSignOut" });
+export type VisitSignOut = z.infer<typeof VisitSignOut>;
