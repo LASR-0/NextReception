@@ -284,6 +284,10 @@ beforeAll(async () => {
       })
     ).id;
   alex = await person(100, "Alex", "Example");
+  // The kiosk shows only departments with an HRT manager (D84).
+  await db.departmentManager.create({
+    data: { departmentId, personId: alex, syncedAt },
+  });
 
   const api = apiRoutes({
     filesDir: config.filesDir,

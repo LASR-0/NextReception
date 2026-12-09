@@ -241,8 +241,7 @@ export async function updateSite(
 // Deletes a site that has no visits or returning visitors on record (brief
 // 3, A3: they stay until retention deletes them), no buttons, active or not
 // (brief 2, C3), and no devices, paired or not (brief 3, A1), with what's
-// only its own: its department contacts, hidden departments and published
-// setup.
+// only its own: its hidden departments and published setup.
 export async function deleteSite(
   db: Database,
   id: number,
@@ -287,9 +286,6 @@ export async function deleteSite(
     stillHas(site._count.buttons, "button", "buttons", "site_has_buttons");
     stillHas(site._count.devices, "device", "devices", "site_has_devices");
 
-    const contacts = await tx.departmentContact.deleteMany({
-      where: { siteId: id },
-    });
     const hidden = await tx.siteHiddenDepartment.deleteMany({
       where: { siteId: id },
     });
@@ -305,7 +301,6 @@ export async function deleteSite(
       summary: `Site "${site.displayName}" deleted`,
       details: {
         locationId: site.locationId,
-        departmentContacts: contacts.count,
         hiddenDepartments: hidden.count,
         wasPublished: published.count > 0,
       },

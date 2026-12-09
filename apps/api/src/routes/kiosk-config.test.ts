@@ -131,7 +131,7 @@ const buttonBase = {
 } satisfies Omit<SaveButtonRequest, "type">;
 
 // A site with one of each button (and an inactive one), a person to tell,
-// and three departments, one hidden.
+// and four departments: one hidden, one with no HRT manager (D84).
 async function setUpSite() {
   const location = await db.location.create({
     data: {
@@ -162,15 +162,20 @@ async function setUpSite() {
     },
   });
   const departments = [];
-  for (const name of ["Workshop", "Accounts", "Purchasing"]) {
+  for (const name of ["Workshop", "Accounts", "Purchasing", "Unmanaged"]) {
     departments.push(
       await db.department.create({
         data: { hrtId: hrtId(), name, level: 0, isActive: true, syncedAt },
       }),
     );
   }
-  const [workshop, , purchasing] = departments;
-  if (workshop === undefined || purchasing === undefined) throw new Error();
+  const [workshop, accounts, purchasing] = departments;
+  if (
+    workshop === undefined ||
+    accounts === undefined ||
+    purchasing === undefined
+  )
+    throw new Error();
   const person = await db.person.create({
     data: {
       hrtId: hrtId(),
@@ -187,9 +192,11 @@ async function setUpSite() {
       syncedAt,
     },
   });
-  await db.departmentContact.create({
-    data: { siteId: site.id, departmentId: workshop.id, personId: person.id },
-  });
+  for (const managed of [workshop, accounts, purchasing]) {
+    await db.departmentManager.create({
+      data: { departmentId: managed.id, personId: person.id, syncedAt },
+    });
+  }
   await db.siteHiddenDepartment.create({
     data: { siteId: site.id, departmentId: purchasing.id },
   });
@@ -266,9 +273,9 @@ describe("GET /api/sites/:id/kiosk-config", () => {
       "Accounts",
       "Workshop",
     ]);
-    expect(config.departments.map((d) => d.id)).not.toContain(
-      departments[2]?.id,
-    );
+    for (const left of [departments[2], departments[3]]) {
+      expect(config.departments.map((d) => d.id)).not.toContain(left?.id);
+    }
   });
 
   test("has no email address, recipient, internal name or mobile in it", async () => {

@@ -60,15 +60,15 @@ model Department {
   children Department[]           @relation("DepartmentTree")
   people   Person[]
   managers DepartmentManager[]
-  contacts DepartmentContact[]
   hiddenAt SiteHiddenDepartment[]
   visits   Visit[]
 
   @@index([parentId])
 }
 
-// HRT's managers for each department: who is told when a visitor picks a
-// department with no contacts of its own. Unlike the other HRT tables, a
+// HRT's managers for each department: who is told when a visitor picks the
+// department, all of them (D84). A department with no active manager is
+// left off every kiosk until HRT names one. Unlike the other HRT tables, a
 // row HRT no longer lists is removed.
 model DepartmentManager {
   id           Int        @id @default(autoincrement())
@@ -117,7 +117,6 @@ model Person {
   backupFor        Person[]            @relation("Backup")
   manages          DepartmentManager[]
   buttonRecipients ButtonRecipient[]
-  contactFor       DepartmentContact[]
   hostFor          Visit[]             @relation("VisitHost")
   claimed          Visit[]             @relation("VisitClaimedBy")
 
@@ -180,13 +179,12 @@ model Site {
   // Shown on the kiosk when it's offline (D50).
   receptionPhone       String?
 
-  buttons            Button[]
-  departmentContacts DepartmentContact[]
-  hiddenDepartments  SiteHiddenDepartment[]
-  published          PublishedSiteSetup?
-  devices            Device[]
-  visits             Visit[]
-  visitors           Visitor[]
+  buttons           Button[]
+  hiddenDepartments SiteHiddenDepartment[]
+  published         PublishedSiteSetup?
+  devices           Device[]
+  visits            Visit[]
+  visitors          Visitor[]
 }
 
 // What a visitor is here for, and so what the kiosk asks and who it tells.
@@ -335,23 +333,6 @@ model DeliveryCompany {
   @@index([buttonId])
 }
 
-// Who answers for a department at a site, when a visitor picks it. Anyone
-// can be a contact, in that department or not (D49). With none set, the
-// department's HRT managers are told, then the button's fallback group.
-model DepartmentContact {
-  id           Int        @id @default(autoincrement())
-  siteId       Int
-  site         Site       @relation(fields: [siteId], references: [id], onDelete: Restrict)
-  departmentId Int
-  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  personId     Int
-  person       Person     @relation(fields: [personId], references: [id], onDelete: Restrict)
-
-  @@unique([siteId, departmentId, personId])
-  @@index([departmentId])
-  @@index([personId])
-}
-
 // A department left off one site's kiosk (D48). None are hidden until an
 // admin hides one; the dashboard still lists it.
 model SiteHiddenDepartment {
@@ -452,25 +433,25 @@ model StoredFile {
 // kiosk fills back in are kept: the latest answers, and the latest photo
 // until its own retention ends (D64).
 model Visitor {
-  id              Int         @id @default(autoincrement())
-  siteId          Int
-  site            Site        @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  id               Int         @id @default(autoincrement())
+  siteId           Int
+  site             Site        @relation(fields: [siteId], references: [id], onDelete: Restrict)
   // Lowercased.
-  email           String
-  fullName        String
-  company         String?
-  phone           String?
+  email            String
+  fullName         String
+  company          String?
+  phone            String?
   // Null once the photo is deleted, which the kiosk calls expired (D64).
-  lastPhotoFileId Int?
-  lastPhoto       StoredFile? @relation(fields: [lastPhotoFileId], references: [id], onDelete: SetNull)
+  lastPhotoFileId  Int?
+  lastPhoto        StoredFile? @relation(fields: [lastPhotoFileId], references: [id], onDelete: SetNull)
   // When a photo was last taken for them here. Kept once the photo is
   // deleted, so the kiosk can tell an expired photo from none (D83).
   lastPhotoTakenAt DateTime?
-  firstVisitAt    DateTime
-  lastVisitAt     DateTime
+  firstVisitAt     DateTime
+  lastVisitAt      DateTime
   // lastVisitAt plus the site's returningVisitorDays; moves on with each
   // visit.
-  deleteAfter     DateTime
+  deleteAfter      DateTime
 
   visits Visit[]
 

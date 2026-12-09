@@ -14,7 +14,7 @@ import { HttpError } from "./errors.js";
 
 // A site's whole setup as a setup file (brief 2, F2; D43): its settings,
 // its buttons with their questions, couriers and recipients, and its
-// departments' contacts and hidden flags. People are written by email,
+// hidden departments. People are written by email,
 // departments by name, and everything in a fixed order, so the same setup
 // always gives the same file.
 
@@ -28,8 +28,8 @@ export function emailOf(person: {
 
 const ROLE_ORDER = { RECIPIENT: 0, FALLBACK: 1 } as const;
 
-// The site's setup as it is in the tables. Only active departments are
-// written, as only they can be set (E2, E3). The file is checked against
+// The site's setup as it is in the tables. Only active departments the site
+// hides are written (E3); who answers for one is HRT's (D84). The file is checked against
 // its schema, so an export the import would refuse fails here instead.
 export async function exportSiteSetup(
   db: DatabaseClient,
@@ -42,20 +42,14 @@ export async function exportSiteSetup(
     throw new HttpError("not_found", "There's no site with that id.");
   }
   const { buttons } = await listButtons(db, siteId);
-  const active = { department: { isActive: true } } as const;
-  const contacts = await db.departmentContact.findMany({
-    where: { siteId, ...active },
-    select: { personId: true, department: { select: { name: true } } },
-  });
   const hidden = await db.siteHiddenDepartment.findMany({
-    where: { siteId, ...active },
+    where: { siteId, department: { isActive: true } },
     select: { department: { select: { name: true } } },
   });
 
-  const personIds = new Set([
-    ...buttons.flatMap((b) => b.recipients.map((r) => r.person.id)),
-    ...contacts.map((c) => c.personId),
-  ]);
+  const personIds = new Set(
+    buttons.flatMap((b) => b.recipients.map((r) => r.person.id)),
+  );
   const people = await db.person.findMany({
     where: { id: { in: [...personIds] } },
     select: { id: true, emailOverride: true, derivedEmail: true },
@@ -101,19 +95,10 @@ export async function exportSiteSetup(
       ),
   }));
 
-  const departments = new Map<string, SetupDepartment>();
-  const department = (name: string) => {
-    const known = departments.get(name);
-    if (known !== undefined) return known;
-    const made: SetupDepartment = { name, hidden: false, contacts: [] };
-    departments.set(name, made);
-    return made;
-  };
-  for (const row of hidden) department(row.department.name).hidden = true;
-  for (const row of contacts) {
-    department(row.department.name).contacts.push(email(row.personId));
-  }
-  for (const entry of departments.values()) entry.contacts.sort(byText);
+  const departments = hidden.map((row): SetupDepartment => ({
+    name: row.department.name,
+    hidden: true,
+  }));
 
   return SiteSetup.parse({
     format: SITE_SETUP_FORMAT,
@@ -136,9 +121,7 @@ export async function exportSiteSetup(
       receptionPhone: site.receptionPhone,
     },
     buttons: setupButtons,
-    departments: [...departments.values()].sort((a, b) =>
-      byText(a.name, b.name),
-    ),
+    departments: departments.sort((a, b) => byText(a.name, b.name)),
   });
 }
 
@@ -155,7 +138,7 @@ class Rollback extends Error {}
 // Replaces a site's setup with a setup file's (brief 2, F3; D43): its
 // settings, its buttons (those in the file with an id are kept and
 // updated, those without are new, the rest are deleted, D54), and its
-// departments' contacts and hidden flags. All in one transaction, with one
+// departments' hidden flags. All in one transaction, with one
 // audit event; any problem refuses the whole file, naming each. Without
 // `apply`, a dry run: the same work, rolled back, giving what would
 // change. People are found by email and departments by name; someone HRT
@@ -194,7 +177,7 @@ export async function importSiteSetup(
 interface Resolved {
   // Each button's recipients as person ids, in the file's order.
   recipients: { personId: number; role: "RECIPIENT" | "FALLBACK" }[][];
-  departments: { departmentId: number; hidden: boolean; personIds: number[] }[];
+  departments: { departmentId: number; hidden: boolean }[];
 }
 
 // The file's people and departments as rows, and its ids checked against
@@ -376,10 +359,6 @@ async function resolveSetup(
       department.id,
     ]);
   }
-  const contacts = await tx.departmentContact.findMany({
-    where: { siteId },
-    select: { departmentId: true, personId: true },
-  });
   const departments = setup.departments.map((entry, i) => {
     const found =
       departmentsByName.get(entry.name.toLocaleLowerCase("en-AU")) ?? [];
@@ -397,21 +376,7 @@ async function resolveSetup(
         `More than one active department is named "${entry.name}".`,
       );
     }
-    const personIds = entry.contacts.map((email, j) => {
-      const candidates = people.get(email) ?? [];
-      const listed =
-        candidates.length === 1 &&
-        contacts.some(
-          (c) =>
-            c.departmentId === departmentId && c.personId === candidates[0]?.id,
-        );
-      return personFor(
-        email,
-        `departments[${String(i)}].contacts[${String(j)}]`,
-        listed,
-      );
-    });
-    return { departmentId, hidden: entry.hidden, personIds };
+    return { departmentId, hidden: entry.hidden };
   });
 
   if (problems.length > 0) throw refusal(problems);
@@ -478,13 +443,7 @@ async function writeSetup(
     await writeLists(tx, id, input);
   }
 
-  await tx.departmentContact.deleteMany({ where: { siteId } });
   await tx.siteHiddenDepartment.deleteMany({ where: { siteId } });
-  await tx.departmentContact.createMany({
-    data: resolved.departments.flatMap(({ departmentId, personIds }) =>
-      personIds.map((personId) => ({ siteId, departmentId, personId })),
-    ),
-  });
   await tx.siteHiddenDepartment.createMany({
     data: resolved.departments
       .filter(({ hidden }) => hidden)
@@ -537,13 +496,6 @@ export function differences(before: SiteSetup, after: SiteSetup): string[] {
     if ((old?.hidden ?? false) !== (now?.hidden ?? false)) {
       lines.push(
         `Department "${name}" ${now?.hidden === true ? "hidden" : "shown"}`,
-      );
-    }
-    if (!same(old?.contacts ?? [], now?.contacts ?? [])) {
-      lines.push(
-        (now?.contacts.length ?? 0) === 0
-          ? `Department "${name}" back to its HRT managers`
-          : `Department "${name}" contacts set (${String(now?.contacts.length)})`,
       );
     }
   }

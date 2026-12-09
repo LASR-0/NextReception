@@ -19,7 +19,6 @@ describe("the OpenAPI document", () => {
       "ButtonList",
       "ButtonRecipient",
       "ButtonType",
-      "ContactSource",
       "CopyButtonRequest",
       "Courier",
       "CourierInput",
@@ -95,7 +94,6 @@ describe("the OpenAPI document", () => {
       "RenameDeviceRequest",
       "ReorderButtonsRequest",
       "SaveButtonRequest",
-      "SetDepartmentContactsRequest",
       "Settings",
       "Site",
       "SiteDepartment",
@@ -193,17 +191,10 @@ describe("the OpenAPI document", () => {
     expect(
       doc.paths?.["/api/sites/{id}/departments"]?.get?.responses?.["200"],
     ).toMatchObject(ref("SiteDepartmentList"));
-    const contacts =
-      doc.paths?.["/api/sites/{id}/departments/{departmentId}/contacts"];
-    expect(contacts?.put?.requestBody).toMatchObject(
-      ref("SetDepartmentContactsRequest"),
-    );
-    expect(contacts?.put?.responses?.["200"]).toMatchObject(
-      ref("SiteDepartment"),
-    );
-    expect(contacts?.delete?.responses?.["200"]).toMatchObject(
-      ref("SiteDepartment"),
-    );
+    // Custom contacts went with D84.
+    expect(
+      doc.paths?.["/api/sites/{id}/departments/{departmentId}/contacts"],
+    ).toBeUndefined();
     for (const action of ["hide", "show"]) {
       const post =
         doc.paths?.[`/api/sites/{id}/departments/{departmentId}/${action}`]

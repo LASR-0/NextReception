@@ -21,6 +21,7 @@ import {
 } from "./photos.js";
 import {
   NOT_PUBLISHED,
+  kioskDepartments,
   publishedKioskSetup,
   publishedSetup,
 } from "./publish.js";
@@ -584,10 +585,7 @@ async function signIn(
 
   const published = await publishedSetup(tx, device.siteId);
   if (published === null) throw new HttpError("not_found", NOT_PUBLISHED);
-  const departments = await tx.department.findMany({
-    where: { isActive: true },
-    select: { id: true, name: true },
-  });
+  const departments = await kioskDepartments(tx);
   const config = buildKioskConfig(
     publishedKioskSetup(published.setup, departments, null),
     version,

@@ -90,6 +90,36 @@ let server: Server;
 let base: string;
 let siteId: number;
 
+// HRT adds a department with a manager based at the site, so the kiosk
+// shows it (D84).
+async function hrtAddsDepartment(hrtId: number, name: string) {
+  const syncedAt = new Date();
+  const { locationId } = await db.site.findUniqueOrThrow({
+    where: { id: siteId },
+  });
+  const department = await db.department.create({
+    data: { hrtId, name, level: 1, isActive: true, syncedAt },
+  });
+  const manager = await db.person.create({
+    data: {
+      hrtId,
+      firstName: "Example",
+      lastName: "Manager",
+      legalFirstName: "Example",
+      legalLastName: "Manager",
+      title: "Manager",
+      departmentId: department.id,
+      locationId,
+      isActive: true,
+      derivedEmail: `manager${String(hrtId)}@example.org`,
+      syncedAt,
+    },
+  });
+  await db.departmentManager.create({
+    data: { departmentId: department.id, personId: manager.id, syncedAt },
+  });
+}
+
 beforeAll(async () => {
   testDb = await migratedDatabase();
   db = testDb.db;
@@ -493,15 +523,7 @@ describe("POST /api/kiosk/check-in", () => {
     expect(await answerTo(token)).toEqual(first);
 
     // HRT adds a department: the kiosk shows it with no publish.
-    await db.department.create({
-      data: {
-        hrtId: 500,
-        name: "Example Department",
-        level: 1,
-        isActive: true,
-        syncedAt: new Date(),
-      },
-    });
+    await hrtAddsDepartment(500, "Example Department");
     const synced = await answerTo(token);
     expect(synced.publishedAt).toBe(first.publishedAt);
     expect(synced.configFingerprint).not.toBe(first.configFingerprint);
@@ -656,15 +678,7 @@ describe("GET /api/kiosk/config and /api/kiosk/logo", () => {
       "If-None-Match": etag,
     });
     expect(same.status).toBe(304);
-    await db.department.create({
-      data: {
-        hrtId: 600,
-        name: "Another Example Department",
-        level: 1,
-        isActive: true,
-        syncedAt: new Date(),
-      },
-    });
+    await hrtAddsDepartment(600, "Another Example Department");
     const changed = await getConfig(token, {
       "Kiosk-Config-Version": "1",
       "If-None-Match": etag,

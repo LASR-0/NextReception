@@ -78,10 +78,7 @@ const good = {
     receptionPhone: null,
   },
   buttons: [notify, delivery, signOut],
-  departments: [
-    { name: "Workshop", hidden: false, contacts: ["sam.example@example.org"] },
-    { name: "Accounts", hidden: true, contacts: [] },
-  ],
+  departments: [{ name: "Accounts", hidden: true }],
 } satisfies SiteSetup;
 
 const rulesOf = (setup: unknown) =>
@@ -107,17 +104,31 @@ describe("SiteSetup", () => {
   test("keeps addresses in lower case, trimmed", () => {
     const parsed = SiteSetup.parse({
       ...good,
-      departments: [
+      buttons: [
         {
-          name: "Workshop",
-          hidden: false,
-          contacts: [" Sam.Example@Example.org "],
+          ...notify,
+          recipients: [
+            { email: " Sam.Example@Example.org ", role: "RECIPIENT" },
+          ],
         },
+        delivery,
+        signOut,
       ],
     });
-    expect(parsed.departments[0]?.contacts).toEqual([
-      "sam.example@example.org",
+    expect(parsed.buttons[0]?.recipients).toMatchObject([
+      { email: "sam.example@example.org" },
     ]);
+  });
+
+  test("refuses a department's contacts: they're its HRT managers (D84)", () => {
+    expect(
+      rulesOf({
+        ...good,
+        departments: [
+          { name: "Workshop", hidden: false, contacts: ["sam@example.org"] },
+        ],
+      }),
+    ).toEqual([{ path: ["departments", 0], rule: "unrecognized_keys" }]);
   });
 
   test("checks each button's own rules, naming the button", () => {
@@ -190,38 +201,25 @@ describe("SiteSetup", () => {
       "a department twice, in any case",
       {
         ...good,
-        departments: [
-          ...good.departments,
-          { name: "WORKSHOP", hidden: true, contacts: [] },
-        ],
+        departments: [...good.departments, { name: "ACCOUNTS", hidden: false }],
       },
-      ["departments", 2, "name"],
-      "listed_twice",
-    ],
-    [
-      "a contact twice",
-      {
-        ...good,
-        departments: [
-          {
-            name: "Workshop",
-            hidden: false,
-            contacts: ["sam.example@example.org", "sam.example@example.org"],
-          },
-        ],
-      },
-      ["departments", 0, "contacts", 1],
+      ["departments", 1, "name"],
       "listed_twice",
     ],
     [
       "something that isn't an email address",
       {
         ...good,
-        departments: [
-          { name: "Workshop", hidden: false, contacts: ["Sam Example"] },
+        buttons: [
+          {
+            ...notify,
+            recipients: [{ email: "Sam Example", role: "RECIPIENT" }],
+          },
+          delivery,
+          signOut,
         ],
       },
-      ["departments", 0, "contacts", 0],
+      ["buttons", 0, "recipients", 0, "email"],
       "invalid_format",
     ],
     ["another format", { ...good, format: 2 }, ["format"], "invalid_value"],

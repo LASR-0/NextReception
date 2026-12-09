@@ -15,6 +15,31 @@ import { differences, exportSiteSetup, replaceSetup } from "./site-setup.js";
 const same = (a: SiteSetup, b: SiteSetup) =>
   JSON.stringify(a) === JSON.stringify(b);
 
+// Setups published before D84 gave departments their own contacts, and
+// listed a department that had some even when it wasn't hidden. As the
+// setup is read, the lists are dropped and only hidden departments kept, as
+// an export now writes them, so the snapshot still parses and compares
+// equal to an export of the same setup.
+function withoutContacts(setup: unknown): unknown {
+  if (typeof setup !== "object" || setup === null) return setup;
+  const { departments } = setup as { departments?: unknown };
+  if (!Array.isArray(departments)) return setup;
+  return {
+    ...setup,
+    departments: departments.flatMap((department: unknown) => {
+      if (typeof department !== "object" || department === null) {
+        return [department];
+      }
+      const { contacts, ...rest } = department as {
+        contacts?: unknown;
+        hidden?: unknown;
+      };
+      if (contacts === undefined) return [department];
+      return rest.hidden === false ? [] : [rest];
+    }),
+  };
+}
+
 // The site's published setup, or null if it has never been published.
 export async function publishedSetup(
   client: DatabaseClient,
@@ -25,7 +50,7 @@ export async function publishedSetup(
   });
   if (row === null) return null;
   return {
-    setup: SiteSetup.parse(row.setup),
+    setup: SiteSetup.parse(withoutContacts(row.setup)),
     at: row.publishedAt,
     by: row.publishedBy,
   };
@@ -141,8 +166,20 @@ export async function discardChanges(
   });
 }
 
-// A published setup as the KioskConfig builder takes it, with HRT's active
-// departments as they are now (the setup hides some by name).
+// The departments a kiosk can offer, as HRT has them now: active, with an
+// active manager to tell (D84). The setup hides some of these by name.
+export const kioskDepartments = (client: DatabaseClient) =>
+  client.department.findMany({
+    where: {
+      isActive: true,
+      managers: { some: { person: { isActive: true } } },
+    },
+    select: { id: true, name: true },
+  });
+
+// A published setup as the KioskConfig builder takes it, with HRT's
+// departments as kioskDepartments gives them (the setup hides some by
+// name).
 export function publishedKioskSetup(
   setup: SiteSetup,
   departments: readonly { id: number; name: string }[],
@@ -193,10 +230,7 @@ export async function publishedKioskConfig(
 ): Promise<KioskConfig | null> {
   const published = await publishedSetup(client, siteId);
   if (published === null) return null;
-  const departments = await client.department.findMany({
-    where: { isActive: true },
-    select: { id: true, name: true },
-  });
+  const departments = await kioskDepartments(client);
   return buildKioskConfig(
     publishedKioskSetup(published.setup, departments, logoUrl),
     version,

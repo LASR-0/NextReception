@@ -8,7 +8,7 @@ import type { Prisma } from "./generated/prisma/client.js";
 import { refusal } from "./parse-body.js";
 
 // People as configuration shows them (brief 2, D5): to choose a button's
-// recipients or a department's contacts. Anyone HRT lists can be chosen
+// recipients. Anyone HRT lists can be chosen
 // (D49); someone made inactive stays findable, flagged, since they may
 // still be listed somewhere.
 

@@ -133,7 +133,6 @@ describe("the migrations", () => {
       "ButtonRecipient",
       "DeliveryCompany",
       "Department",
-      "DepartmentContact",
       "DepartmentManager",
       "Device",
       "Location",
@@ -534,66 +533,6 @@ describe("couriers", () => {
           isActive: true,
         },
       }),
-    ).rejects.toThrow();
-  });
-});
-
-describe("department contacts", () => {
-  async function addContact(siteId?: number) {
-    const site = siteId ?? (await addSite((await addLocation()).id)).id;
-    const department = await addDepartment();
-    const person = await addPerson();
-    const contact = {
-      siteId: site,
-      departmentId: department.id,
-      personId: person.id,
-    };
-    await db.departmentContact.create({ data: contact });
-    return contact;
-  }
-
-  test("list a person once per department at a site", async () => {
-    const contact = await addContact();
-    await expect(
-      db.departmentContact.create({ data: contact }),
-    ).rejects.toMatchObject({ code: "P2002" });
-  });
-
-  test("differ by site", async () => {
-    const contact = await addContact();
-    const other = await addSite((await addLocation()).id);
-    await db.departmentContact.create({
-      data: { ...contact, siteId: other.id },
-    });
-    const atFirst = await db.departmentContact.findMany({
-      where: { siteId: contact.siteId },
-    });
-    expect(atFirst).toHaveLength(1);
-  });
-
-  test("refuse a site, department or person that doesn't exist", async () => {
-    const contact = await addContact();
-    for (const missing of [
-      { siteId: 999_999 },
-      { departmentId: 999_999 },
-      { personId: 999_999 },
-    ]) {
-      await expect(
-        db.departmentContact.create({ data: { ...contact, ...missing } }),
-      ).rejects.toMatchObject({ code: "P2003" });
-    }
-  });
-
-  test("keep their site, department and person from being deleted", async () => {
-    const contact = await addContact();
-    await expect(
-      db.site.delete({ where: { id: contact.siteId } }),
-    ).rejects.toThrow();
-    await expect(
-      db.department.delete({ where: { id: contact.departmentId } }),
-    ).rejects.toThrow();
-    await expect(
-      db.person.delete({ where: { id: contact.personId } }),
     ).rejects.toThrow();
   });
 });

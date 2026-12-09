@@ -643,14 +643,13 @@ describe("DELETE /api/sites/:id", () => {
       summary: `Site "${site.displayName}" deleted`,
       details: {
         locationId: site.location.id,
-        departmentContacts: 0,
         hiddenDepartments: 0,
         wasPublished: false,
       },
     });
   });
 
-  test("takes its contacts, hidden departments and published setup with it, and nothing else", async () => {
+  test("takes its hidden departments and published setup with it, and nothing else", async () => {
     const site = await newSite();
     const department = await db.department.create({
       data: {
@@ -678,9 +677,6 @@ describe("DELETE /api/sites/:id", () => {
     });
     const other = await newSite();
     for (const siteId of [site.id, other.id]) {
-      await db.departmentContact.create({
-        data: { siteId, departmentId: department.id, personId: person.id },
-      });
       await db.siteHiddenDepartment.create({
         data: { siteId, departmentId: department.id },
       });
@@ -698,13 +694,9 @@ describe("DELETE /api/sites/:id", () => {
     const event = await db.auditEvent.findFirst({ orderBy: { id: "desc" } });
     expect(event?.details).toEqual({
       locationId: site.location.id,
-      departmentContacts: 1,
       hiddenDepartments: 1,
       wasPublished: true,
     });
-    expect(
-      await db.departmentContact.count({ where: { siteId: other.id } }),
-    ).toBe(1);
     expect(
       await db.siteHiddenDepartment.count({ where: { siteId: other.id } }),
     ).toBe(1);

@@ -9,11 +9,7 @@ import {
   ReorderButtonsRequest,
   SaveButtonRequest,
 } from "./schemas/button.js";
-import {
-  SetDepartmentContactsRequest,
-  SiteDepartment,
-  SiteDepartmentList,
-} from "./schemas/department.js";
+import { SiteDepartment, SiteDepartmentList } from "./schemas/department.js";
 import {
   AddDeviceRequest,
   Device,
@@ -280,8 +276,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     path: "/api/sites/{id}",
     operationId: "deleteSite",
     summary: "Delete a site that has no visits, buttons or devices",
-    description:
-      "Its department contacts, hidden departments and published setup go with it.",
+    description: "Its hidden departments and published setup go with it.",
     request: { params: siteId },
     responses: {
       204: { description: "The site is deleted" },
@@ -391,9 +386,9 @@ export function buildOpenApiDocument(): OpenApiDocument {
     method: "get",
     path: "/api/sites/{id}/departments",
     operationId: "listSiteDepartments",
-    summary: "A site's departments with their contacts",
+    summary: "A site's departments, with their HRT managers",
     description:
-      "Every active department in HRT, in tree order, with who is emailed at this site: its custom contacts, or else its HRT managers. Hidden ones too.",
+      "Every active department in HRT, in tree order, with its HRT managers, who are told when a visitor picks it (D84), and whether it's on this site's kiosk: a department with no active manager in HRT never is. Hidden ones too.",
     request: { params: siteId },
     responses: {
       200: {
@@ -419,56 +414,11 @@ export function buildOpenApiDocument(): OpenApiDocument {
     },
   };
 
-  registry.registerPath({
-    method: "put",
-    path: "/api/sites/{id}/departments/{departmentId}/contacts",
-    operationId: "setDepartmentContacts",
-    summary: "Set who is emailed for a department at a site",
-    description:
-      "Replaces its contacts at this site, and its HRT managers there; other sites are unchanged. Someone HRT has made inactive can stay but can't be added.",
-    request: {
-      ...departmentPath,
-      body: { required: true, content: json(SetDepartmentContactsRequest) },
-    },
-    responses: {
-      200: {
-        description: "The department, with its contacts as saved",
-        content: json(SiteDepartment),
-      },
-      400: {
-        description: "Not a list of people who can be contacts (see details)",
-        content: json(ErrorResponse),
-      },
-      ...adminOnly,
-      ...noDepartment,
-      ...errorResponses,
-    },
-  });
-
-  registry.registerPath({
-    method: "delete",
-    path: "/api/sites/{id}/departments/{departmentId}/contacts",
-    operationId: "resetDepartmentContacts",
-    summary: "Go back to a department's HRT managers at a site",
-    description:
-      "Removes its contacts at this site; other sites are unchanged.",
-    request: departmentPath,
-    responses: {
-      200: {
-        description: "The department, with its HRT managers as its contacts",
-        content: json(SiteDepartment),
-      },
-      ...adminOnly,
-      ...noDepartment,
-      ...errorResponses,
-    },
-  });
-
   for (const [action, summary, description] of [
     [
       "hide",
       "Leave a department off a site's kiosk",
-      "Visitors there can't pick it (D48); it stays in the dashboard's list, with its contacts. Other sites are unchanged.",
+      "Visitors there can't pick it (D48); it stays in the dashboard's list. Other sites are unchanged.",
     ],
     [
       "show",
@@ -602,7 +552,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     method: "get",
     path: "/api/people",
     operationId: "searchPeople",
-    summary: "Search for people to choose as recipients or contacts",
+    summary: "Search for people to choose as recipients",
     description:
       "Anyone HRT lists, active or not (D49), matched on preferred and legal names, ignoring case, accents and punctuation. Names, department and location only.",
     request: { query: PeopleQuery },

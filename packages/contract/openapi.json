@@ -1562,17 +1562,22 @@
           },
           "hidden": {
             "type": "boolean",
-            "description": "Left off this site's kiosk (D48); still listed here"
+            "description": "An admin has left it off this site's kiosk (D48)"
           },
-          "contactSource": {
-            "$ref": "#/components/schemas/ContactSource"
-          },
-          "contacts": {
+          "managers": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PersonSummary"
             },
-            "description": "Who is emailed when a visitor picks it, by name; none means the button's fallback group"
+            "description": "Its managers in HRT, by name, inactive ones flagged: who is told when a visitor picks it"
+          },
+          "hasHrtManager": {
+            "type": "boolean",
+            "description": "Whether HRT names an active manager. When it doesn't, the department is off the kiosk, and the page warns: there's no department manager assigned in HRT, so this department is hidden; to fix it, update the department in HRT"
+          },
+          "onKiosk": {
+            "type": "boolean",
+            "description": "Whether a visitor can pick it here: it has an active HRT manager and isn't hidden"
           }
         },
         "required": [
@@ -1581,35 +1586,10 @@
           "parentId",
           "depth",
           "hidden",
-          "contactSource",
-          "contacts"
+          "managers",
+          "hasHrtManager",
+          "onKiosk"
         ]
-      },
-      "ContactSource": {
-        "type": "string",
-        "enum": [
-          "CUSTOM",
-          "HRT_MANAGERS"
-        ]
-      },
-      "SetDepartmentContactsRequest": {
-        "type": "object",
-        "properties": {
-          "personIds": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "exclusiveMinimum": 0
-            },
-            "minItems": 1,
-            "maxItems": 20,
-            "description": "Anyone HRT lists as active (D49); their order doesn't matter"
-          }
-        },
-        "required": [
-          "personIds"
-        ],
-        "additionalProperties": false
       },
       "ReorderButtonsRequest": {
         "type": "object",
@@ -3714,7 +3694,7 @@
       "delete": {
         "operationId": "deleteSite",
         "summary": "Delete a site that has no visits, buttons or devices",
-        "description": "Its department contacts, hidden departments and published setup go with it.",
+        "description": "Its hidden departments and published setup go with it.",
         "parameters": [
           {
             "schema": {
@@ -4183,8 +4163,8 @@
     "/api/sites/{id}/departments": {
       "get": {
         "operationId": "listSiteDepartments",
-        "summary": "A site's departments with their contacts",
-        "description": "Every active department in HRT, in tree order, with who is emailed at this site: its custom contacts, or else its HRT managers. Hidden ones too.",
+        "summary": "A site's departments, with their HRT managers",
+        "description": "Every active department in HRT, in tree order, with its HRT managers, who are told when a visitor picks it (D84), and whether it's on this site's kiosk: a department with no active manager in HRT never is. Hidden ones too.",
         "parameters": [
           {
             "schema": {
@@ -4252,195 +4232,11 @@
         }
       }
     },
-    "/api/sites/{id}/departments/{departmentId}/contacts": {
-      "put": {
-        "operationId": "setDepartmentContacts",
-        "summary": "Set who is emailed for a department at a site",
-        "description": "Replaces its contacts at this site, and its HRT managers there; other sites are unchanged. Someone HRT has made inactive can stay but can't be added.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "integer",
-              "exclusiveMinimum": 0,
-              "description": "The site's id"
-            },
-            "required": true,
-            "description": "The site's id",
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "exclusiveMinimum": 0,
-              "description": "The department's id"
-            },
-            "required": true,
-            "description": "The department's id",
-            "name": "departmentId",
-            "in": "path"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetDepartmentContactsRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The department, with its contacts as saved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SiteDepartment"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Not a list of people who can be contacts (see details)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No signed-in identity reached the API",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not an admin, or not from the dashboard's own pages",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No site has that id, or no active department",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong on the server",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "operationId": "resetDepartmentContacts",
-        "summary": "Go back to a department's HRT managers at a site",
-        "description": "Removes its contacts at this site; other sites are unchanged.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "integer",
-              "exclusiveMinimum": 0,
-              "description": "The site's id"
-            },
-            "required": true,
-            "description": "The site's id",
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "exclusiveMinimum": 0,
-              "description": "The department's id"
-            },
-            "required": true,
-            "description": "The department's id",
-            "name": "departmentId",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The department, with its HRT managers as its contacts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SiteDepartment"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No signed-in identity reached the API",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not an admin, or not from the dashboard's own pages",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No site has that id, or no active department",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong on the server",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/sites/{id}/departments/{departmentId}/hide": {
       "post": {
         "operationId": "hideSiteDepartment",
         "summary": "Leave a department off a site's kiosk",
-        "description": "Visitors there can't pick it (D48); it stays in the dashboard's list, with its contacts. Other sites are unchanged.",
+        "description": "Visitors there can't pick it (D48); it stays in the dashboard's list. Other sites are unchanged.",
         "parameters": [
           {
             "schema": {
@@ -5113,7 +4909,7 @@
     "/api/people": {
       "get": {
         "operationId": "searchPeople",
-        "summary": "Search for people to choose as recipients or contacts",
+        "summary": "Search for people to choose as recipients",
         "description": "Anyone HRT lists, active or not (D49), matched on preferred and legal names, ignoring case, accents and punctuation. Names, department and location only.",
         "parameters": [
           {

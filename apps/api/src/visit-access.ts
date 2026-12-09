@@ -15,15 +15,15 @@ import { publishedSetup } from "./publish.js";
 // | Responsible for a visit              | that visit, at any site | that visit              |
 //
 // Nobody else sees any visit. Someone is on the receiving end of a site's
-// notifications when the site's published setup (D59) names them: an
-// active button's recipients and fallback group, a department's contacts,
-// or, for a department with no contacts, its HRT managers based at the
-// site's location; and anyone down their backup chains.
+// notifications when the site's published setup (D59) names them (an
+// active button's recipients and fallback group), or when they manage, in
+// HRT, a department shown on its kiosk and are based at its location; and
+// anyone down their backup chains.
 //
 // Until brief 4 records who was actually notified, someone is responsible
 // for a visit when the visit and its site's published setup name them: the
-// host picked (or a parcel's recipient), the department picked's contacts
-// at the site (else its HRT managers, wherever they're based), the
+// host picked (or a parcel's recipient), the department picked's HRT
+// managers (D84), wherever they're based, the
 // button's recipients and fallback group, and anyone down their backup
 // chains. Staff are matched to HRT's people by email: the dashboard's
 // override, else HRT's rule, as everywhere else. Anyone who can see a visit
@@ -122,34 +122,28 @@ function withBackups(directory: Directory, ids: Iterable<number>): Set<number> {
 const peopleNamed = (directory: Directory, emails: Iterable<string>) =>
   [...emails].flatMap((email) => directory.byEmail.get(email) ?? []);
 
-// A department's contacts in a site's published setup, by its name.
-const contactsIn = (setup: SiteSetup | null, departmentName: string) =>
-  setup?.departments.find((d) => nameKey(d.name) === nameKey(departmentName))
-    ?.contacts ?? [];
-
 // Everyone on the receiving end of a site's notifications.
 function receiversAt(
   directory: Directory,
   site: { locationId: number },
   setup: SiteSetup,
 ): Set<number> {
-  const named = peopleNamed(directory, [
-    ...setup.buttons
+  const named = peopleNamed(
+    directory,
+    setup.buttons
       .filter((button) => button.isActive)
       .flatMap((button) => button.recipients.map((r) => r.email)),
-    ...setup.departments.flatMap((d) => d.contacts),
-  ]);
-  // A department with no contacts, shown on the kiosk, is answered by its
-  // HRT managers: here, only those based at the site's location (D69).
-  const listed = new Map(setup.departments.map((d) => [nameKey(d.name), d]));
+  );
+  // A department shown on the kiosk is answered by its HRT managers (D84):
+  // here, only those based at the site's location (D69).
+  const hidden = new Set(
+    setup.departments.filter((d) => d.hidden).map((d) => nameKey(d.name)),
+  );
   const managers = [...directory.departments.values()]
-    .filter((department) => {
-      if (!department.isActive) return false;
-      const entry = listed.get(nameKey(department.name));
-      return (
-        entry === undefined || (!entry.hidden && entry.contacts.length === 0)
-      );
-    })
+    .filter(
+      (department) =>
+        department.isActive && !hidden.has(nameKey(department.name)),
+    )
     .flatMap((department) => department.managers)
     .filter((id) => directory.locationOf.get(id) === site.locationId);
   return withBackups(directory, [...named, ...managers]);
@@ -166,14 +160,7 @@ function responsibleFor(
   if (visit.hostPersonId !== null) named.push(visit.hostPersonId);
   if (visit.hostDepartmentId !== null) {
     const department = directory.departments.get(visit.hostDepartmentId);
-    if (department !== undefined) {
-      const contacts = contactsIn(setup, department.name);
-      named.push(
-        ...(contacts.length > 0
-          ? peopleNamed(directory, contacts)
-          : department.managers),
-      );
-    }
+    if (department !== undefined) named.push(...department.managers);
   }
   const button =
     visit.buttonId === null

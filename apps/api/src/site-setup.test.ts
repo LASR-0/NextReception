@@ -96,15 +96,6 @@ async function setUp() {
   const sam = await person("Sam");
   const alex = await person("Alex", `front.desk@${domain}`);
 
-  for (const [departmentId, personId] of [
-    [workshop.id, sam.id],
-    [workshop.id, alex.id],
-    [closed.id, sam.id],
-  ] as const) {
-    await db.departmentContact.create({
-      data: { siteId: site.id, departmentId, personId },
-    });
-  }
   for (const departmentId of [accounts.id, closed.id]) {
     await db.siteHiddenDepartment.create({
       data: { siteId: site.id, departmentId },
@@ -217,8 +208,7 @@ async function setUp() {
 
 describe("exportSiteSetup", () => {
   test("writes the whole setup, people by email and departments by name", async () => {
-    const { site, checkIn, delivery, domain, workshop, accounts } =
-      await setUp();
+    const { site, checkIn, delivery, domain, accounts } = await setUp();
     const setup = await exportSiteSetup(db, site.id);
     const ids = (b: typeof checkIn) => b.fields.map((f) => f.id);
     expect(setup).toEqual({
@@ -346,14 +336,7 @@ describe("exportSiteSetup", () => {
           recipients: [{ email: `sam.example@${domain}`, role: "RECIPIENT" }],
         },
       ],
-      departments: [
-        { name: accounts.name, hidden: true, contacts: [] },
-        {
-          name: workshop.name,
-          hidden: false,
-          contacts: [`front.desk@${domain}`, `sam.example@${domain}`],
-        },
-      ],
+      departments: [{ name: accounts.name, hidden: true }],
     });
   });
 
@@ -384,7 +367,6 @@ const snapshot = async () => ({
   fields: await db.buttonField.findMany({ orderBy: { id: "asc" } }),
   couriers: await db.deliveryCompany.findMany({ orderBy: { id: "asc" } }),
   recipients: await db.buttonRecipient.findMany({ orderBy: { id: "asc" } }),
-  contacts: await db.departmentContact.findMany({ orderBy: { id: "asc" } }),
   hidden: await db.siteHiddenDepartment.findMany({ orderBy: { id: "asc" } }),
   events: await db.auditEvent.count(),
 });
@@ -422,7 +404,7 @@ async function changedFile() {
     ...file,
     settings: { ...file.settings, welcomeText: "Hello" },
     buttons: [{ ...checkIn, label: "Seeing someone" }, signOut],
-    departments: [{ name: fixture.workshop.name, hidden: true, contacts: [] }],
+    departments: [{ name: fixture.workshop.name, hidden: true }],
   };
   return { ...fixture, file, changed };
 }
@@ -460,7 +442,6 @@ describe("importSiteSetup", () => {
         'Button "Sign out" added',
         `Department "${accounts.name}" shown`,
         `Department "${workshop.name}" hidden`,
-        `Department "${workshop.name}" back to its HRT managers`,
       ],
     });
 
@@ -475,9 +456,7 @@ describe("importSiteSetup", () => {
     expect(after.buttons[0]?.fields.map((f) => f.id)).toEqual(
       file.buttons[0]?.fields.map((f) => f.id),
     );
-    expect(after.departments).toEqual([
-      { name: workshop.name, hidden: true, contacts: [] },
-    ]);
+    expect(after.departments).toEqual([{ name: workshop.name, hidden: true }]);
     expect(await db.button.count({ where: { id: delivery.id } })).toBe(0);
     expect(
       await db.deliveryCompany.count({ where: { buttonId: delivery.id } }),
@@ -492,7 +471,7 @@ describe("importSiteSetup", () => {
       entity: "Site",
       entityId: String(site.id),
       summary: 'Setup imported for site "Example North"',
-      details: { changes: 7, buttons: 2 },
+      details: { changes: 6, buttons: 2 },
     });
     // And imported again, nothing changes.
     expect((await importing(site.id, after)).changes).toEqual([]);
@@ -503,7 +482,7 @@ describe("importSiteSetup", () => {
     const before = await snapshot();
     const result = await importing(site.id, changed, false);
     expect(result.saved).toBe(false);
-    expect(result.changes).toHaveLength(7);
+    expect(result.changes).toHaveLength(6);
     expect(await snapshot()).toEqual(before);
   });
 
@@ -555,19 +534,16 @@ describe("importSiteSetup refuses, saving nothing", () => {
     ...file,
     buttons: file.buttons.map((b, i) => (i === 0 ? change(b) : b)),
   });
-  const withContact = (file: SiteSetup, name: string, email: string) => ({
-    ...file,
-    departments: [{ name, hidden: false, contacts: [email] }],
-  });
+  const withFallback = (file: SiteSetup, email: string) =>
+    withButton0(file, (b) => ({
+      ...b,
+      recipients: [{ email, role: "FALLBACK" }],
+    }));
 
   test.each<[string, Change, string, string]>([
     [
       "someone no one has the email of",
-      (file, { domain }) =>
-        withButton0(file, (b) => ({
-          ...b,
-          recipients: [{ email: `nobody@${domain}`, role: "FALLBACK" }],
-        })),
+      (file, { domain }) => withFallback(file, `nobody@${domain}`),
       "buttons[0].recipients[0].email",
       "person_not_found",
     ],
@@ -591,9 +567,9 @@ describe("importSiteSetup refuses, saving nothing", () => {
             },
           });
         }
-        return withContact(file, workshop.name, `twin@${domain}`);
+        return withFallback(file, `twin@${domain}`);
       },
-      "departments[0].contacts[0]",
+      "buttons[0].recipients[0].email",
       "email_ambiguous",
     ],
     [
@@ -614,15 +590,17 @@ describe("importSiteSetup refuses, saving nothing", () => {
             syncedAt,
           },
         });
-        return withContact(file, workshop.name, `gone@${domain}`);
+        return withFallback(file, `gone@${domain}`);
       },
-      "departments[0].contacts[0]",
+      "buttons[0].recipients[0].email",
       "person_inactive",
     ],
     [
       "a department there's none of",
-      (file, { domain }) =>
-        withContact(file, "Nowhere", `sam.example@${domain}`),
+      (file) => ({
+        ...file,
+        departments: [{ name: "Nowhere", hidden: true }],
+      }),
       "departments[0].name",
       "department_not_found",
     ],

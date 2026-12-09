@@ -6,7 +6,6 @@ import {
   buttonProblems,
   CourierInput,
 } from "./button.js";
-import { DEPARTMENT_CONTACTS_MAX } from "./department.js";
 import { RecipientRole } from "./kiosk-enums.js";
 import { plainText } from "./shared.js";
 import { SiteSettingsInput } from "./site.js";
@@ -50,13 +49,11 @@ export const SetupButton = ButtonInput.extend({
 });
 export type SetupButton = z.infer<typeof SetupButton>;
 
+// A department the site hides (D48). Who answers for a department is HRT's
+// business (D84), so there's nothing else to say about one here.
 export const SetupDepartment = z.strictObject({
   name: plainText({ max: 200 }).min(1).describe("As HRT names it"),
   hidden: z.boolean().describe("Left off the kiosk (D48)"),
-  contacts: z
-    .array(Email)
-    .max(DEPARTMENT_CONTACTS_MAX)
-    .describe("Emailed instead of its HRT managers; none for the managers"),
 });
 export type SetupDepartment = z.infer<typeof SetupDepartment>;
 
@@ -71,9 +68,7 @@ export const SiteSetup = z
       .array(SetupButton)
       .max(SITE_BUTTONS_MAX)
       .describe("In the site's order, active or not"),
-    departments: z
-      .array(SetupDepartment)
-      .describe("Only those hidden or with contacts of their own"),
+    departments: z.array(SetupDepartment).describe("Only those the site hides"),
   })
   .superRefine((setup, ctx) => {
     const problem = (
@@ -167,7 +162,7 @@ export const SiteSetup = z
       });
     });
 
-    // Each department once, and each contact once in it.
+    // Each department once.
     const names = new Set<string>();
     setup.departments.forEach((department, i) => {
       const name = department.name.toLocaleLowerCase("en-AU");
@@ -179,17 +174,6 @@ export const SiteSetup = z
         );
       }
       names.add(name);
-      const emails = new Set<string>();
-      department.contacts.forEach((email, j) => {
-        if (emails.has(email)) {
-          problem(
-            ["departments", i, "contacts", j],
-            "listed_twice",
-            "This person is in the department's contacts twice.",
-          );
-        }
-        emails.add(email);
-      });
     });
   });
 export type SiteSetup = z.infer<typeof SiteSetup>;

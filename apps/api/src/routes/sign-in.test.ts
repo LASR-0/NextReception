@@ -87,10 +87,14 @@ const people: Record<"alex" | "jo" | "pat" | "dana", number> = {
   pat: 0,
   dana: 0,
 };
-const departments: Record<"engineering" | "payroll" | "archive", number> = {
+const departments: Record<
+  "engineering" | "payroll" | "archive" | "unmanaged",
+  number
+> = {
   engineering: 0,
   payroll: 0,
   archive: 0,
+  unmanaged: 0,
 };
 // The buttons, by what they're for.
 const buttons: Record<
@@ -354,6 +358,7 @@ beforeAll(async () => {
   departments.engineering = await department(10, "Engineering");
   departments.payroll = await department(11, "Payroll");
   departments.archive = await department(12, "Archive", false);
+  departments.unmanaged = await department(13, "Unmanaged");
   await db.siteHiddenDepartment.create({
     data: { siteId, departmentId: departments.payroll },
   });
@@ -386,6 +391,12 @@ beforeAll(async () => {
   people.jo = await person(101, "Jo", "Sample", south.id);
   people.pat = await person(102, "Pat", "Gone", north.id, false);
   people.dana = await person(103, "Dana", "Dispatch", north.id);
+  // The kiosk shows only departments with an HRT manager (D84).
+  for (const departmentId of [departments.engineering, departments.payroll]) {
+    await db.departmentManager.create({
+      data: { departmentId, personId: people.alex, syncedAt },
+    });
+  }
 
   const api = apiRoutes({
     filesDir: config.filesDir,
@@ -1209,12 +1220,13 @@ describe("a sign-in that breaks a rule is refused, naming it, with nothing saved
     );
   });
 
-  test("a host the kiosk doesn't offer: someone inactive or unknown, a department hidden here or inactive", async () => {
+  test("a host the kiosk doesn't offer: someone inactive or unknown, a department hidden here, inactive or with no HRT manager (D84)", async () => {
     for (const pick of [
       { kind: "PERSON", personId: people.pat },
       { kind: "PERSON", personId: 999_999 },
       { kind: "DEPARTMENT", departmentId: departments.payroll },
       { kind: "DEPARTMENT", departmentId: departments.archive },
+      { kind: "DEPARTMENT", departmentId: departments.unmanaged },
     ]) {
       await refused(
         { buttonId: buttons.visitor, answers: [name(), host(pick)] },

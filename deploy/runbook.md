@@ -181,7 +181,7 @@ To check the Caddy block itself against a real Caddy, with forged headers, run `
 
 ## Setting a site up
 
-Until the dashboard has pages for it, a site is set up with the `site-setup` command, from a setup file: one site's settings, buttons (with their questions, couriers and recipients) and department contacts, as JSON. People are named by email and departments by name. Keep the real sites' files outside the repo.
+Until the dashboard has pages for it, a site is set up with the `site-setup` command, from a setup file: one site's settings, buttons (with their questions, couriers and recipients) and the departments it hides, as JSON. People are named by email and departments by name. A department shows on the kiosk only if HRT lists an active manager for it (D84): its managers are who it notifies, so fix a missing one in HRT. Keep the real sites' files outside the repo.
 
 On the server, from the folder with `compose.yaml` (`-T`, so files can go in and out):
 
@@ -211,7 +211,7 @@ An import is all or nothing: any problem (an email no one has, a department that
 
 On a development machine, the same commands run as `pnpm --filter @nextreception/api --silent site-setup ...` (`--silent` keeps pnpm's own lines out of an exported file).
 
-To check what the kiosk will show, as an admin in the browser: `/api/sites/1/kiosk-config` is the setup as it is now, and `/api/sites/1/kiosk-config?source=published` is what's published. `/api/sites/1` says whether the site has unpublished changes. Discarding them (`POST /api/sites/1/discard`) waits for the dashboard's pages.
+To check what the kiosk will show, as an admin in the browser: `/api/sites/1/kiosk-config` is the setup as it is now, and `/api/sites/1/kiosk-config?source=published` is what's published. `/api/sites/1` says whether the site has unpublished changes. `/api/sites/1/departments` lists the departments, each with `hasHrtManager` and `onKiosk`: one with `hasHrtManager` false is off the kiosk until someone gives it a manager in HRT. Discarding them (`POST /api/sites/1/discard`) waits for the dashboard's pages.
 
 ## Pairing a kiosk iPad
 

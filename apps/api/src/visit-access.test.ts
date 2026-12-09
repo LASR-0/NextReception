@@ -222,6 +222,7 @@ beforeAll(async () => {
   for (const [departmentId, manager] of [
     [departments.payroll, "mia"],
     [departments.payroll, "max"],
+    [departments.engineering, "carol"],
     [departments.archive, "hana"],
   ] as const) {
     await db.departmentManager.create({
@@ -271,10 +272,7 @@ beforeAll(async () => {
       recipients: [{ email: "otto@example.org", role: "RECIPIENT" }],
     }),
   ];
-  const northDepartments = [
-    { name: "Engineering", hidden: false, contacts: ["carol@example.org"] },
-    { name: "Archive", hidden: true, contacts: [] },
-  ];
+  const northDepartments = [{ name: "Archive", hidden: true }];
   await setUp(sites.north, northButtons, northDepartments);
   // Dan is added to the draft only, after publishing: to the same buttons,
   // so the visits below link to published ones.
@@ -415,7 +413,7 @@ describe("anyone on the receiving end of a site's notifications", () => {
     }
   });
 
-  test("a fallback group, a department's contacts, and the HRT managers based at the site of a department with none", async () => {
+  test("a fallback group, and the HRT managers based at the site of a department on its kiosk (D84)", async () => {
     // The fallback group of the button every north visit but one used.
     expect(await permissions("fiona@example.org")).toEqual({
       hostPerson: "act",
@@ -484,14 +482,14 @@ describe("anyone a visit is addressed to or who is responsible for it", () => {
     );
   });
 
-  test("a department's HRT managers based elsewhere, for a visit to it when it has no contacts", async () => {
+  test("a department's HRT managers based elsewhere, for a visit to it", async () => {
     expect(await permissions("max@example.org")).toEqual({
       hostPerson: "none",
       payroll: "act",
       engineering: "none",
       contractor: "none",
-      // Payroll has no contacts at the south site either, where Max is
-      // based, so he receives there.
+      // Payroll is on the south site's kiosk too, where Max is based, so
+      // Max receives there.
       south: "see",
     });
   });

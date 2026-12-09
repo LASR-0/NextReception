@@ -3,8 +3,8 @@ import { plainText } from "./shared.js";
 
 // A person as configuration shows them: enough to tell people apart, and
 // nothing more (no email, mobile or HRT details). Anyone can be a recipient
-// or a contact (D49); someone the sync makes inactive stays listed,
-// flagged, until an admin removes them.
+// (D49); someone the sync makes inactive stays listed, flagged, until an
+// admin removes them.
 export const PersonSummary = z
   .object({
     id: z.number().int(),
@@ -26,7 +26,7 @@ export const PEOPLE_SEARCH = {
 } as const;
 
 // GET /api/people?query=&siteId=: people to choose as a button's recipients
-// or a department's contacts (brief 2, D5). Query parameters arrive as text,
+// (brief 2, D5). Query parameters arrive as text,
 // so siteId is read as a number.
 export const PeopleQuery = z.strictObject({
   query: plainText({ max: PEOPLE_SEARCH.queryMax })

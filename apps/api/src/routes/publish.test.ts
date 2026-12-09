@@ -138,7 +138,7 @@ const buttonBase = {
 } satisfies Omit<SaveButtonRequest, "type">;
 
 // A site with a sign-in, a delivery and a sign-out button, a person to
-// tell, and two departments: one with that person as its contact, one
+// tell, and two departments: one with that person as its HRT manager, one
 // hidden.
 let sites = 0;
 async function setUpSite() {
@@ -200,8 +200,8 @@ async function setUpSite() {
     },
   });
   const path = (rest: string) => `/api/sites/${String(site.id)}${rest}`;
-  await call("PUT", path(`/departments/${String(workshop.id)}/contacts`), {
-    personIds: [person.id],
+  await db.departmentManager.create({
+    data: { departmentId: workshop.id, personId: person.id, syncedAt },
   });
   await call("POST", path(`/departments/${String(accounts.id)}/hide`));
 
@@ -337,12 +337,57 @@ describe("POST /api/sites/:id/publish", () => {
       },
     });
   });
+
+  test("reads a setup published with departments' contacts, from before D84, without them", async () => {
+    const fixture = await setUpSite();
+    const { workshop, accounts, person } = fixture;
+    await publish(fixture);
+    const row = await db.publishedSiteSetup.findUniqueOrThrow({
+      where: { siteId: fixture.site.id },
+    });
+    await db.publishedSiteSetup.update({
+      where: { siteId: fixture.site.id },
+      data: {
+        setup: {
+          ...(row.setup as object),
+          departments: [
+            { name: accounts.name, hidden: true, contacts: [] },
+            {
+              name: workshop.name,
+              hidden: false,
+              contacts: [person.derivedEmail],
+            },
+          ],
+        },
+      },
+    });
+
+    expect((await siteOf(fixture)).hasUnpublishedChanges).toBe(false);
+    const live = await preview(fixture, "published");
+    expect(live.departments.map((d) => d.id)).toContain(workshop.id);
+    expect(live.departments.map((d) => d.id)).not.toContain(accounts.id);
+  });
+
+  test("leaves a department HRT no longer has a manager for off the published kiosk (D84)", async () => {
+    const fixture = await setUpSite();
+    await publish(fixture);
+    expect(
+      (await preview(fixture, "published")).departments.map((d) => d.id),
+    ).toContain(fixture.workshop.id);
+
+    await db.departmentManager.deleteMany({
+      where: { departmentId: fixture.workshop.id },
+    });
+    expect(
+      (await preview(fixture, "published")).departments.map((d) => d.id),
+    ).not.toContain(fixture.workshop.id);
+  });
 });
 
 describe("POST /api/sites/:id/discard", () => {
   test("puts the setup back as published, deleted buttons with their ids, with one audit event", async () => {
     const fixture = await setUpSite();
-    const { path, person, workshop, accounts, delivery } = fixture;
+    const { path, person, accounts, delivery } = fixture;
     await publish(fixture);
     const before = await setupOf(fixture);
 
@@ -353,7 +398,6 @@ describe("POST /api/sites/:id/discard", () => {
       type: "NOTIFY",
       recipients: [{ personId: person.id, role: "RECIPIENT" }],
     });
-    await call("DELETE", path(`/departments/${String(workshop.id)}/contacts`));
     await call("POST", path(`/departments/${String(accounts.id)}/show`));
     // HRT makes the delivery's recipient inactive meanwhile: still put back.
     await db.person.update({
@@ -380,7 +424,9 @@ describe("POST /api/sites/:id/discard", () => {
       },
       departments: before.departments.map((d) => ({
         ...d,
-        contacts: d.contacts.map((c) => ({ ...c, isActive: false })),
+        managers: d.managers.map((m) => ({ ...m, isActive: false })),
+        hasHrtManager: false,
+        onKiosk: false,
       })),
     });
     expect(await db.auditEvent.count()).toBe(events + 1);

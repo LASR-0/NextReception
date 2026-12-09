@@ -6,17 +6,17 @@ import { recordAudit } from "./audit.js";
 import type { Database } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
-import { type Problem, refusal } from "./parse-body.js";
 import { byName, personSummarySelect, toPersonSummary } from "./people.js";
 
 // A site's departments and who answers for each (brief 2, E). Departments
-// come from HRT; at each site a department's contacts are its own list if
-// one is set (DepartmentContact), or else its HRT managers. Anyone can be a
-// contact (D49), and someone HRT has made inactive stays listed, flagged.
+// come from HRT, and so do the people who answer for them: their managers,
+// all of them (D84). A department with no active manager is left off every
+// kiosk until HRT names one; someone HRT has made inactive stays listed,
+// flagged.
 
-// Every active department, in tree order, with its contacts at this site
-// and whether it's hidden there (D48). A department whose parent isn't
-// active is listed at the top.
+// Every active department, in tree order, with its HRT managers and whether
+// it's on this site's kiosk: hidden there (D48), or with no active manager.
+// A department whose parent isn't active is listed at the top.
 export async function listSiteDepartments(
   db: Database,
   siteId: number,
@@ -34,10 +34,6 @@ export async function listSiteDepartments(
       name: true,
       parentId: true,
       managers: { select: { person: { select: personSummarySelect } } },
-      contacts: {
-        where: { siteId },
-        select: { person: { select: personSummarySelect } },
-      },
       hiddenAt: { where: { siteId }, select: { id: true } },
     },
   });
@@ -63,16 +59,20 @@ export async function listSiteDepartments(
   ) => {
     if (seen.has(row.id)) return;
     seen.add(row.id);
-    const custom = row.contacts.map(({ person }) => toPersonSummary(person));
-    const managers = row.managers.map(({ person }) => toPersonSummary(person));
+    const managers = row.managers
+      .map(({ person }) => toPersonSummary(person))
+      .sort(byName);
+    const hidden = row.hiddenAt.length > 0;
+    const hasHrtManager = managers.some((manager) => manager.isActive);
     departments.push({
       id: row.id,
       name: row.name,
       parentId,
       depth,
-      hidden: row.hiddenAt.length > 0,
-      contactSource: custom.length > 0 ? "CUSTOM" : "HRT_MANAGERS",
-      contacts: (custom.length > 0 ? custom : managers).sort(byName),
+      hidden,
+      managers,
+      hasHrtManager,
+      onKiosk: hasHrtManager && !hidden,
     });
     for (const child of [...(under.get(row.id) ?? [])].sort(byDepartmentName)) {
       visit(child, row.id, depth + 1);
@@ -124,116 +124,8 @@ async function siteAndDepartment(
   return { site, department };
 }
 
-// Sets a department's contacts at a site (brief 2, E2), replacing its
-// contacts there and so its HRT managers; other sites keep theirs. Anyone
-// HRT lists can be a contact (D49), but someone it has made inactive only
-// stays if already listed. Saving the same people changes nothing and
-// records nothing.
-export async function setDepartmentContacts(
-  db: Database,
-  siteId: number,
-  departmentId: number,
-  personIds: readonly number[],
-  actor: string,
-): Promise<SiteDepartment> {
-  await db.$transaction(async (tx) => {
-    const { site, department } = await siteAndDepartment(
-      tx,
-      siteId,
-      departmentId,
-    );
-    const current = await tx.departmentContact.findMany({
-      where: { siteId, departmentId },
-      select: { id: true, personId: true },
-    });
-    const listed = new Set(current.map((c) => c.personId));
-    const people = await tx.person.findMany({
-      where: { id: { in: [...personIds] } },
-      select: { id: true, isActive: true },
-    });
-    const activeById = new Map(people.map((p) => [p.id, p.isActive]));
-
-    const problems: Problem[] = [];
-    personIds.forEach((personId, i) => {
-      const active = activeById.get(personId);
-      if (active === undefined) {
-        problems.push({
-          path: `personIds[${String(i)}]`,
-          rule: "person_not_found",
-          sentence: "There's no one with that id in HRT's people.",
-        });
-      } else if (!active && !listed.has(personId)) {
-        problems.push({
-          path: `personIds[${String(i)}]`,
-          rule: "person_inactive",
-          sentence:
-            "This person is no longer active in HRT, so they can't be added.",
-        });
-      }
-    });
-    if (problems.length > 0) throw refusal(problems);
-
-    const wanted = new Set(personIds);
-    const added = personIds.filter((personId) => !listed.has(personId));
-    const removed = current.filter((c) => !wanted.has(c.personId));
-    if (added.length === 0 && removed.length === 0) return;
-
-    await tx.departmentContact.deleteMany({
-      where: { id: { in: removed.map((c) => c.id) } },
-    });
-    await tx.departmentContact.createMany({
-      data: added.map((personId) => ({ siteId, departmentId, personId })),
-    });
-    await recordAudit(tx, {
-      actor,
-      action: "contacts.saved",
-      entity: "Department",
-      entityId: departmentId,
-      summary: `Contacts for "${department.name}" at site "${site.displayName}" saved`,
-      details: {
-        siteId,
-        contacts: personIds.length,
-        added: added.length,
-        removed: removed.length,
-      },
-    });
-  });
-  return siteDepartment(db, siteId, departmentId);
-}
-
-// Removes a department's contacts at a site, so its HRT managers are
-// emailed there again (brief 2, E2). With none to remove, it changes
-// nothing and records nothing.
-export async function resetDepartmentContacts(
-  db: Database,
-  siteId: number,
-  departmentId: number,
-  actor: string,
-): Promise<SiteDepartment> {
-  await db.$transaction(async (tx) => {
-    const { site, department } = await siteAndDepartment(
-      tx,
-      siteId,
-      departmentId,
-    );
-    const { count } = await tx.departmentContact.deleteMany({
-      where: { siteId, departmentId },
-    });
-    if (count === 0) return;
-    await recordAudit(tx, {
-      actor,
-      action: "contacts.reset",
-      entity: "Department",
-      entityId: departmentId,
-      summary: `Contacts for "${department.name}" at site "${site.displayName}" reset to its HRT managers`,
-      details: { siteId, removed: count },
-    });
-  });
-  return siteDepartment(db, siteId, departmentId);
-}
-
 // Hides a department on a site's kiosk, or shows it again (brief 2, E3;
-// D48). The dashboard still lists it, contacts and all. Hiding a hidden
+// D48). The dashboard still lists it. Hiding a hidden
 // department, or showing a shown one, changes nothing and records nothing.
 export async function setDepartmentHidden(
   db: Database,

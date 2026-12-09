@@ -1,12 +1,7 @@
 import { once } from "node:events";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import {
-  DEPARTMENT_CONTACTS_MAX,
-  ErrorResponse,
-  SiteDepartment,
-  SiteDepartmentList,
-} from "@nextreception/contract";
+import { SiteDepartment, SiteDepartmentList } from "@nextreception/contract";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createApp } from "../app.js";
 import type { Config } from "../config.js";
@@ -18,7 +13,7 @@ import {
 } from "../test-support/database.js";
 import { apiRoutes } from "./index.js";
 
-// A site's departments and their contacts (brief 2, E1) through the whole
+// A site's departments and their HRT managers (brief 2, E1; D84) through the whole
 // app, as a browser reaches them through Caddy. Every name here is
 // invented. The tests share one database, so each looks only at the
 // departments it made.
@@ -199,7 +194,7 @@ describe("GET /api/sites/:id/departments", () => {
     ]);
   });
 
-  test("shows a department's HRT managers as its contacts when it has none of its own", async () => {
+  test("shows a department's HRT managers, inactive ones flagged, and whether the kiosk shows it (D84)", async () => {
     const site = await addSite();
     const department = await addDepartment("Managed");
     const unmanaged = await addDepartment("Unmanaged");
@@ -221,8 +216,7 @@ describe("GET /api/sites/:id/departments", () => {
       parentId: null,
       depth: 0,
       hidden: false,
-      contactSource: "HRT_MANAGERS",
-      contacts: [
+      managers: [
         {
           id: lee.id,
           name: "Lee Example",
@@ -238,38 +232,30 @@ describe("GET /api/sites/:id/departments", () => {
           isActive: true,
         },
       ],
+      hasHrtManager: true,
+      onKiosk: true,
     });
     expect(none).toMatchObject({
-      contactSource: "HRT_MANAGERS",
-      contacts: [],
+      managers: [],
+      hasHrtManager: false,
+      onKiosk: false,
     });
   });
 
-  test("shows a site's own contacts instead, at that site only", async () => {
-    const here = await addSite();
-    const there = await addSite();
-    const department = await addDepartment("Customised");
-    const manager = await addPerson("Manager", department.id);
-    const contact = await addPerson("Contact", department.id, false);
+  test("leaves a department off the kiosk when its only HRT managers are inactive", async () => {
+    const site = await addSite();
+    const department = await addDepartment("Left");
+    const lee = await addPerson("Lee", department.id, false);
     await db.departmentManager.create({
-      data: { departmentId: department.id, personId: manager.id, syncedAt },
+      data: { departmentId: department.id, personId: lee.id, syncedAt },
     });
-    await db.departmentContact.create({
-      data: {
-        siteId: here.id,
-        departmentId: department.id,
-        personId: contact.id,
+    expect(await departmentsAt(site.id, [department.id])).toMatchObject([
+      {
+        managers: [{ id: lee.id, isActive: false }],
+        hasHrtManager: false,
+        onKiosk: false,
       },
-    });
-
-    const [atHere] = await departmentsAt(here.id, [department.id]);
-    expect(atHere?.contactSource).toBe("CUSTOM");
-    expect(atHere?.contacts.map((c) => [c.id, c.isActive])).toEqual([
-      [contact.id, false],
     ]);
-    const [atThere] = await departmentsAt(there.id, [department.id]);
-    expect(atThere?.contactSource).toBe("HRT_MANAGERS");
-    expect(atThere?.contacts.map((c) => c.id)).toEqual([manager.id]);
   });
 
   test("lists a department hidden at the site, marked, and shown at another (D48)", async () => {
@@ -302,34 +288,7 @@ describe("GET /api/sites/:id/departments", () => {
   });
 });
 
-const contactsPath = (siteId: number, departmentId: number | string) =>
-  `/api/sites/${String(siteId)}/departments/${String(departmentId)}/contacts`;
-const setContacts = (
-  siteId: number,
-  departmentId: number | string,
-  body: unknown,
-  email?: string,
-) => call(contactsPath(siteId, departmentId), email, { method: "PUT", body });
-const resetContacts = (
-  siteId: number,
-  departmentId: number | string,
-  email?: string,
-) => call(contactsPath(siteId, departmentId), email, { method: "DELETE" });
-const errorOf = async (response: Response) =>
-  ErrorResponse.parse(await response.json()).error;
 const lastEvent = () => db.auditEvent.findFirst({ orderBy: { id: "desc" } });
-
-// Everything a refused change must leave as it was.
-const snapshot = async () => ({
-  contacts: await db.departmentContact.findMany({ orderBy: { id: "asc" } }),
-  events: await db.auditEvent.count(),
-});
-async function nothingSaved(change: () => Promise<Response>) {
-  const before = await snapshot();
-  const response = await change();
-  expect(await snapshot()).toEqual(before);
-  return response;
-}
 
 // Two sites and a department with one HRT manager.
 async function managedDepartment(name: string) {
@@ -342,181 +301,6 @@ async function managedDepartment(name: string) {
   });
   return { here, there, department, manager };
 }
-
-describe("PUT /api/sites/:id/departments/:departmentId/contacts", () => {
-  test("replaces the managers with the people sent, at that site only, with one audit event", async () => {
-    const { here, there, department, manager } =
-      await managedDepartment("Setting");
-    const ash = await addPerson("Ash", department.id);
-    const bea = await addPerson("Bea", department.id);
-    const before = await db.auditEvent.count();
-
-    const response = await setContacts(here.id, department.id, {
-      personIds: [bea.id, ash.id],
-    });
-    expect(response.status).toBe(200);
-    const saved = SiteDepartment.parse(await response.json());
-    expect(saved).toMatchObject({
-      id: department.id,
-      contactSource: "CUSTOM",
-    });
-    expect(saved.contacts.map((c) => c.id)).toEqual([ash.id, bea.id]);
-    expect(await db.auditEvent.count()).toBe(before + 1);
-    expect(await lastEvent()).toMatchObject({
-      action: "contacts.saved",
-      entity: "Department",
-      entityId: String(department.id),
-      details: { siteId: here.id, contacts: 2, added: 2, removed: 0 },
-    });
-
-    const [atThere] = await departmentsAt(there.id, [department.id]);
-    expect(atThere?.contactSource).toBe("HRT_MANAGERS");
-    expect(atThere?.contacts.map((c) => c.id)).toEqual([manager.id]);
-  });
-
-  test("adds and removes to match the list; the same list again records nothing", async () => {
-    const { here, department } = await managedDepartment("Changing");
-    const ash = await addPerson("Ash", department.id);
-    const bea = await addPerson("Bea", department.id);
-    const cal = await addPerson("Cal", department.id);
-    await setContacts(here.id, department.id, { personIds: [ash.id, bea.id] });
-
-    const response = await setContacts(here.id, department.id, {
-      personIds: [cal.id, bea.id],
-    });
-    expect(
-      SiteDepartment.parse(await response.json()).contacts.map((c) => c.id),
-    ).toEqual([bea.id, cal.id]);
-    expect(await lastEvent()).toMatchObject({
-      details: { contacts: 2, added: 1, removed: 1 },
-    });
-
-    const again = await nothingSaved(() =>
-      setContacts(here.id, department.id, { personIds: [bea.id, cal.id] }),
-    );
-    expect(again.status).toBe(200);
-  });
-
-  test("keeps someone HRT has made inactive, flagged, but won't add them", async () => {
-    const { here, department } = await managedDepartment("Leaving");
-    const ash = await addPerson("Ash", department.id);
-    const bea = await addPerson("Bea", department.id, false);
-    await setContacts(here.id, department.id, { personIds: [ash.id] });
-    await db.person.update({
-      where: { id: ash.id },
-      data: { isActive: false },
-    });
-
-    const kept = await setContacts(here.id, department.id, {
-      personIds: [ash.id],
-    });
-    expect(kept.status).toBe(200);
-    expect(
-      SiteDepartment.parse(await kept.json()).contacts.map((c) => c.isActive),
-    ).toEqual([false]);
-
-    const refused = await nothingSaved(() =>
-      setContacts(here.id, department.id, { personIds: [ash.id, bea.id] }),
-    );
-    expect(refused.status).toBe(400);
-    expect((await errorOf(refused)).details).toEqual([
-      { path: "personIds[1]", rule: "person_inactive" },
-    ]);
-  });
-
-  test.each([
-    ["nobody", { personIds: [] }, "personIds", "too_few"],
-    [
-      "too many",
-      {
-        personIds: Array.from(
-          { length: DEPARTMENT_CONTACTS_MAX + 1 },
-          (_, i) => i + 1,
-        ),
-      },
-      "personIds",
-      "too_many",
-    ],
-    ["someone twice", { personIds: [1, 1] }, "personIds[1]", "listed_twice"],
-    [
-      "no one by that id",
-      { personIds: [999_999] },
-      "personIds[0]",
-      "person_not_found",
-    ],
-    [
-      "a field it doesn't take",
-      { personIds: [1], hrt: true },
-      "hrt",
-      "unknown_field",
-    ],
-    ["no list", {}, "personIds", "required"],
-  ])("refuses %s, with nothing saved", async (_, body, path, rule) => {
-    const { here, department } = await managedDepartment("Refusing");
-    const response = await nothingSaved(() =>
-      setContacts(here.id, department.id, body),
-    );
-    expect(response.status).toBe(400);
-    expect((await errorOf(response)).details?.[0]).toEqual({ path, rule });
-  });
-
-  test("answers 404 for a site or department that doesn't exist, or a department that isn't active", async () => {
-    const { here, department, manager } = await managedDepartment("Missing");
-    const closed = await addDepartment("Closed", { isActive: false });
-    const body = { personIds: [manager.id] };
-    for (const [siteId, departmentId] of [
-      [999_999, department.id],
-      [here.id, 999_999],
-      [here.id, closed.id],
-      [here.id, "abc"],
-    ] as const) {
-      const response = await nothingSaved(() =>
-        setContacts(siteId, departmentId, body),
-      );
-      expect(response.status).toBe(404);
-    }
-  });
-});
-
-describe("DELETE /api/sites/:id/departments/:departmentId/contacts", () => {
-  test("brings back the HRT managers at that site only, with one audit event", async () => {
-    const { here, there, department, manager } =
-      await managedDepartment("Resetting");
-    const ash = await addPerson("Ash", department.id);
-    await setContacts(here.id, department.id, { personIds: [ash.id] });
-    await setContacts(there.id, department.id, { personIds: [ash.id] });
-    const before = await db.auditEvent.count();
-
-    const response = await resetContacts(here.id, department.id);
-    expect(response.status).toBe(200);
-    const reset = SiteDepartment.parse(await response.json());
-    expect(reset.contactSource).toBe("HRT_MANAGERS");
-    expect(reset.contacts.map((c) => c.id)).toEqual([manager.id]);
-    expect(await db.auditEvent.count()).toBe(before + 1);
-    expect(await lastEvent()).toMatchObject({
-      action: "contacts.reset",
-      entityId: String(department.id),
-      details: { siteId: here.id, removed: 1 },
-    });
-
-    const [atThere] = await departmentsAt(there.id, [department.id]);
-    expect(atThere?.contactSource).toBe("CUSTOM");
-  });
-
-  test("changes nothing for a department already on its managers", async () => {
-    const { here, department } = await managedDepartment("Unchanged");
-    const response = await nothingSaved(() =>
-      resetContacts(here.id, department.id),
-    );
-    expect(response.status).toBe(200);
-  });
-
-  test("answers 404 for a department that isn't active", async () => {
-    const { here } = await managedDepartment("Gone");
-    const closed = await addDepartment("Closed", { isActive: false });
-    expect((await resetContacts(here.id, closed.id)).status).toBe(404);
-  });
-});
 
 describe("POST .../hide and .../show (D48)", () => {
   const act = (
@@ -531,7 +315,7 @@ describe("POST .../hide and .../show (D48)", () => {
       { method: "POST" },
     );
 
-  test("hides a department at one site, still listed with its contacts, and shows it again, each with an audit event", async () => {
+  test("hides a department at one site, still listed with its managers, and shows it again, each with an audit event", async () => {
     const { here, there, department, manager } =
       await managedDepartment("Hiding");
     const before = await db.auditEvent.count();
@@ -540,8 +324,9 @@ describe("POST .../hide and .../show (D48)", () => {
     expect(hidden.status).toBe(200);
     expect(SiteDepartment.parse(await hidden.json())).toMatchObject({
       hidden: true,
-      contactSource: "HRT_MANAGERS",
-      contacts: [{ id: manager.id }],
+      managers: [{ id: manager.id }],
+      hasHrtManager: true,
+      onKiosk: false,
     });
     expect(await lastEvent()).toMatchObject({
       action: "department.hidden",
@@ -556,7 +341,10 @@ describe("POST .../hide and .../show (D48)", () => {
     );
 
     const shown = await act(here.id, department.id, "show");
-    expect(SiteDepartment.parse(await shown.json()).hidden).toBe(false);
+    expect(SiteDepartment.parse(await shown.json())).toMatchObject({
+      hidden: false,
+      onKiosk: true,
+    });
     expect(await lastEvent()).toMatchObject({ action: "department.shown" });
     expect(await db.auditEvent.count()).toBe(before + 2);
   });
@@ -597,29 +385,33 @@ describe("POST .../hide and .../show (D48)", () => {
       false,
     );
   });
-});
-
-describe("E2's routes are for admins only, from the dashboard", () => {
-  test("refuses a staff member who isn't an admin", async () => {
-    const { here, department, manager } = await managedDepartment("Staff");
-    const body = { personIds: [manager.id] };
-    for (const change of [
-      () => setContacts(here.id, department.id, body, "staff@example.org"),
-      () => resetContacts(here.id, department.id, "staff@example.org"),
-    ]) {
-      expect((await nothingSaved(change)).status).toBe(403);
-    }
-  });
 
   test("refuses a change from another site (CSRF)", async () => {
-    const { here, department, manager } = await managedDepartment("Forged");
-    const response = await nothingSaved(() =>
-      call(contactsPath(here.id, department.id), undefined, {
-        method: "PUT",
-        body: { personIds: [manager.id] },
-        site: "cross-site",
-      }),
+    const { here, department } = await managedDepartment("Forged");
+    const response = await call(
+      `/api/sites/${String(here.id)}/departments/${String(department.id)}/hide`,
+      undefined,
+      { method: "POST", site: "cross-site" },
     );
     expect(response.status).toBe(403);
+    expect((await departmentsAt(here.id, [department.id]))[0]?.hidden).toBe(
+      false,
+    );
+  });
+
+  test("has no contacts to set or reset any more (D84)", async () => {
+    const { here, department, manager } = await managedDepartment("Contacts");
+    const path = `/api/sites/${String(here.id)}/departments/${String(department.id)}/contacts`;
+    expect(
+      (
+        await call(path, undefined, {
+          method: "PUT",
+          body: { personIds: [manager.id] },
+        })
+      ).status,
+    ).toBe(404);
+    expect((await call(path, undefined, { method: "DELETE" })).status).toBe(
+      404,
+    );
   });
 });

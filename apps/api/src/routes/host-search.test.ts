@@ -269,6 +269,16 @@ beforeAll(async () => {
     locationId: yard,
   });
   people.jo = await person("Jo", "Sewell", { isActive: false });
+  // The kiosk shows only departments with an HRT manager (D84).
+  for (const [departmentId, personId] of [
+    [departments.service, people.zoe],
+    [departments.workshop, people.robin],
+    [departments.hidden, people.zoe],
+  ] as const) {
+    await db.departmentManager.create({
+      data: { departmentId, personId, syncedAt },
+    });
+  }
 
   const api = apiRoutes({
     filesDir: config.filesDir,
@@ -486,5 +496,7 @@ describe("POST /api/kiosk/hosts/search", () => {
     expect(statuses.at(-1)).toBe(429);
     expect(logLines.join("\n")).not.toContain("zebedee");
     limiterNow += 10 * 60_000;
-  });
+    // 121 searches one after another: about a second alone, but slower
+    // while every test file runs at once.
+  }, 20_000);
 });

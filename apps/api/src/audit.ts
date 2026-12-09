@@ -27,8 +27,6 @@ export const AUDIT_ACTIONS = [
   "button.deleted",
   "button.copied",
   "buttons.reordered",
-  "contacts.saved",
-  "contacts.reset",
   "department.hidden",
   "department.shown",
   "site.imported",
