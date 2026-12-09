@@ -9,7 +9,7 @@ Last updated: 9 Dec 2026
 ## Now
 
 - **Brief:** 3, visitors and visits, device pairing and kiosk tokens, photos (`handover/briefs/03-visitors-visits-devices-photos.md`, local). Section 8 settled with Luke on 7 Dec (D63 to D80), the commit map agreed the same day.
-- **Step:** brief 3's commit map is done: packages A to G, D81, and D1 and D2 (host search, after lead 6). Every acceptance point has its test; the on-server ones wait for deployment. Next: the next brief, when Luke has drafted or asked for it.
+- **Step:** brief 3's commit map is done: packages A to G, D81, and D1 and D2 (host search, after lead 6). Every acceptance point has its test; the on-server ones wait for deployment. Next: work package H (D84, D85), then the next brief.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed), lead 5 (who answers for the 8 departments with no linked HRT manager).
 
 ## Waiting on Luke
@@ -98,6 +98,8 @@ Last updated: 9 Dec 2026
 | D81 | The check-in (C4) tells the kiosk when its site's setup was last published, as the brief says. But the published configuration takes HRT's departments as they are now (F5), so a sync that adds, renames or retires a department changes what the kiosk shows with no publish, and the kiosk wouldn't know to fetch it again | Before D1: the check-in also answers with a short fingerprint (a hash) of the configuration the kiosk reads, so any change, published or synced, is noticed within a minute. Alternatives: the kiosk fetches its configuration every so often anyway (simple, but up to that long stale), or the sync bumps a per-site "changed at" when departments change | Decided 8 Dec: the fingerprint. Done `8d63b1a` |
 | D82 | Deliveries were saved as visits signed out on creation, with no sign-out method or who (E2), which reads as if the courier signed in and out. Couriers don't sign in: they aren't staying on site. The person is told and the package left at reception, or a company courier is shown the way to dispatch | Decided 9 Dec (Luke): a delivery keeps its row with the visits, for the alert (brief 4) and the record, but with its own status `DELIVERED`, never signed in or out (no sign-out time, method or who); never on any signed-in or evacuation list; both sign-outs refuse one | Decided 9 Dec |
 | D83 | A returning visitor who never had a photo got the same "your photo has expired" prompt as one whose photo expired (E4) | Decided 9 Dec (Luke): the photo question stays configurable. The confirmation tells the kiosk which case it is: a kept photo (offered back), an expired one ("please take another", D64), or none ever taken here, when a button that now requires a photo prompts with something like "There's a new requirement for signing in: please take a photo". A button that requires a photo works as before: a photo must be taken | Decided 9 Dec |
+| D84 | Lead 5: 8 of 17 active departments have no linked HRT manager. Brief 2 let admins give a department custom contacts per site, replacing its managers (D49, E2) | Decided 9 Dec (Luke, agreed with his senior): **HRT's managers are a department's only contacts**, so the people who keep HRT's data keep it right. A department with no active linked manager is hidden from the kiosk automatically, and the dashboard warns: there's no department manager assigned in HRT, so the department is hidden; to fix it, update HRT. Custom contacts are removed (routes, table, setup files). A department with several managers tells them all, and any can claim (brief 4). Replaces D49's contacts | Decided 9 Dec |
+| D85 | Who a button tells: until now, only people picked one by one | Decided 9 Dec (Luke): a button's recipients and fallback group are each one of three kinds: **a person** picked by name; **a department's managers**, from HRT, all of them; or **an HRT job title**, everyone active who has it. Built before brief 4 so its alerts go to recipients in their final shape | Decided 9 Dec |
 | D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
 Needs live access (Luke): lead 4 (state values; also whether HRT has a location -1, see the 1 Dec log), lead 5 (the live Caddy block: Luke gathering Caddy version, config, networks, TLS and hostname from the server), lead 12 (sample of real emails).
@@ -351,6 +353,13 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 | --- | --- | --- |
 | G1 | Deliveries get their own status, `DELIVERED` (D82): the schema, sign-in, both sign-outs refusing one, the contract | done `5ded864` |
 | G2 | The returning visitor's photo status, kept, expired or never taken (D83): when their last photo was taken, kept on the record, and the confirmation's answer | done `4a28077` |
+
+### H. Departments and recipients from HRT (9 Dec)
+
+| # | Commit | Status |
+| --- | --- | --- |
+| H1 | Departments with no active HRT manager hidden from the kiosk, with the reason in the department list (D84); custom contacts removed | |
+| H2 | Button recipients of three kinds, a person, a department's managers or an HRT job title (D85): schema, button API and rules, copies, setup files, who sees which visits | |
 
 ## Later briefs
 
