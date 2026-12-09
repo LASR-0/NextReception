@@ -1,0 +1,18 @@
+{
+  "visitors": [
+    {
+      "visitId": 41,
+      "shortName": "Jordan K.",
+      "hostName": null,
+      "buttonLabel": "Contractor",
+      "signedInAt": "2026-11-12T03:04:05.678Z"
+    },
+    {
+      "visitId": 42,
+      "shortName": "Sam P.",
+      "hostName": "Alex E.",
+      "buttonLabel": "Here for a meeting",
+      "signedInAt": "2026-11-12T03:05:00.000Z"
+    }
+  ]
+}

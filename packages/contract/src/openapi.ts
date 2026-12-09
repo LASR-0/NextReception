@@ -47,6 +47,11 @@ import {
   SIGN_IN_BODY_LIMIT_BYTES,
 } from "./schemas/sign-in.js";
 import {
+  KioskSignOut,
+  KioskSignOutRequest,
+  KioskSignedInList,
+} from "./schemas/sign-out.js";
+import {
   CreateSiteRequest,
   Site,
   SiteList,
@@ -921,6 +926,48 @@ export function buildOpenApiDocument(): OpenApiDocument {
       },
       413: {
         description: `The request is over ${String(SIGN_IN_BODY_LIMIT_BYTES / 1024 / 1024)} MiB`,
+        content: json(ErrorResponse),
+      },
+      ...kioskErrors,
+    },
+  });
+
+  // The sign-out screen (E5).
+  registry.registerPath({
+    method: "get",
+    path: "/api/kiosk/signed-in",
+    operationId: "listSignedIn",
+    summary: "Who is signed in at this site",
+    description:
+      "Every visit at the device's site still signed in, earliest first, with names shortened as the screen shows them. Deliveries are signed out as they're made, so never listed.",
+    security: deviceToken,
+    responses: {
+      200: { description: "The list", content: json(KioskSignedInList) },
+      ...kioskErrors,
+    },
+  });
+  registry.registerPath({
+    method: "post",
+    path: "/api/kiosk/sign-out",
+    operationId: "signOut",
+    summary: "Sign a visitor out at the kiosk",
+    description:
+      "Signs out a visit at the device's site, recording the device. Signing out twice is harmless: the second time changes nothing and says so (alreadySignedOut).",
+    security: deviceToken,
+    request: {
+      body: { required: true, content: json(KioskSignOutRequest) },
+    },
+    responses: {
+      200: {
+        description: "Signed out, now or before",
+        content: json(KioskSignOut),
+      },
+      400: {
+        description: "The body isn't valid (see details)",
+        content: json(ErrorResponse),
+      },
+      404: {
+        description: "No such visit at this site",
         content: json(ErrorResponse),
       },
       ...kioskErrors,

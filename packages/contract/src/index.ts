@@ -126,6 +126,12 @@ export {
   SIGN_IN_BODY_LIMIT_BYTES,
 } from "./schemas/sign-in.js";
 export {
+  KioskSignOut,
+  KioskSignOutRequest,
+  KioskSignedInList,
+  KioskSignedInVisitor,
+} from "./schemas/sign-out.js";
+export {
   KioskReturningVisitor,
   KioskVisitorLookup,
   KioskVisitorRequest,

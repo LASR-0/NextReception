@@ -69,6 +69,30 @@ public enum Examples {
     // When the example's date is, in milliseconds since 1970.
     public static let lastVisitAtMilliseconds: Int64 = 1_794_452_645_678
 
+    // The sign-out screen (E5): who is signed in, and a goodbye.
+    public static let signedIn = Components.Schemas.KioskSignedInList(
+        visitors: [
+            .init(
+                visitId: 41,
+                shortName: "Jordan K.",
+                hostName: nil,
+                buttonLabel: "Contractor",
+                signedInAt: try! dateTranscoder.decode("2026-11-12T03:04:05.678Z")
+            ),
+            .init(
+                visitId: 42,
+                shortName: "Sam P.",
+                hostName: "Alex E.",
+                buttonLabel: "Here for a meeting",
+                signedInAt: try! dateTranscoder.decode("2026-11-12T03:05:00.000Z")
+            ),
+        ]
+    )
+    public static let signOut = Components.Schemas.KioskSignOut(
+        shortName: "Sam P.",
+        alreadySignedOut: false
+    )
+
     // "Yes, that's me": the details, with the last photo's bytes (D64).
     public static let returningVisitor = Components.Schemas.KioskReturningVisitor(
         visitor: .init(

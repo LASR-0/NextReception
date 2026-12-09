@@ -6,6 +6,7 @@ import type {
 import type { DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import { refusal } from "./parse-body.js";
+import { shortHostName, shortName } from "./names.js";
 import { keptPhoto } from "./photos.js";
 import { NOT_PUBLISHED, publishedKioskConfig } from "./publish.js";
 
@@ -15,18 +16,6 @@ import { NOT_PUBLISHED, publishedKioskConfig } from "./publish.js";
 // returningVisitorDays after their last visit. The lookup gives only what
 // "Is this you, Sam P.?" shows; confirming gives the rest, with the last
 // photo while it's kept. Nothing typed is logged.
-
-// A name as the kiosk shows someone not yet confirmed: the first word and
-// the last word's initial, as "Sam P.". One word stays as it is.
-export function shortName(fullName: string): string {
-  const words = fullName.trim().split(/\s+/);
-  const first = words[0] ?? "";
-  const last = words.length > 1 ? words[words.length - 1] : undefined;
-  const initial = last === undefined ? undefined : Array.from(last)[0];
-  return initial === undefined
-    ? first
-    : `${first} ${initial.toLocaleUpperCase("en-AU")}.`;
-}
 
 // The last three digits of a phone number, as the kiosk shows it masked.
 const phoneEnding = (phone: string): string =>
@@ -94,17 +83,12 @@ export async function lookUpVisitor(
     orderBy: [{ signedInAt: "desc" }, { id: "desc" }],
     select: { hostName: true, hostDepartmentId: true },
   });
-  // A department by its name; a person, the visit's snapshot of their
-  // name, shortened. A button that tells its own people has no host.
-  const hostName = last?.hostName ?? null;
-  const isDepartment = last !== null && last.hostDepartmentId !== null;
   return {
     visitor: {
       shortName: shortName(visitor.fullName),
       phoneEnding: visitor.phone === null ? null : phoneEnding(visitor.phone),
       lastVisitAt: visitor.lastVisitAt.toISOString(),
-      lastHostName:
-        hostName === null || isDepartment ? hostName : shortName(hostName),
+      lastHostName: last === null ? null : shortHostName(last),
     },
   };
 }

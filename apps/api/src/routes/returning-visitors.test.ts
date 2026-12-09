@@ -23,7 +23,6 @@ import type { Database } from "../db.js";
 import { createLogger } from "../logger.js";
 import { createPairingGuard } from "../pairing-guard.js";
 import { KIOSK_LIMITS, RateLimiter } from "../rate-limit.js";
-import { shortName } from "../returning-visitors.js";
 import { seedSettings } from "../settings.js";
 import { NEW_SITE_DEFAULTS } from "../sites.js";
 import {
@@ -633,15 +632,6 @@ async function confirmed(email: string, buttonId = buttons.returning) {
   expect(response.status).toBe(200);
   return KioskReturningVisitor.parse(await response.json()).visitor;
 }
-
-describe("shortName", () => {
-  test("gives the first word and the last word's initial", () => {
-    expect(shortName("Sam Visitor")).toBe("Sam V.");
-    expect(shortName("  robin  van der berg ")).toBe("robin B.");
-    expect(shortName("Zoë Ångström")).toBe("Zoë Å.");
-    expect(shortName("Cher")).toBe("Cher");
-  });
-});
 
 describe("POST /api/kiosk/visitors/lookup (D65)", () => {
   test("shows only the shortened name, the phone's last digits, the last visit and its host", async () => {

@@ -54,6 +54,8 @@ var results = [
     matches("visitor-lookup-response.json", Examples.visitorLookup),
     matches("visitor-lookup-not-found.json", Examples.visitorNotFound),
     matches("returning-visitor-response.json", Examples.returningVisitor),
+    matches("signed-in-response.json", Examples.signedIn),
+    matches("sign-out-response.json", Examples.signOut),
 ]
 
 // Dates with milliseconds (lead 4): read to the millisecond, written back

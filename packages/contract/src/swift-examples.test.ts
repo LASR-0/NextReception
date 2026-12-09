@@ -4,6 +4,8 @@ import {
   KioskReturningVisitor,
   KioskSignIn,
   KioskSignInRequest,
+  KioskSignOut,
+  KioskSignedInList,
   KioskVisitorLookup,
 } from "./index.js";
 
@@ -67,5 +69,12 @@ describe("the Swift client's examples", () => {
     expect(Buffer.from(parsed.visitor?.photo ?? "", "base64")).toEqual(
       Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
     );
+  });
+
+  test("the signed-in list and the sign-out's answer are ones the API gives", () => {
+    const list = example("signed-in-response.json");
+    expect(KioskSignedInList.parse(list)).toEqual(list);
+    const signOut = example("sign-out-response.json");
+    expect(KioskSignOut.parse(signOut)).toEqual(signOut);
   });
 });

@@ -10,6 +10,9 @@ import {
   KioskReturningVisitor,
   KioskSignIn,
   KioskSignInRequest,
+  KioskSignOut,
+  KioskSignOutRequest,
+  KioskSignedInList,
   KioskVisitorLookup,
   KioskVisitorRequest,
   SIGN_IN_BODY_LIMIT_BYTES,
@@ -25,6 +28,7 @@ import {
 } from "../publish.js";
 import { HttpError } from "../errors.js";
 import { NOT_PAIRED, deviceOf, requireDevice } from "../kiosk-auth.js";
+import { signOutAtKiosk, signedInVisitors } from "../kiosk-sign-out.js";
 import type { PairingGuard } from "../pairing-guard.js";
 import { parseBody } from "../parse-body.js";
 import { KIOSK_LIMITS, type RateLimiter, rateLimit } from "../rate-limit.js";
@@ -175,6 +179,17 @@ export function kioskRoutes({
       sendValid(res, KioskSignIn, answer, 201);
     },
   );
+
+  // The sign-out screen (E5): who is signed in here, and signing one out.
+  router.get("/signed-in", async (_req, res) => {
+    const list = await signedInVisitors(db, deviceOf(res).siteId);
+    sendValid(res, KioskSignedInList, list);
+  });
+  router.post("/sign-out", async (req, res) => {
+    const { visitId } = parseBody(KioskSignOutRequest, req.body);
+    const answer = await signOutAtKiosk(db, deviceOf(res), visitId);
+    sendValid(res, KioskSignOut, answer);
+  });
 
   // Returning visitors (E4, D65): "Is this you?", then their details once
   // they say yes. Both count against the lookup limit (D72), as each tries

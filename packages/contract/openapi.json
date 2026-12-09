@@ -2461,6 +2461,87 @@
         "additionalProperties": false,
         "description": "The returning visitor's photo from last time, as the confirmation gave it, found by the sign-in's email answer. Refused as photo_expired once it's no longer kept: the kiosk then asks for a new one"
       },
+      "KioskSignedInList": {
+        "type": "object",
+        "properties": {
+          "visitors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KioskSignedInVisitor"
+            },
+            "description": "Everyone signed in at this site, earliest first"
+          }
+        },
+        "required": [
+          "visitors"
+        ]
+      },
+      "KioskSignedInVisitor": {
+        "type": "object",
+        "properties": {
+          "visitId": {
+            "type": "integer"
+          },
+          "shortName": {
+            "type": "string",
+            "description": "First name and last initial, as \"Sam P.\""
+          },
+          "hostName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who they're here to see: a person as first name and last initial, or a department by name; null when the button told its own people"
+          },
+          "buttonLabel": {
+            "type": "string",
+            "description": "The label of the button they signed in with, as it was"
+          },
+          "signedInAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "In UTC"
+          }
+        },
+        "required": [
+          "visitId",
+          "shortName",
+          "hostName",
+          "buttonLabel",
+          "signedInAt"
+        ]
+      },
+      "KioskSignOut": {
+        "type": "object",
+        "properties": {
+          "shortName": {
+            "type": "string",
+            "description": "First name and last initial, as \"Sam P.\", to say goodbye"
+          },
+          "alreadySignedOut": {
+            "type": "boolean",
+            "description": "True when the visit was already signed out, by someone else or an earlier tap: nothing changed"
+          }
+        },
+        "required": [
+          "shortName",
+          "alreadySignedOut"
+        ]
+      },
+      "KioskSignOutRequest": {
+        "type": "object",
+        "properties": {
+          "visitId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "A visit from the signed-in list"
+          }
+        },
+        "required": [
+          "visitId"
+        ],
+        "additionalProperties": false
+      },
       "KioskVisitorLookup": {
         "type": "object",
         "properties": {
@@ -5433,6 +5514,144 @@
           },
           "413": {
             "description": "The request is over 6 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosk/signed-in": {
+      "get": {
+        "operationId": "listSignedIn",
+        "summary": "Who is signed in at this site",
+        "description": "Every visit at the device's site still signed in, earliest first, with names shortened as the screen shows them. Deliveries are signed out as they're made, so never listed.",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KioskSignedInList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or one that names no paired device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosk/sign-out": {
+      "post": {
+        "operationId": "signOut",
+        "summary": "Sign a visitor out at the kiosk",
+        "description": "Signs out a visit at the device's site, recording the device. Signing out twice is harmless: the second time changes nothing and says so (alreadySignedOut).",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskSignOutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed out, now or before",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KioskSignOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body isn't valid (see details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or one that names no paired device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such visit at this site",
             "content": {
               "application/json": {
                 "schema": {
