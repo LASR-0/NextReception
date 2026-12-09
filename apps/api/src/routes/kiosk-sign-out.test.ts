@@ -286,6 +286,7 @@ beforeAll(async () => {
   alex = await person(100, "Alex", "Example");
 
   const api = apiRoutes({
+    filesDir: config.filesDir,
     branding: { name: "Example Org", logo: null },
     db,
     hrtSync: noSync,

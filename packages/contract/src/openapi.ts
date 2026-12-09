@@ -52,6 +52,7 @@ import {
   KioskSignedInList,
 } from "./schemas/sign-out.js";
 import { Settings, UpdateSettingsRequest } from "./schemas/settings.js";
+import { VisitDetail, VisitList, VisitsQuery } from "./schemas/visit.js";
 import {
   CreateSiteRequest,
   Site,
@@ -660,6 +661,72 @@ export function buildOpenApiDocument(): OpenApiDocument {
   const noDevice = {
     404: { description: "No device has that id", content: json(ErrorResponse) },
   };
+
+  // Visits (brief 3, F3), for any staff member, limited to what they may
+  // see (D69): a visit they may not see is answered as if it didn't exist.
+  const visitId = z.object({
+    id: z.number().int().positive().describe("The visit's id"),
+  });
+  const noVisit = {
+    404: {
+      description: "No visit has that id, or the caller may not see it",
+      content: json(ErrorResponse),
+    },
+  };
+  registry.registerPath({
+    method: "get",
+    path: "/api/visits",
+    operationId: "listVisits",
+    summary: "A site's visits for a day",
+    description:
+      "Every visit on site at any time that day, in the site's time zone (signed in that day, or still there from before), that the caller may see, newest first. Admins see every visit, wardens and super users their own site's, people a site notifies all of its visits, and anyone else only the visits they're responsible for (D69).",
+    request: { query: VisitsQuery },
+    responses: {
+      200: { description: "The visits", content: json(VisitList) },
+      400: {
+        description: "The query isn't valid (see details)",
+        content: json(ErrorResponse),
+      },
+      404: {
+        description: "No site has that id",
+        content: json(ErrorResponse),
+      },
+      ...errorResponses,
+    },
+  });
+  registry.registerPath({
+    method: "get",
+    path: "/api/visits/{id}",
+    operationId: "getVisit",
+    summary: "A visit, with its answers",
+    request: { params: visitId },
+    responses: {
+      200: { description: "The visit", content: json(VisitDetail) },
+      ...noVisit,
+      ...errorResponses,
+    },
+  });
+  registry.registerPath({
+    method: "get",
+    path: "/api/visits/{id}/photo",
+    operationId: "getVisitPhoto",
+    summary: "A visit's photo",
+    description:
+      "Anyone who may see the visit may see its photo (D69). Never cached.",
+    request: { params: visitId },
+    responses: {
+      200: {
+        description: "The photo",
+        content: { "image/jpeg": image },
+      },
+      404: {
+        description:
+          "No visit has that id, the caller may not see it, or it has no photo (none was taken, or it has expired)",
+        content: json(ErrorResponse),
+      },
+      ...errorResponses,
+    },
+  });
 
   // The settings admins can change (brief 3, F1).
   registry.registerPath({

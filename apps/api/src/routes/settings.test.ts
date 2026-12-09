@@ -59,6 +59,7 @@ beforeAll(async () => {
   db = testDb.db;
   await seedSettings(db, { EMAIL_DOMAIN: "example.org" }, logger);
   const api = apiRoutes({
+    filesDir: config.filesDir,
     branding: { name: "Example Org", logo: null },
     db,
     hrtSync: noSync,

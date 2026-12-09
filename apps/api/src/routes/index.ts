@@ -12,10 +12,13 @@ import { organisationRoutes } from "./organisation.js";
 import { peopleRoutes } from "./people.js";
 import { settingsRoutes } from "./settings.js";
 import { siteRoutes } from "./sites.js";
+import { visitRoutes } from "./visits.js";
 
 export interface RouteDependencies {
   branding: Branding;
   db: Database;
+  // Where visitors' photos are kept (FILES_DIR).
+  filesDir: string;
   hrtSync: Pick<SyncRunner, "runNow" | "status">;
 }
 
@@ -23,6 +26,7 @@ export interface RouteDependencies {
 export function apiRoutes({
   branding,
   db,
+  filesDir,
   hrtSync,
 }: RouteDependencies): Router {
   const router = Router();
@@ -36,5 +40,6 @@ export function apiRoutes({
   router.use(kioskConfigRoutes(db, branding));
   router.use(deviceRoutes(db));
   router.use(settingsRoutes(db));
+  router.use(visitRoutes(db, filesDir));
   return router;
 }

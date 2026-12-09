@@ -99,6 +99,7 @@ beforeAll(async () => {
   southId = await addSite("Example South", "Australia/Perth");
   northId = await addSite("Example North");
   const api = apiRoutes({
+    filesDir: config.filesDir,
     branding: { name: "Example Org", logo: null },
     db,
     hrtSync: noSync,

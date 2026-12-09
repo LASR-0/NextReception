@@ -90,7 +90,7 @@ const serverErrors = createErrorAlert({ logger });
 
 const server = createApp(config, {
   logger,
-  api: apiRoutes({ branding, db, hrtSync }),
+  api: apiRoutes({ branding, db, filesDir: config.filesDir, hrtSync }),
   kiosk: kioskRoutes({
     branding,
     db,

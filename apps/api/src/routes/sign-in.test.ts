@@ -388,6 +388,7 @@ beforeAll(async () => {
   people.dana = await person(103, "Dana", "Dispatch", north.id);
 
   const api = apiRoutes({
+    filesDir: config.filesDir,
     branding: { name: "Example Org", logo: null },
     db,
     hrtSync: noSync,

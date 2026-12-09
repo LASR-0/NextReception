@@ -115,6 +115,7 @@ beforeAll(async () => {
     })
   ).id;
   const api = apiRoutes({
+    filesDir: config.filesDir,
     branding: { name: "Example Org", logo: null },
     db,
     hrtSync: noSync,

@@ -121,9 +121,9 @@ export const KioskNumberAnswer = z
 // A calendar date, as YYYY-MM-DD: a day, with no time or zone. Checked by
 // hand rather than with Temporal, which browsers don't all have yet, as the
 // dashboard uses this package too.
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+export const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-const isCalendarDate = (value: string): boolean => {
+export const isCalendarDate = (value: string): boolean => {
   const match = DATE.exec(value);
   if (match === null) return false;
   const [year, month, day] = match.slice(1).map(Number) as [

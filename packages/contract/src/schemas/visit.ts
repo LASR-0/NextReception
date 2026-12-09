@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { ButtonType, FieldType } from "./kiosk-enums.js";
+import { DATE, isCalendarDate } from "./sign-in.js";
 
 // Visits (brief 3), matching the database's enums (apps/api's
 // schema.prisma; a test there keeps the two the same).
@@ -17,3 +19,109 @@ export const SignOutMethod = z
   .enum(["KIOSK", "HOST_LINK", "DASHBOARD", "VISIT_WINDOW", "END_OF_DAY"])
   .meta({ id: "SignOutMethod" });
 export type SignOutMethod = z.infer<typeof SignOutMethod>;
+
+// Visits in the dashboard (brief 3, F3): a site's visits for a day, a
+// visit's detail, and its photo, each limited to what the caller may see
+// (D69). Times are UTC; the list gives the site's time zone to show them in.
+
+// GET /api/visits.
+export const VisitsQuery = z.strictObject({
+  siteId: z.coerce.number().int().positive().describe("The site"),
+  date: z
+    .string()
+    .refine(isCalendarDate, {
+      error: "A date is YYYY-MM-DD, like 2026-12-08.",
+      params: { rule: "calendar_date" },
+    })
+    .optional()
+    .meta({
+      description:
+        "The day, in the site's time zone, YYYY-MM-DD; today there if left out",
+      pattern: DATE.source,
+      example: "2026-12-08",
+    }),
+  status: VisitStatus.optional().describe("Only visits with this status"),
+});
+export type VisitsQuery = z.infer<typeof VisitsQuery>;
+
+const visitFields = {
+  id: z.number().int(),
+  siteId: z.number().int(),
+  visitorName: z.string(),
+  visitorCompany: z.string().nullable(),
+  buttonName: z
+    .string()
+    .describe("The button's internal name, as it was when they signed in"),
+  buttonLabel: z.string().describe("The button's label, as it was"),
+  buttonType: ButtonType,
+  hostName: z
+    .string()
+    .nullable()
+    .describe(
+      "The person or department picked, as named then; null when the button told its own people",
+    ),
+  courierName: z.string().nullable().describe("A delivery's courier"),
+  status: VisitStatus,
+  signedInAt: z.iso.datetime(),
+  expectedOutAt: z.iso
+    .datetime()
+    .nullable()
+    .describe("When the visit window ends (D79); null for a delivery"),
+  signedOutAt: z.iso.datetime().nullable(),
+  signOutMethod: z.enum(SignOutMethod.options).nullable(),
+  signedOutBy: z
+    .string()
+    .nullable()
+    .describe("A staff member's email, or the kiosk iPad's name"),
+  hasPhoto: z
+    .boolean()
+    .describe("Whether GET /api/visits/{id}/photo has a photo to give"),
+  canAct: z
+    .boolean()
+    .describe(
+      "Whether the caller may act on this visit (sign it out now; claim it from brief 4), not only see it (D69)",
+    ),
+};
+
+export const VisitSummary = z.object(visitFields).meta({ id: "VisitSummary" });
+export type VisitSummary = z.infer<typeof VisitSummary>;
+
+export const VisitList = z
+  .object({
+    site: z.object({
+      id: z.number().int(),
+      displayName: z.string(),
+      timezone: z.string().describe("The zone to show the times in"),
+    }),
+    date: z.string().describe("The day listed, YYYY-MM-DD, in the site's zone"),
+    visits: z
+      .array(VisitSummary)
+      .describe(
+        "Visits on site at any time that day (signed in that day, or still there from before), that the caller may see, newest first",
+      ),
+  })
+  .meta({ id: "VisitList" });
+export type VisitList = z.infer<typeof VisitList>;
+
+export const VisitAnswerSummary = z
+  .object({
+    position: z.number().int().describe("Its place among the questions asked"),
+    fieldType: FieldType,
+    title: z.string().describe("The question, as it was worded"),
+    value: z.string().describe("The answer, as text"),
+  })
+  .meta({ id: "VisitAnswerSummary" });
+
+// GET /api/visits/{id}.
+export const VisitDetail = z
+  .object({
+    ...visitFields,
+    deviceName: z.string().describe("The kiosk iPad it was signed in at"),
+    answers: z
+      .array(VisitAnswerSummary)
+      .describe(
+        "In the order asked; a photo is the visit's own, not an answer",
+      ),
+  })
+  .meta({ id: "VisitDetail" });
+export type VisitDetail = z.infer<typeof VisitDetail>;

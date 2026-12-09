@@ -66,6 +66,7 @@ beforeAll(async () => {
   testDb = await migratedDatabase();
   db = testDb.db;
   const api = apiRoutes({
+    filesDir: config.filesDir,
     branding: {
       name: "Example Org",
       logo: {

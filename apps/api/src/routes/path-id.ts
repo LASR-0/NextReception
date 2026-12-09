@@ -19,3 +19,4 @@ export const NO_SITE = "There's no site with that id.";
 export const NO_BUTTON = "There's no button with that id.";
 export const NO_DEPARTMENT = "There's no active department with that id.";
 export const NO_DEVICE = "There's no device with that id.";
+export const NO_VISIT = "There's no visit with that id.";

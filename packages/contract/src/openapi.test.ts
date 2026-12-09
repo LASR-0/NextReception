@@ -101,6 +101,11 @@ describe("the OpenAPI document", () => {
       "ThemeMode",
       "UpdateSettingsRequest",
       "UpdateSiteRequest",
+      "VisitAnswerSummary",
+      "VisitDetail",
+      "VisitList",
+      "VisitStatus",
+      "VisitSummary",
     ]);
   });
 

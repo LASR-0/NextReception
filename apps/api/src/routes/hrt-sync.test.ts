@@ -71,6 +71,7 @@ beforeAll(async () => {
     logger,
   });
   const api = apiRoutes({
+    filesDir: config.filesDir,
     branding: { name: "Example Org", logo: null },
     db,
     hrtSync: runner,

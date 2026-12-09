@@ -149,4 +149,12 @@ export {
   SetupRecipient,
   SiteSetup,
 } from "./schemas/site-setup.js";
-export { SignOutMethod, VisitStatus } from "./schemas/visit.js";
+export {
+  SignOutMethod,
+  VisitAnswerSummary,
+  VisitDetail,
+  VisitList,
+  VisitStatus,
+  VisitSummary,
+  VisitsQuery,
+} from "./schemas/visit.js";

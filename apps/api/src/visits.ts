@@ -1,0 +1,181 @@
+import type {
+  VisitDetail,
+  VisitList,
+  VisitSummary,
+  VisitsQuery,
+} from "@nextreception/contract";
+import type { DatabaseClient } from "./db.js";
+import { HttpError } from "./errors.js";
+import type { Prisma } from "./generated/prisma/client.js";
+import { keptPhoto } from "./photos.js";
+import { NO_SITE, NO_VISIT } from "./routes/path-id.js";
+import type { VisitAccess } from "./visit-access.js";
+
+// Visits in the dashboard (brief 3, F3), each limited to what the caller
+// may see (visit-access.ts, D69). A visit they may not see is answered as
+// if it didn't exist, so its id says nothing.
+
+const summaryFields = {
+  id: true,
+  siteId: true,
+  visitorName: true,
+  visitorCompany: true,
+  buttonId: true,
+  buttonName: true,
+  buttonLabel: true,
+  buttonType: true,
+  hostPersonId: true,
+  hostDepartmentId: true,
+  hostName: true,
+  courierName: true,
+  status: true,
+  signedInAt: true,
+  expectedOutAt: true,
+  signedOutAt: true,
+  signOutMethod: true,
+  signedOutBy: true,
+  photo: { select: { deleteAfter: true } },
+} as const satisfies Prisma.VisitSelect;
+
+type VisitRow = Prisma.VisitGetPayload<{ select: typeof summaryFields }>;
+
+const iso = (date: Date | null) => (date === null ? null : date.toISOString());
+
+function toSummary(visit: VisitRow, canAct: boolean, now: Date): VisitSummary {
+  const photoAfter = visit.photo?.deleteAfter;
+  return {
+    id: visit.id,
+    siteId: visit.siteId,
+    visitorName: visit.visitorName,
+    visitorCompany: visit.visitorCompany,
+    buttonName: visit.buttonName,
+    buttonLabel: visit.buttonLabel,
+    buttonType: visit.buttonType,
+    hostName: visit.hostName,
+    courierName: visit.courierName,
+    status: visit.status,
+    signedInAt: visit.signedInAt.toISOString(),
+    expectedOutAt: iso(visit.expectedOutAt),
+    signedOutAt: iso(visit.signedOutAt),
+    signOutMethod: visit.signOutMethod,
+    signedOutBy: visit.signedOutBy,
+    // Kept while its row is short of deleteAfter; the photo route also
+    // finds out if the file has gone.
+    hasPhoto:
+      visit.photo !== null &&
+      (photoAfter === null ||
+        photoAfter === undefined ||
+        photoAfter.getTime() > now.getTime()),
+    canAct,
+  };
+}
+
+// Midnight starting a day, and the next, in a time zone.
+function dayBounds(date: string, timeZone: string): { start: Date; end: Date } {
+  const day = Temporal.PlainDate.from(date);
+  const startOf = (d: Temporal.PlainDate) =>
+    new Date(d.toZonedDateTime({ timeZone }).epochMilliseconds);
+  return { start: startOf(day), end: startOf(day.add({ days: 1 })) };
+}
+
+// Today's date in a time zone, YYYY-MM-DD.
+const todayIn = (timeZone: string, now: Date) =>
+  Temporal.Instant.fromEpochMilliseconds(now.getTime())
+    .toZonedDateTimeISO(timeZone)
+    .toPlainDate()
+    .toString();
+
+// A site's visits on a day in its time zone: every visit on site at any
+// time that day (signed in that day, or before and not signed out until
+// that day or later), newest first, that the caller may see.
+export async function listVisits(
+  client: DatabaseClient,
+  access: VisitAccess,
+  query: VisitsQuery,
+  now = new Date(),
+): Promise<VisitList> {
+  const site = await client.site.findUnique({
+    where: { id: query.siteId },
+    select: { id: true, displayName: true, timezone: true },
+  });
+  if (site === null) {
+    throw new HttpError("not_found", NO_SITE);
+  }
+  const date = query.date ?? todayIn(site.timezone, now);
+  const { start, end } = dayBounds(date, site.timezone);
+  const rows = await client.visit.findMany({
+    where: {
+      siteId: site.id,
+      signedInAt: { lt: end },
+      OR: [
+        { signedInAt: { gte: start } },
+        { status: "SIGNED_IN" },
+        { signedOutAt: { gte: start } },
+      ],
+      ...(query.status === undefined ? {} : { status: query.status }),
+    },
+    orderBy: [{ signedInAt: "desc" }, { id: "desc" }],
+    select: summaryFields,
+  });
+  const visits = rows.flatMap((visit) => {
+    const { canSee, canAct } = access.permissionsFor(visit);
+    return canSee ? [toSummary(visit, canAct, now)] : [];
+  });
+  return { site, date, visits };
+}
+
+// A visit the caller may see, with its answers.
+export async function getVisit(
+  client: DatabaseClient,
+  access: VisitAccess,
+  id: number,
+  now = new Date(),
+): Promise<VisitDetail> {
+  const visit = await client.visit.findUnique({
+    where: { id },
+    select: {
+      ...summaryFields,
+      signInDevice: { select: { name: true } },
+      answers: {
+        orderBy: { position: "asc" },
+        select: { position: true, fieldType: true, title: true, value: true },
+      },
+    },
+  });
+  const permissions = visit === null ? null : access.permissionsFor(visit);
+  if (visit === null || permissions?.canSee !== true) {
+    throw new HttpError("not_found", NO_VISIT);
+  }
+  return {
+    ...toSummary(visit, permissions.canAct, now),
+    deviceName: visit.signInDevice.name,
+    answers: visit.answers,
+  };
+}
+
+// A visit's photo, for anyone who may see the visit (D69), while it's
+// kept: null when there's none.
+export async function visitPhoto(
+  client: DatabaseClient,
+  filesDir: string,
+  access: VisitAccess,
+  id: number,
+  now = new Date(),
+): Promise<Buffer | null> {
+  const visit = await client.visit.findUnique({
+    where: { id },
+    select: {
+      siteId: true,
+      buttonId: true,
+      hostPersonId: true,
+      hostDepartmentId: true,
+      photoFileId: true,
+    },
+  });
+  if (visit === null || !access.permissionsFor(visit).canSee) {
+    throw new HttpError("not_found", NO_VISIT);
+  }
+  return (
+    (await keptPhoto(client, filesDir, visit.photoFileId, now))?.jpeg ?? null
+  );
+}
