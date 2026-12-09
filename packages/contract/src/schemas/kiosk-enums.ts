@@ -91,8 +91,8 @@ export interface IconPicture {
   sfSymbol: string;
 }
 
-// The SF Symbol names follow Apple's naming; they're still to be confirmed
-// in the SF Symbols app on a Mac (D58).
+// The SF Symbol names follow Apple's naming, as Luke accepted them on 9 Dec
+// (D58); the kiosk app (brief 6) shows each, which checks the names.
 export const iconPictures = {
   BRIEFCASE: { octicon: "briefcase", sfSymbol: "briefcase.fill" },
   PEOPLE: { octicon: "people", sfSymbol: "person.2.fill" },
