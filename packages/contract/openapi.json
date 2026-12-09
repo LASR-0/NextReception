@@ -3058,6 +3058,131 @@
         "required": [
           "visitor"
         ]
+      },
+      "KioskHostSearch": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KioskHostResult"
+            },
+            "description": "This site's people first, then other sites' people, then departments, each by name; at most 20, and only the kinds the button's host scope allows"
+          },
+          "more": {
+            "type": "boolean",
+            "description": "More matched than are listed: the visitor can type more"
+          }
+        },
+        "required": [
+          "results",
+          "more"
+        ]
+      },
+      "KioskHostResult": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/KioskHostPersonResult"
+          },
+          {
+            "$ref": "#/components/schemas/KioskHostDepartmentResult"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "PERSON": "#/components/schemas/KioskHostPersonResult",
+            "DEPARTMENT": "#/components/schemas/KioskHostDepartmentResult"
+          }
+        }
+      },
+      "KioskHostPersonResult": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERSON"
+            ]
+          },
+          "personId": {
+            "type": "integer",
+            "description": "To answer the host question with, as a PERSON pick"
+          },
+          "name": {
+            "type": "string",
+            "description": "Preferred first and last name"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their job title from HRT; null when they have none, or the organisation's settings hide titles"
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "basedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where they're based when it isn't this site, shown as \"Based at ...\": the other site's name, or their HRT location's if it has no site; null for this site's own people"
+          }
+        },
+        "required": [
+          "kind",
+          "personId",
+          "name",
+          "title",
+          "departmentName",
+          "basedAt"
+        ]
+      },
+      "KioskHostDepartmentResult": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DEPARTMENT"
+            ]
+          },
+          "departmentId": {
+            "type": "integer",
+            "description": "To answer the host question with, as a DEPARTMENT pick"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "departmentId",
+          "name"
+        ]
+      },
+      "KioskHostSearchRequest": {
+        "type": "object",
+        "properties": {
+          "buttonId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The button the visitor chose, from the configuration: one asking who they're here to see"
+          },
+          "query": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 60,
+            "description": "What the visitor has typed: any part of a name, case and accents ignored"
+          }
+        },
+        "required": [
+          "buttonId",
+          "query"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -6662,6 +6787,104 @@
           },
           "400": {
             "description": "The body isn't valid, the button isn't on the kiosk or doesn't remember visitors, or Kiosk-Config-Version is missing or not a version this server knows (see details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or one that names no paired device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The site hasn't been published yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosk/hosts/search": {
+      "post": {
+        "operationId": "searchHosts",
+        "summary": "Search for the person or department a visitor is here to see",
+        "description": "Active people at any site by any part of their name, case and accents ignored, and the departments a visitor can pick, as the button's host scope allows: this site's people first, then other sites' (with where they're based), then departments. Never an email or a mobile. Counts against the search limit (D72).",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{0,3}$",
+              "description": "The configuration version the app reads, from 1 to 1",
+              "example": "1"
+            },
+            "required": true,
+            "description": "The configuration version the app reads, from 1 to 1",
+            "name": "Kiosk-Config-Version",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskHostSearchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What matched, at most 20",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KioskHostSearch"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body isn't valid (the search is under 2 characters, say), the button isn't on the kiosk or doesn't ask who the visitor is here to see, or Kiosk-Config-Version is missing or not a version this server knows (see details)",
             "content": {
               "application/json": {
                 "schema": {

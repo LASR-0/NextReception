@@ -142,6 +142,14 @@ export {
   KioskVisitorRequest,
 } from "./schemas/returning-visitor.js";
 export {
+  HOST_SEARCH,
+  KioskHostDepartmentResult,
+  KioskHostPersonResult,
+  KioskHostResult,
+  KioskHostSearch,
+  KioskHostSearchRequest,
+} from "./schemas/host-search.js";
+export {
   SITE_BUTTONS_MAX,
   SITE_SETUP_FORMAT,
   SetupButton,

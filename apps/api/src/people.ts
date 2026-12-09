@@ -48,7 +48,7 @@ export function toPersonSummary(person: PersonWithPlaces): PersonSummary {
 
 // Text as the search compares it: without case, accents or punctuation, so
 // "zoe" finds Zoe written with an accent, and "obrien" finds "O'Brien".
-function folded(text: string): string {
+export function folded(text: string): string {
   return text
     .normalize("NFD")
     .replace(/\p{M}/gu, "")

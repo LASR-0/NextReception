@@ -241,22 +241,21 @@ The iPads need two things from Caddy: the site block's `@staff` matcher, which l
 
 ## Trying a whole visit with curl
 
-Until the iPad app exists, this walks one visit through the kiosk API as an iPad would, with curl, and through the dashboard's routes in the browser: pair, check in, read the configuration, sign a visitor in with a photo, see who's on site, sign them out. Use it after a deploy, to check the kiosk's side end to end. The test suite runs the same visit (`apps/api/src/whole-visit.test.ts`).
+Until the iPad app exists, this walks one visit through the kiosk API as an iPad would, with curl, and through the dashboard's routes in the browser: pair, check in, read the configuration, search for the host, sign a visitor in with a photo, see who's on site, sign them out. Use it after a deploy, to check the kiosk's side end to end. The test suite runs the same visit (`apps/api/src/whole-visit.test.ts`).
 
 The visit is real: it's in the site's visits for the day and kept like any other, and the device stays in the list. So do it before the site's kiosk is in use, with an invented visitor. You need:
 
-- a site whose published setup has a check-in button asking the visitor's full name, who they're here to see (people) and a photo. If the button asks anything else that's required, add an answer for it in step 4, as the configuration describes it
+- a site whose published setup has a check-in button asking the visitor's full name, who they're here to see (people) and a photo. If the button asks anything else that's required, add an answer for it in step 5, as the configuration describes it
 - a JPEG of up to 4 MB, as `photo.jpg` (any picture)
 - `curl`, `base64` and `python3` on a machine that reaches NextReception's address. The curl lines go through Caddy, which lets `/api/kiosk/...` skip the sign-in.
 
-1. **Add a device, and find the host.** In the browser, signed in as an admin, in the developer tools' console (with the site's id):
+1. **Add a device.** In the browser, signed in as an admin, in the developer tools' console (with the site's id):
 
    ```js
    await (await fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ siteId: 1, name: "Curl test" }) })).json()
-   await (await fetch("/api/people?query=sam&siteId=1")).json()
    ```
 
-   Keep the first answer's `pairingCode` and the device's `id`, and the host's `id` from the second.
+   Keep the answer's `pairingCode`, and the device's `id`.
 
 2. **Pair, as the iPad does.** In a shell, with the pairing code:
 
@@ -285,10 +284,19 @@ The visit is real: it's in the site's visits for the day and kept like any other
 
    The check-in answers with when the setup was published; the device list now shows the device online. Without the whole pipe, the second command shows the configuration as the iPad reads it.
 
-4. **Sign a visitor in, with the photo.** With the button's id and its questions' ids from step 3, and the host's id from step 1:
+4. **Search for the host**, as the visitor types (2 characters or more), with the button's id from step 3:
 
    ```sh
-   BUTTON=1 FIELD_NAME=1 FIELD_HOST=2 FIELD_PHOTO=3 PERSON=42
+   BUTTON=1
+   kiosk -X POST -H 'Content-Type: application/json' -d "{\"buttonId\":$BUTTON,\"query\":\"sam\"}" "$NR/api/kiosk/hosts/search"
+   ```
+
+   The answer lists the site's own people first, then other sites' with `basedAt`, then departments, as the button's host scope allows; job titles show unless an admin has switched them off (`showJobTitles` in `/api/settings`). Keep the host's `personId`.
+
+5. **Sign a visitor in, with the photo.** With the button's id and its questions' ids from step 3, and the host's `personId` from step 4:
+
+   ```sh
+   FIELD_NAME=1 FIELD_HOST=2 FIELD_PHOTO=3 PERSON=42
    {
      printf '{"signInKey":"%s","buttonId":%s,"answers":[' "$(cat /proc/sys/kernel/random/uuid)" "$BUTTON"
      printf '{"type":"FULL_NAME","fieldId":%s,"value":"Test Visitor"},' "$FIELD_NAME"
@@ -302,7 +310,7 @@ The visit is real: it's in the site's visits for the day and kept like any other
 
    The answer is the `visitId` and the host's name, as the Thanks screen shows it. A refusal names the question (`path`) and the rule broken, and saves nothing. Sending the same file again gives the same answer and no second visit, as its `signInKey` is the same; running the block again writes a new key, for a second visitor.
 
-5. **See who's on site**, as the kiosk's sign-out screen lists them:
+6. **See who's on site**, as the kiosk's sign-out screen lists them:
 
    ```sh
    kiosk "$NR/api/kiosk/signed-in"
@@ -310,7 +318,7 @@ The visit is real: it's in the site's visits for the day and kept like any other
 
    And as the dashboard does, in the browser, signed in as an admin or the host: `/api/visits?siteId=1` is the site's visits today, `/api/visits/<visitId>` one of them, and `/api/visits/<visitId>/photo` its photo: the same picture, at most 800 px on its longer side.
 
-6. **Sign out at the kiosk**, with the `visitId`:
+7. **Sign out at the kiosk**, with the `visitId`:
 
    ```sh
    VISIT=17
@@ -319,13 +327,13 @@ The visit is real: it's in the site's visits for the day and kept like any other
 
    The answer says goodbye by short name, with `"alreadySignedOut":false`; again, it says `true` and changes nothing. `/api/visits/<visitId>` now shows `SIGNED_OUT`, by `KIOSK`, and the device's name.
 
-   To try the dashboard's sign-out too, sign a second visitor in (step 4) and, in the console, as an admin or the host:
+   To try the dashboard's sign-out too, sign a second visitor in (step 5) and, in the console, as an admin or the host:
 
    ```js
    await (await fetch("/api/visits/18/sign-out", { method: "POST" })).json()
    ```
 
-7. **Check the log, and tidy up.** On the server, from the checkout folder:
+8. **Check the log, and tidy up.** On the server, from the checkout folder:
 
    ```sh
    sudo docker compose logs api | grep -c 'Test Visitor'

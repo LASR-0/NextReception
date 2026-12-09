@@ -10,11 +10,11 @@ import {
   HrtSyncStatus,
   KioskCheckIn,
   KioskConfig,
+  KioskHostSearch,
   KioskPairing,
   KioskSignIn,
   KioskSignOut,
   KioskSignedInList,
-  PeopleSearchResult,
   Site,
   SiteList,
   VisitDetail,
@@ -48,12 +48,11 @@ import {
 // walks it with curl: everything over HTTP, as Caddy passes it on, from an
 // empty database to a visitor signed out. An admin syncs HRT, makes a site
 // with a button, publishes it and adds a device; the iPad pairs, checks
-// in, reads its configuration and signs a visitor in with a photo; the
-// kiosk and the host's dashboard both list them; the visitor signs out at
-// the kiosk, and a second visitor is signed out from the dashboard. The
-// pieces are assembled as main.ts assembles them, with the stand-in HRT.
-// Host search (D2) isn't built yet: the person is picked by id, from the
-// admin's people search. Every person, site and visitor is invented.
+// in, reads its configuration, searches for the host and signs a visitor
+// in with a photo; the kiosk and the host's dashboard both list them; the
+// visitor signs out at the kiosk, and a second visitor is signed out from
+// the dashboard. The pieces are assembled as main.ts assembles them, with
+// the stand-in HRT. Every person, site and visitor is invented.
 
 const config: Config = {
   port: 0,
@@ -229,18 +228,6 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
   await answer(
     await staff(ADMIN, "POST", `/api/sites/${String(site.id)}/publish`),
   );
-  const people = PeopleSearchResult.parse(
-    await answer(
-      await staff(
-        ADMIN,
-        "GET",
-        `/api/people?query=alex&siteId=${String(site.id)}`,
-      ),
-    ),
-  );
-  const alex = people.people.find((p) => p.name === "Alex Example");
-  expect(alex).toBeDefined();
-
   // 3. A device for the site; the iPad pairs with its code.
   const added = DevicePairingCode.parse(
     await answer(
@@ -300,7 +287,29 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
     return field.id;
   };
 
-  // 5. A visitor signs in, with a photo larger than the API keeps.
+  // 5. The visitor searches for who they're here to see (D2).
+  const hosts = KioskHostSearch.parse(
+    await answer(
+      await kiosk("POST", "/hosts/search", {
+        buttonId: meeting.id,
+        query: "alex",
+      }),
+    ),
+  );
+  expect(hosts.results).toEqual([
+    {
+      kind: "PERSON",
+      personId: expect.any(Number) as number,
+      name: "Alex Example",
+      title: "Technician",
+      departmentName: "Operations",
+      basedAt: null,
+    },
+  ]);
+  const alex = hosts.results[0];
+  if (alex?.kind !== "PERSON") throw new Error("Alex wasn't found");
+
+  // 6. A visitor signs in, with a photo larger than the API keeps.
   const photo = await sharp({
     create: {
       width: 1600,
@@ -320,7 +329,7 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
         {
           type: "HOST",
           fieldId: fieldOf("HOST"),
-          host: { kind: "PERSON", personId: alex?.id },
+          host: { kind: "PERSON", personId: alex.personId },
         },
         ...(withPhoto
           ? [
@@ -343,7 +352,7 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
   );
   expect(signedIn.hostName).toBe("Alex Example");
 
-  // 6. The kiosk's sign-out screen lists them, by short name.
+  // 7. The kiosk's sign-out screen lists them, by short name.
   const onSite = KioskSignedInList.parse(
     await answer(await kiosk("GET", "/signed-in")),
   );
@@ -356,7 +365,7 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
     },
   ]);
 
-  // 7. The host sees them in the dashboard, with the photo, resized.
+  // 8. The host sees them in the dashboard, with the photo, resized.
   const visitPath = `/api/visits/${String(signedIn.visitId)}`;
   const today = VisitList.parse(
     await answer(
@@ -383,7 +392,7 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
     (await staff("samuel.sample@example.org", "GET", visitPath)).status,
   ).toBe(404);
 
-  // 8. The visitor signs out at the kiosk; the list empties, and the
+  // 9. The visitor signs out at the kiosk; the list empties, and the
   // dashboard shows how and by which device.
   expect(
     KioskSignOut.parse(
@@ -404,7 +413,7 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
     signedOutBy: "Front desk",
   });
 
-  // 9. A second visitor, who leaves without signing out: the host signs
+  // 10. A second visitor, who leaves without signing out: the host signs
   // them out from the dashboard instead.
   const second = KioskSignIn.parse(
     await answer(await signIn("Riley Guest", "whole-visit-key-0002"), 201),

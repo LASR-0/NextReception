@@ -28,6 +28,10 @@ import {
 import { ErrorResponse } from "./schemas/error.js";
 import { HrtSyncStatus } from "./schemas/hrt-sync.js";
 import {
+  KioskHostSearch,
+  KioskHostSearchRequest,
+} from "./schemas/host-search.js";
+import {
   KIOSK_CONFIG_VERSION_HEADER,
   KioskConfig,
   KioskConfigQuery,
@@ -1165,6 +1169,37 @@ export function buildOpenApiDocument(): OpenApiDocument {
         content: json(KioskReturningVisitor),
       },
       ...visitorErrors,
+    },
+  });
+
+  // Host search (D2, D78): "Who are you here to see?".
+  registry.registerPath({
+    method: "post",
+    path: "/api/kiosk/hosts/search",
+    operationId: "searchHosts",
+    summary: "Search for the person or department a visitor is here to see",
+    description:
+      "Active people at any site by any part of their name, case and accents ignored, and the departments a visitor can pick, as the button's host scope allows: this site's people first, then other sites' (with where they're based), then departments. Never an email or a mobile. Counts against the search limit (D72).",
+    security: deviceToken,
+    request: {
+      headers: versionHeader,
+      body: { required: true, content: json(KioskHostSearchRequest) },
+    },
+    responses: {
+      200: {
+        description: "What matched, at most 20",
+        content: json(KioskHostSearch),
+      },
+      400: {
+        description:
+          "The body isn't valid (the search is under 2 characters, say), the button isn't on the kiosk or doesn't ask who the visitor is here to see, or Kiosk-Config-Version is missing or not a version this server knows (see details)",
+        content: json(ErrorResponse),
+      },
+      404: {
+        description: "The site hasn't been published yet",
+        content: json(ErrorResponse),
+      },
+      ...kioskErrors,
     },
   });
 

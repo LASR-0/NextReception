@@ -5,6 +5,8 @@ import {
   KioskCheckInRequest,
   KioskConfig,
   KioskConfigVersion,
+  KioskHostSearch,
+  KioskHostSearchRequest,
   KioskPairing,
   KioskPairRequest,
   KioskReturningVisitor,
@@ -21,6 +23,7 @@ import express, { type Request, Router } from "express";
 import type { Branding } from "../branding.js";
 import type { Database } from "../db.js";
 import { checkIn, pairDevice } from "../devices.js";
+import { searchHosts } from "../host-search.js";
 import {
   NOT_PUBLISHED,
   configFingerprint,
@@ -220,6 +223,26 @@ export function kioskRoutes({
     );
     sendValid(res, KioskReturningVisitor, answer);
   });
+
+  // "Who are you here to see?" (D2, D78), as the visitor types, so with a
+  // limit of its own (D72). The search is in the body, never logged.
+  router.post(
+    "/hosts/search",
+    rateLimit(limiter, [KIOSK_LIMITS.search], (_req, res) =>
+      String(deviceOf(res).id),
+    ),
+    async (req, res) => {
+      const version = configVersionOf(req);
+      const request = parseBody(KioskHostSearchRequest, req.body);
+      const answer = await searchHosts(
+        db,
+        deviceOf(res).siteId,
+        request,
+        version,
+      );
+      sendValid(res, KioskHostSearch, answer);
+    },
+  );
 
   // The organisation's logo, as the configuration's logoUrl names it.
   router.get("/logo", (_req, res, next) => {
