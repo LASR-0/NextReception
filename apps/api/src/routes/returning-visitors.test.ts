@@ -514,6 +514,8 @@ describe("the returning-visitor record at sign-in (D64)", () => {
       company: null,
       phone: "0400 000 333",
       lastPhotoFileId: first.photoFileId,
+      // When the photo was taken, not the visit after (D83).
+      lastPhotoTakenAt: first.signedInAt,
       firstVisitAt: first.signedInAt,
       lastVisitAt: second.signedInAt,
     });
@@ -528,9 +530,19 @@ describe("the returning-visitor record at sign-in (D64)", () => {
       photo,
     });
     expect(third.photoFileId).not.toBe(first.photoFileId);
+    expect(await visitorAt(siteId, "again@example.com")).toMatchObject({
+      lastPhotoFileId: third.photoFileId,
+      lastPhotoTakenAt: third.signedInAt,
+    });
+
+    // "Use this photo" takes none: it was taken at the third visit.
+    await signedIn(buttons.returning, {
+      email: "again@example.com",
+      photo: "KEPT",
+    });
     expect(
-      (await visitorAt(siteId, "again@example.com"))?.lastPhotoFileId,
-    ).toBe(third.photoFileId);
+      (await visitorAt(siteId, "again@example.com"))?.lastPhotoTakenAt,
+    ).toEqual(third.signedInAt);
   });
 
   test("starts again, without the photo, once the record is past its time", async () => {
@@ -550,6 +562,7 @@ describe("the returning-visitor record at sign-in (D64)", () => {
     expect(await visitorAt(siteId, "lapsed@example.com")).toMatchObject({
       company: null,
       lastPhotoFileId: null,
+      lastPhotoTakenAt: null,
       firstVisitAt: again.signedInAt,
       lastVisitAt: again.signedInAt,
     });
@@ -764,6 +777,7 @@ describe("POST /api/kiosk/visitors/confirm (D64, D65)", () => {
       company: "Example Pty Ltd",
       phone: "0400 000 444",
       photo: expect.any(String) as string,
+      photoStatus: "KEPT",
     });
     // The server's own re-encoding, as stored.
     const stored = await db.storedFile.findUniqueOrThrow({
@@ -774,7 +788,7 @@ describe("POST /api/kiosk/visitors/confirm (D64, D65)", () => {
     );
   });
 
-  test("gives no photo once it has expired, or its file is gone, or there's none", async () => {
+  test("gives no photo once it has expired, or its file is gone, or there's none, and says which (D83)", async () => {
     const expired = await signedIn(buttons.returning, {
       email: "expired@example.com",
       photo,
@@ -783,7 +797,18 @@ describe("POST /api/kiosk/visitors/confirm (D64, D65)", () => {
       where: { id: expired.photoFileId ?? 0 },
       data: { deleteAfter: new Date(Date.now() - 1000) },
     });
-    expect((await confirmed("expired@example.com"))?.photo).toBeNull();
+    expect(await confirmed("expired@example.com")).toMatchObject({
+      photo: null,
+      photoStatus: "EXPIRED",
+    });
+    // Still expired once brief 7's job deletes it, unlinking the record.
+    await db.storedFile.delete({ where: { id: expired.photoFileId ?? 0 } });
+    expect(await visitorAt(siteId, "expired@example.com")).toMatchObject({
+      lastPhotoFileId: null,
+    });
+    expect((await confirmed("expired@example.com"))?.photoStatus).toBe(
+      "EXPIRED",
+    );
 
     const lost = await signedIn(buttons.returning, {
       email: "lost@example.com",
@@ -794,11 +819,16 @@ describe("POST /api/kiosk/visitors/confirm (D64, D65)", () => {
     });
     // Lost in a restore: photos aren't backed up (D75).
     unlinkSync(join(config.filesDir, file.path));
-    expect((await confirmed("lost@example.com"))?.photo).toBeNull();
+    expect(await confirmed("lost@example.com")).toMatchObject({
+      photo: null,
+      photoStatus: "EXPIRED",
+    });
 
     await signedIn(buttons.returning, { email: "no-photo@example.com" });
+    // Signed in before the button asked for a photo.
     expect(await confirmed("no-photo@example.com")).toMatchObject({
       photo: null,
+      photoStatus: "NEVER_TAKEN",
       fullName: "Sam Visitor",
     });
   });

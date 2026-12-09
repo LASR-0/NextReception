@@ -113,6 +113,13 @@ export async function confirmVisitor(
       company: visitor.company,
       phone: visitor.phone,
       photo: photo === null ? null : photo.jpeg.toString("base64"),
+      // An expired photo, unlike none, has a time it was taken (D83).
+      photoStatus:
+        photo !== null
+          ? "KEPT"
+          : visitor.lastPhotoTakenAt === null
+            ? "NEVER_TAKEN"
+            : "EXPIRED",
     },
   };
 }

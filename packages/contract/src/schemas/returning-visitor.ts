@@ -77,8 +77,13 @@ export const KioskReturningVisitor = z
           contentEncoding: "base64",
           contentMediaType: "image/jpeg",
           description:
-            'Their last photo, a JPEG in base64, to offer back with "Use this photo"; null when it has expired (or there is none), when the kiosk asks for a new one',
+            'Their last photo, a JPEG in base64, to offer back with "Use this photo"; null unless photoStatus is KEPT',
         }),
+        photoStatus: z
+          .enum(["KEPT", "EXPIRED", "NEVER_TAKEN"])
+          .describe(
+            'Their photo here (D83). KEPT: offer it back. EXPIRED: "we have your details from your last visit, but your photo has expired: please take another" (D64). NEVER_TAKEN: they signed in before a photo was asked for; a button that asks for one says something like "There\'s a new requirement for signing in: please take a photo"',
+          ),
       })
       .nullable()
       .describe(

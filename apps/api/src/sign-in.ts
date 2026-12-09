@@ -360,15 +360,18 @@ async function liveLinks(
 // The returning-visitor record (D64), when the button remembers visitors
 // and the visitor gave their email: their latest answers and photo, kept
 // the site's returningVisitorDays from this visit. A new photo replaces the
-// last; a sign-in without one keeps it. A record past its deleteAfter that
-// brief 7's job hasn't deleted yet starts again, as if new, without its
-// photo. Gives the record's id, for the visit.
+// last, and when it was taken is kept (D83); a sign-in without one keeps
+// it. A record past its deleteAfter that brief 7's job hasn't deleted yet
+// starts again, as if new, without its photo. Gives the record's id, for
+// the visit.
 async function rememberVisitor(
   tx: DatabaseClient,
   siteId: number,
   returningVisitorDays: number,
   answerOf: (type: FieldType) => KioskAnswer | undefined,
   photoFileId: number | null,
+  // Whether the photo was taken now, rather than kept from last time.
+  photoTaken: boolean,
   now: Date,
 ): Promise<number | null> {
   const email = answerOf("EMAIL");
@@ -395,6 +398,7 @@ async function rememberVisitor(
         email: email.value,
         ...latest,
         lastPhotoFileId: photoFileId,
+        lastPhotoTakenAt: photoTaken ? now : null,
         firstVisitAt: now,
       },
       select: { id: true },
@@ -409,6 +413,11 @@ async function rememberVisitor(
       lastPhotoFileId: forgotten
         ? photoFileId
         : (photoFileId ?? known.lastPhotoFileId),
+      ...(photoTaken
+        ? { lastPhotoTakenAt: now }
+        : forgotten
+          ? { lastPhotoTakenAt: null }
+          : {}),
       ...(forgotten ? { firstVisitAt: now } : {}),
     },
   });
@@ -603,6 +612,7 @@ async function signIn(
         published.setup.settings.returningVisitorDays,
         answerOf,
         photoFileId,
+        takenPhotoId !== null,
         now,
       )
     : null;

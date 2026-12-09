@@ -463,6 +463,9 @@ model Visitor {
   // Null once the photo is deleted, which the kiosk calls expired (D64).
   lastPhotoFileId Int?
   lastPhoto       StoredFile? @relation(fields: [lastPhotoFileId], references: [id], onDelete: SetNull)
+  // When a photo was last taken for them here. Kept once the photo is
+  // deleted, so the kiosk can tell an expired photo from none (D83).
+  lastPhotoTakenAt DateTime?
   firstVisitAt    DateTime
   lastVisitAt     DateTime
   // lastVisitAt plus the site's returningVisitorDays; moves on with each

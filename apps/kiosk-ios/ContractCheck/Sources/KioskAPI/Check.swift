@@ -99,7 +99,8 @@ public enum Examples {
             fullName: "Sam Person",
             company: nil,
             phone: "0400 000 482",
-            photo: [0xFF, 0xD8, 0xFF, 0xE0]
+            photo: [0xFF, 0xD8, 0xFF, 0xE0],
+            photoStatus: .KEPT
         )
     )
 }
