@@ -2408,6 +2408,119 @@
           "jpeg"
         ],
         "additionalProperties": false
+      },
+      "KioskVisitorLookup": {
+        "type": "object",
+        "properties": {
+          "visitor": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "shortName": {
+                "type": "string",
+                "description": "First name and last initial, as \"Sam P.\", from the name they gave last time"
+              },
+              "phoneEnding": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The last three digits of the phone number they gave last time, or null if they gave none"
+              },
+              "lastVisitAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When they last signed in here, in UTC"
+              },
+              "lastHostName": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Who they came to see last time: a person as first name and last initial, or a department by name; null when the button told its own people"
+              }
+            },
+            "required": [
+              "shortName",
+              "phoneEnding",
+              "lastVisitAt",
+              "lastHostName"
+            ],
+            "description": "Null when this site doesn't know the email, or has stopped remembering it"
+          }
+        },
+        "required": [
+          "visitor"
+        ]
+      },
+      "KioskVisitorRequest": {
+        "type": "object",
+        "properties": {
+          "buttonId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "The button the visitor chose, from the configuration: one with returningVisitors on"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "description": "As the visitor typed it; case is ignored"
+          }
+        },
+        "required": [
+          "buttonId",
+          "email"
+        ],
+        "additionalProperties": false
+      },
+      "KioskReturningVisitor": {
+        "type": "object",
+        "properties": {
+          "visitor": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "fullName": {
+                "type": "string"
+              },
+              "company": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "phone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "photo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "contentEncoding": "base64",
+                "contentMediaType": "image/jpeg",
+                "description": "Their last photo, a JPEG in base64, to offer back with \"Use this photo\"; null when it has expired (or there is none), when the kiosk asks for a new one"
+              }
+            },
+            "required": [
+              "fullName",
+              "company",
+              "phone",
+              "photo"
+            ],
+            "description": "Null when this site doesn't know the email, or has stopped remembering it since the lookup"
+          }
+        },
+        "required": [
+          "visitor"
+        ]
       }
     },
     "parameters": {}
@@ -5268,6 +5381,202 @@
           },
           "413": {
             "description": "The request is over 6 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosk/visitors/lookup": {
+      "post": {
+        "operationId": "lookUpVisitor",
+        "summary": "Look a returning visitor up by email",
+        "description": "Gives only what the \"Is this you?\" screen shows: a shortened name, the phone's last three digits, the last visit and who it was to see. A visitor is remembered per site, for the site's returningVisitorDays after their last visit. Counts against the lookup limit (D72).",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{0,3}$",
+              "description": "The configuration version the app reads, from 1 to 1",
+              "example": "1"
+            },
+            "required": true,
+            "description": "The configuration version the app reads, from 1 to 1",
+            "name": "Kiosk-Config-Version",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskVisitorRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The visitor, or null when the site doesn't know them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KioskVisitorLookup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body isn't valid, the button isn't on the kiosk or doesn't remember visitors, or Kiosk-Config-Version is missing or not a version this server knows (see details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or one that names no paired device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The site hasn't been published yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosk/visitors/confirm": {
+      "post": {
+        "operationId": "confirmVisitor",
+        "summary": "A returning visitor's details, once they confirm it's them",
+        "description": "Their answers from last time, to fill in the button's questions, and their last photo while it's kept (D64). Counts against the lookup limit (D72).",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{0,3}$",
+              "description": "The configuration version the app reads, from 1 to 1",
+              "example": "1"
+            },
+            "required": true,
+            "description": "The configuration version the app reads, from 1 to 1",
+            "name": "Kiosk-Config-Version",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskVisitorRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The visitor, or null when the site doesn't know them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KioskReturningVisitor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body isn't valid, the button isn't on the kiosk or doesn't remember visitors, or Kiosk-Config-Version is missing or not a version this server knows (see details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or one that names no paired device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The site hasn't been published yet",
             "content": {
               "application/json": {
                 "schema": {

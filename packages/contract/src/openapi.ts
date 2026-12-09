@@ -37,6 +37,11 @@ import { Me } from "./schemas/me.js";
 import { Organisation } from "./schemas/organisation.js";
 import { PeopleQuery, PeopleSearchResult } from "./schemas/person.js";
 import {
+  KioskReturningVisitor,
+  KioskVisitorLookup,
+  KioskVisitorRequest,
+} from "./schemas/returning-visitor.js";
+import {
   KioskSignIn,
   KioskSignInRequest,
   SIGN_IN_BODY_LIMIT_BYTES,
@@ -919,6 +924,60 @@ export function buildOpenApiDocument(): OpenApiDocument {
         content: json(ErrorResponse),
       },
       ...kioskErrors,
+    },
+  });
+
+  // Returning visitors (D65): the lookup, then the details once confirmed.
+  const visitorErrors = {
+    400: {
+      description:
+        "The body isn't valid, the button isn't on the kiosk or doesn't remember visitors, or Kiosk-Config-Version is missing or not a version this server knows (see details)",
+      content: json(ErrorResponse),
+    },
+    404: {
+      description: "The site hasn't been published yet",
+      content: json(ErrorResponse),
+    },
+    ...kioskErrors,
+  };
+  registry.registerPath({
+    method: "post",
+    path: "/api/kiosk/visitors/lookup",
+    operationId: "lookUpVisitor",
+    summary: "Look a returning visitor up by email",
+    description:
+      "Gives only what the \"Is this you?\" screen shows: a shortened name, the phone's last three digits, the last visit and who it was to see. A visitor is remembered per site, for the site's returningVisitorDays after their last visit. Counts against the lookup limit (D72).",
+    security: deviceToken,
+    request: {
+      headers: versionHeader,
+      body: { required: true, content: json(KioskVisitorRequest) },
+    },
+    responses: {
+      200: {
+        description: "The visitor, or null when the site doesn't know them",
+        content: json(KioskVisitorLookup),
+      },
+      ...visitorErrors,
+    },
+  });
+  registry.registerPath({
+    method: "post",
+    path: "/api/kiosk/visitors/confirm",
+    operationId: "confirmVisitor",
+    summary: "A returning visitor's details, once they confirm it's them",
+    description:
+      "Their answers from last time, to fill in the button's questions, and their last photo while it's kept (D64). Counts against the lookup limit (D72).",
+    security: deviceToken,
+    request: {
+      headers: versionHeader,
+      body: { required: true, content: json(KioskVisitorRequest) },
+    },
+    responses: {
+      200: {
+        description: "The visitor, or null when the site doesn't know them",
+        content: json(KioskReturningVisitor),
+      },
+      ...visitorErrors,
     },
   });
 

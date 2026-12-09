@@ -1,3 +1,6 @@
+import Foundation
+import OpenAPIRuntime
+
 // The generated code is written beside this file, in Generated/ (not
 // committed). Naming the configuration here fails the build if the
 // contract stops describing it.
@@ -43,5 +46,33 @@ public enum Examples {
     public static let signIn = Components.Schemas.KioskSignIn(
         visitId: 42,
         hostName: "Alex Example"
+    )
+
+    // The API writes dates in UTC with milliseconds, so the app reads them
+    // with this transcoder (in the client's Configuration): the default
+    // one refuses them.
+    public static let dateTranscoder: any DateTranscoder = .iso8601WithFractionalSeconds
+
+    // "Is this you, Sam P.?" (E4, D65), and the lookup that finds nobody.
+    public static let visitorLookup = Components.Schemas.KioskVisitorLookup(
+        visitor: .init(
+            shortName: "Sam P.",
+            phoneEnding: "482",
+            lastVisitAt: try! dateTranscoder.decode("2026-11-12T03:04:05.678Z"),
+            lastHostName: "Alex E."
+        )
+    )
+    public static let visitorNotFound = Components.Schemas.KioskVisitorLookup(visitor: nil)
+    // When the example's date is, in milliseconds since 1970.
+    public static let lastVisitAtMilliseconds: Int64 = 1_794_452_645_678
+
+    // "Yes, that's me": the details, with the last photo's bytes (D64).
+    public static let returningVisitor = Components.Schemas.KioskReturningVisitor(
+        visitor: .init(
+            fullName: "Sam Person",
+            company: nil,
+            phone: "0400 000 482",
+            photo: [0xFF, 0xD8, 0xFF, 0xE0]
+        )
     )
 }

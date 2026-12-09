@@ -123,6 +123,11 @@ export {
   SIGN_IN_BODY_LIMIT_BYTES,
 } from "./schemas/sign-in.js";
 export {
+  KioskReturningVisitor,
+  KioskVisitorLookup,
+  KioskVisitorRequest,
+} from "./schemas/returning-visitor.js";
+export {
   SITE_BUTTONS_MAX,
   SITE_SETUP_FORMAT,
   SetupButton,

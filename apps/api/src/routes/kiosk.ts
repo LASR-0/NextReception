@@ -7,8 +7,11 @@ import {
   KioskConfigVersion,
   KioskPairing,
   KioskPairRequest,
+  KioskReturningVisitor,
   KioskSignIn,
   KioskSignInRequest,
+  KioskVisitorLookup,
+  KioskVisitorRequest,
   SIGN_IN_BODY_LIMIT_BYTES,
 } from "@nextreception/contract";
 import express, { type Request, Router } from "express";
@@ -26,6 +29,7 @@ import type { PairingGuard } from "../pairing-guard.js";
 import { parseBody } from "../parse-body.js";
 import { KIOSK_LIMITS, type RateLimiter, rateLimit } from "../rate-limit.js";
 import { sendValid } from "../respond.js";
+import { confirmVisitor, lookUpVisitor } from "../returning-visitors.js";
 import { signInVisitor } from "../sign-in.js";
 import { kioskLogoUrl, sendLogo } from "./organisation.js";
 
@@ -171,6 +175,36 @@ export function kioskRoutes({
       sendValid(res, KioskSignIn, answer, 201);
     },
   );
+
+  // Returning visitors (E4, D65): "Is this you?", then their details once
+  // they say yes. Both count against the lookup limit (D72), as each tries
+  // an email.
+  const lookupLimit = rateLimit(limiter, [KIOSK_LIMITS.lookup], (_req, res) =>
+    String(deviceOf(res).id),
+  );
+  router.post("/visitors/lookup", lookupLimit, async (req, res) => {
+    const version = configVersionOf(req);
+    const request = parseBody(KioskVisitorRequest, req.body);
+    const answer = await lookUpVisitor(
+      db,
+      deviceOf(res).siteId,
+      request,
+      version,
+    );
+    sendValid(res, KioskVisitorLookup, answer);
+  });
+  router.post("/visitors/confirm", lookupLimit, async (req, res) => {
+    const version = configVersionOf(req);
+    const request = parseBody(KioskVisitorRequest, req.body);
+    const answer = await confirmVisitor(
+      db,
+      filesDir,
+      deviceOf(res).siteId,
+      request,
+      version,
+    );
+    sendValid(res, KioskReturningVisitor, answer);
+  });
 
   // The organisation's logo, as the configuration's logoUrl names it.
   router.get("/logo", (_req, res, next) => {

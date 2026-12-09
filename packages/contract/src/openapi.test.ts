@@ -64,12 +64,15 @@ describe("the OpenAPI document", () => {
       "KioskPairing",
       "KioskPhoneAnswer",
       "KioskPhotoAnswer",
+      "KioskReturningVisitor",
       "KioskSignIn",
       "KioskSignInRequest",
       "KioskSignOutButton",
       "KioskSimpleField",
       "KioskSite",
       "KioskTextAnswer",
+      "KioskVisitorLookup",
+      "KioskVisitorRequest",
       "KioskYesNoAnswer",
       "Me",
       "Organisation",
@@ -270,6 +273,42 @@ describe("the OpenAPI document", () => {
       "429",
       "500",
     ]);
+  });
+
+  test("describes the returning-visitor lookup and confirmation, with the email in the body", () => {
+    for (const [path, response] of [
+      ["/api/kiosk/visitors/lookup", "KioskVisitorLookup"],
+      ["/api/kiosk/visitors/confirm", "KioskReturningVisitor"],
+    ] as const) {
+      const operation = doc.paths?.[path]?.post;
+      expect(operation?.security).toEqual([{ deviceToken: [] }]);
+      expect(operation?.parameters).toMatchObject([
+        { name: "Kiosk-Config-Version", in: "header", required: true },
+      ]);
+      expect(operation?.requestBody).toMatchObject({
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/KioskVisitorRequest" },
+          },
+        },
+      });
+      expect(operation?.responses?.["200"]).toMatchObject({
+        content: {
+          "application/json": {
+            schema: { $ref: `#/components/schemas/${response}` },
+          },
+        },
+      });
+      expect(Object.keys(operation?.responses ?? {}).sort()).toEqual([
+        "200",
+        "400",
+        "401",
+        "404",
+        "429",
+        "500",
+      ]);
+    }
   });
 
   test("describes the sign-in, with an answer for each question type", () => {

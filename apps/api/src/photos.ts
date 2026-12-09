@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { accessSync, constants, statSync } from "node:fs";
-import { unlink, writeFile } from "node:fs/promises";
+import { readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import { ConfigError } from "./config.js";
-import type { Database } from "./db.js";
+import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import { readNumberSetting } from "./settings.js";
@@ -183,6 +183,35 @@ export async function withStoredPhoto<T>(
     });
   } catch (error) {
     await removePhotoFile(filesDir, name);
+    throw error;
+  }
+}
+
+// A stored photo while it's kept (D64, D75): its row still short of its
+// deleteAfter and its file still there. Null otherwise, which the kiosk
+// calls expired: past its time but not yet deleted by brief 7's job, or
+// lost with a restore, as photos aren't backed up.
+export async function keptPhoto(
+  client: DatabaseClient,
+  filesDir: string,
+  fileId: number | null,
+  now = new Date(),
+): Promise<{ id: number; jpeg: Buffer } | null> {
+  if (fileId === null) return null;
+  const file = await client.storedFile.findUnique({
+    where: { id: fileId },
+    select: { kind: true, path: true, deleteAfter: true },
+  });
+  if (
+    file?.kind !== "VISITOR_PHOTO" ||
+    (file.deleteAfter !== null && file.deleteAfter.getTime() <= now.getTime())
+  ) {
+    return null;
+  }
+  try {
+    return { id: fileId, jpeg: await readFile(join(filesDir, file.path)) };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
 }

@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, unlinkSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -7,9 +7,12 @@ import { join } from "node:path";
 import {
   Button,
   DevicePairingCode,
+  ErrorResponse,
   KioskConfig,
   KioskPairing,
+  KioskReturningVisitor,
   KioskSignIn,
+  KioskVisitorLookup,
   type SaveButtonRequest,
 } from "@nextreception/contract";
 import sharp from "sharp";
@@ -19,7 +22,8 @@ import type { Config } from "../config.js";
 import type { Database } from "../db.js";
 import { createLogger } from "../logger.js";
 import { createPairingGuard } from "../pairing-guard.js";
-import { RateLimiter } from "../rate-limit.js";
+import { KIOSK_LIMITS, RateLimiter } from "../rate-limit.js";
+import { shortName } from "../returning-visitors.js";
 import { seedSettings } from "../settings.js";
 import { NEW_SITE_DEFAULTS } from "../sites.js";
 import {
@@ -81,8 +85,10 @@ let siteId: number;
 let otherSiteId: number;
 let alex: number;
 let jo: number;
-// A button that remembers visitors, one that doesn't, and the other site's.
-const buttons = { returning: 0, plain: 0, other: 0 };
+// Buttons that remember visitors (one asking for a host), one that
+// doesn't, and the other site's.
+const buttons = { returning: 0, checkIn: 0, plain: 0, other: 0 };
+let departmentId: number;
 let token: string;
 let otherToken: string;
 const kiosks = new Map<string, KioskConfig>();
@@ -148,7 +154,8 @@ async function addButton(
   button: Pick<
     SaveButtonRequest,
     "internalName" | "label" | "returningVisitors" | "fields"
-  >,
+  > &
+    Partial<Pick<SaveButtonRequest, "type" | "hostScope">>,
   recipient: number,
 ): Promise<number> {
   const response = await asAdmin(
@@ -164,7 +171,13 @@ async function addButton(
       thanksBody: "Take a seat.",
       deliveryDirections: null,
       couriers: [],
-      recipients: [{ personId: recipient, role: "RECIPIENT" }],
+      // A check-in button tells its fallback group only.
+      recipients: [
+        {
+          personId: recipient,
+          role: button.type === "CHECK_IN" ? "FALLBACK" : "RECIPIENT",
+        },
+      ],
       ...button,
     },
   );
@@ -215,6 +228,12 @@ function answers(
     company?: string;
     phone?: string;
     photo?: string;
+    host?:
+      | { kind: "PERSON"; personId: number }
+      | {
+          kind: "DEPARTMENT";
+          departmentId: number;
+        };
   },
 ) {
   const all = [
@@ -251,6 +270,9 @@ function answers(
           fieldId: fieldId(buttonId, "PHOTO"),
           jpeg: given.photo,
         },
+    given.host === undefined
+      ? null
+      : { type: "HOST", fieldId: fieldId(buttonId, "HOST"), host: given.host },
   ];
   return all.filter((answer) => answer !== null);
 }
@@ -305,7 +327,7 @@ beforeAll(async () => {
   siteId = await site(north.id, "Example North");
   otherSiteId = await site(south.id, "Example South");
 
-  const departmentId = (
+  departmentId = (
     await db.department.create({
       data: {
         hrtId: 10,
@@ -375,6 +397,23 @@ beforeAll(async () => {
       label: "Visiting",
       returningVisitors: true,
       fields: remembering,
+    },
+    alex,
+  );
+  buttons.checkIn = await addButton(
+    siteId,
+    {
+      type: "CHECK_IN",
+      hostScope: "BOTH",
+      internalName: "Meetings",
+      label: "Here for a meeting",
+      returningVisitors: true,
+      fields: [
+        question("EMAIL", "Your email"),
+        question("FULL_NAME", "Your full name", true),
+        question("PHONE", "Your mobile"),
+        question("HOST", "Who are you here to see?", true),
+      ],
     },
     alex,
   );
@@ -563,5 +602,217 @@ describe("the returning-visitor record at sign-in (D64)", () => {
     expect(
       (await visitorAt(siteId, "days@example.com"))?.deleteAfter.getTime(),
     ).toBe(published.signedInAt.getTime() + 30 * DAY_MS);
+  });
+});
+
+// The lookup and the confirmation, from this site's iPad unless another
+// token is given. Each moves the limiter's clock on a minute unless held.
+const ask = (
+  step: "lookup" | "confirm",
+  body: Record<string, unknown>,
+  { deviceToken = token, holdClock = false } = {},
+) => {
+  if (!holdClock) limiterNow += 60_000;
+  return viaCaddy("POST", `/api/kiosk/visitors/${step}`, {
+    body,
+    headers: kioskHeaders(deviceToken),
+  });
+};
+async function lookedUp(email: string, buttonId = buttons.returning) {
+  const response = await ask("lookup", { buttonId, email });
+  expect(response.status).toBe(200);
+  return KioskVisitorLookup.parse(await response.json()).visitor;
+}
+async function confirmed(email: string, buttonId = buttons.returning) {
+  const response = await ask("confirm", { buttonId, email });
+  expect(response.status).toBe(200);
+  return KioskReturningVisitor.parse(await response.json()).visitor;
+}
+
+describe("shortName", () => {
+  test("gives the first word and the last word's initial", () => {
+    expect(shortName("Sam Visitor")).toBe("Sam V.");
+    expect(shortName("  robin  van der berg ")).toBe("robin B.");
+    expect(shortName("Zoë Ångström")).toBe("Zoë Å.");
+    expect(shortName("Cher")).toBe("Cher");
+  });
+});
+
+describe("POST /api/kiosk/visitors/lookup (D65)", () => {
+  test("shows only the shortened name, the phone's last digits, the last visit and its host", async () => {
+    await signedIn(buttons.checkIn, {
+      email: "lookup@example.com",
+      name: "Sam Lookup Person",
+      phone: "+61 400 123 482",
+      host: { kind: "DEPARTMENT", departmentId },
+    });
+    const last = await signedIn(buttons.checkIn, {
+      email: "lookup@example.com",
+      name: "Sam Lookup Person",
+      phone: "+61 400 123 482",
+      host: { kind: "PERSON", personId: alex },
+    });
+    const response = await ask("lookup", {
+      buttonId: buttons.checkIn,
+      email: "  LOOKUP@example.com",
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    // Exactly these, and nothing else.
+    expect(await response.json()).toEqual({
+      visitor: {
+        shortName: "Sam P.",
+        phoneEnding: "482",
+        lastVisitAt: last.signedInAt.toISOString(),
+        lastHostName: "Alex E.",
+      },
+    });
+  });
+
+  test("names a department in full, and no host for a button that tells its own people", async () => {
+    await signedIn(buttons.checkIn, {
+      email: "department@example.com",
+      host: { kind: "DEPARTMENT", departmentId },
+    });
+    expect(await lookedUp("department@example.com")).toMatchObject({
+      lastHostName: "Engineering",
+      phoneEnding: null,
+    });
+    await signedIn(buttons.returning, { email: "department@example.com" });
+    expect((await lookedUp("department@example.com"))?.lastHostName).toBeNull();
+  });
+
+  test("finds nobody for an email the site doesn't know, another site's visitor, or one no longer remembered", async () => {
+    expect(await lookedUp("nobody@example.com")).toBeNull();
+    await signedIn(
+      buttons.other,
+      { email: "south-only@example.com" },
+      otherToken,
+    );
+    expect(await lookedUp("south-only@example.com")).toBeNull();
+    expect(await confirmed("south-only@example.com")).toBeNull();
+
+    const visit = await signedIn(buttons.returning, {
+      email: "forgotten@example.com",
+    });
+    await db.visitor.update({
+      where: { id: visit.visitorId ?? 0 },
+      data: { deleteAfter: new Date(Date.now() - 1000) },
+    });
+    expect(await lookedUp("forgotten@example.com")).toBeNull();
+    expect(await confirmed("forgotten@example.com")).toBeNull();
+  });
+
+  test("is refused for a button that doesn't remember visitors, or isn't on the kiosk", async () => {
+    for (const [buttonId, rule] of [
+      [buttons.plain, "returning_visitors_off"],
+      [buttons.other, "button_not_found"],
+      [999_999, "button_not_found"],
+    ] as const) {
+      for (const step of ["lookup", "confirm"] as const) {
+        const response = await ask(step, {
+          buttonId,
+          email: "again@example.com",
+        });
+        expect(response.status).toBe(400);
+        expect(
+          ErrorResponse.parse(await response.json()).error.details,
+        ).toEqual([{ path: "buttonId", rule }]);
+      }
+    }
+    const notEmail = await ask("lookup", {
+      buttonId: buttons.returning,
+      email: "not an email",
+    });
+    expect(notEmail.status).toBe(400);
+  });
+
+  test("shares D72's lookup limit with the confirmation: 10 a minute per iPad", async () => {
+    limiterNow += 60_000;
+    for (let i = 0; i < 5; i += 1) {
+      const body = { buttonId: buttons.returning, email: "again@example.com" };
+      expect((await ask("lookup", body, { holdClock: true })).status).toBe(200);
+      expect((await ask("confirm", body, { holdClock: true })).status).toBe(
+        200,
+      );
+    }
+    expect(KIOSK_LIMITS.lookup.limit).toBe(10);
+    const over = await ask(
+      "lookup",
+      { buttonId: buttons.returning, email: "again@example.com" },
+      { holdClock: true },
+    );
+    expect(over.status).toBe(429);
+    // Another iPad has its own.
+    const other = await ask(
+      "lookup",
+      { buttonId: buttons.other, email: "again@example.com" },
+      { deviceToken: otherToken, holdClock: true },
+    );
+    expect(other.status).toBe(200);
+  });
+});
+
+describe("POST /api/kiosk/visitors/confirm (D64, D65)", () => {
+  test("gives the details from last time, with the photo while it's kept", async () => {
+    const visit = await signedIn(buttons.returning, {
+      email: "confirm@example.com",
+      name: "Jamie Confirm",
+      company: "Example Pty Ltd",
+      phone: "0400 000 444",
+      photo,
+    });
+    const visitor = await confirmed("Confirm@Example.com");
+    expect(visitor).toEqual({
+      fullName: "Jamie Confirm",
+      company: "Example Pty Ltd",
+      phone: "0400 000 444",
+      photo: expect.any(String) as string,
+    });
+    // The server's own re-encoding, as stored.
+    const stored = await db.storedFile.findUniqueOrThrow({
+      where: { id: visit.photoFileId ?? 0 },
+    });
+    expect(Buffer.from(visitor?.photo ?? "", "base64")).toEqual(
+      readFileSync(join(config.filesDir, stored.path)),
+    );
+  });
+
+  test("gives no photo once it has expired, or its file is gone, or there's none", async () => {
+    const expired = await signedIn(buttons.returning, {
+      email: "expired@example.com",
+      photo,
+    });
+    await db.storedFile.update({
+      where: { id: expired.photoFileId ?? 0 },
+      data: { deleteAfter: new Date(Date.now() - 1000) },
+    });
+    expect((await confirmed("expired@example.com"))?.photo).toBeNull();
+
+    const lost = await signedIn(buttons.returning, {
+      email: "lost@example.com",
+      photo,
+    });
+    const file = await db.storedFile.findUniqueOrThrow({
+      where: { id: lost.photoFileId ?? 0 },
+    });
+    // Lost in a restore: photos aren't backed up (D75).
+    unlinkSync(join(config.filesDir, file.path));
+    expect((await confirmed("lost@example.com"))?.photo).toBeNull();
+
+    await signedIn(buttons.returning, { email: "no-photo@example.com" });
+    expect(await confirmed("no-photo@example.com")).toMatchObject({
+      photo: null,
+      fullName: "Sam Visitor",
+    });
+  });
+
+  test("logs nothing the visitor typed", async () => {
+    logLines.length = 0;
+    await lookedUp("quiet.visitor@example.com");
+    await confirmed("again@example.com");
+    const logged = logLines.join("\n");
+    expect(logged).not.toContain("quiet.visitor");
+    expect(logged).not.toContain("again@example.com");
   });
 });

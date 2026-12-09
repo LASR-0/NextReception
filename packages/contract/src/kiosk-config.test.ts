@@ -310,8 +310,10 @@ describe("the version list (D57)", () => {
   });
 
   test("has no property for an internal name, recipient or email", () => {
+    // What the kiosk is given. What it sends is what the visitor typed, as
+    // the email a returning visitor is looked up by.
     const properties = Object.entries(schemas)
-      .filter(([name]) => name.startsWith("Kiosk"))
+      .filter(([name]) => name.startsWith("Kiosk") && !name.endsWith("Request"))
       .flatMap(([, schema]) => Object.keys(schema.properties ?? {}));
     expect(properties).toContain("label");
     expect(

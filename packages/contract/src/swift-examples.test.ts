@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { KioskSignIn, KioskSignInRequest } from "./index.js";
+import {
+  KioskReturningVisitor,
+  KioskSignIn,
+  KioskSignInRequest,
+  KioskVisitorLookup,
+} from "./index.js";
 
 // The JSON the Swift contract check builds with the generated types (brief
 // 3, lead 4): apps/kiosk-ios/ContractCheck/Examples. The Swift side checks
@@ -34,5 +39,29 @@ describe("the Swift client's examples", () => {
   test("the sign-in's answer is one the API gives", () => {
     const answer = example("sign-in-response.json");
     expect(KioskSignIn.parse(answer)).toEqual(answer);
+  });
+
+  test("the returning-visitor lookup and confirmation are ones the API gives", () => {
+    for (const file of [
+      "visitor-lookup-response.json",
+      "visitor-lookup-not-found.json",
+    ]) {
+      const lookup = example(file);
+      expect(KioskVisitorLookup.parse(lookup)).toEqual(lookup);
+    }
+    // The API writes dates as toISOString() does, with milliseconds.
+    const { visitor } = KioskVisitorLookup.parse(
+      example("visitor-lookup-response.json"),
+    );
+    expect(visitor?.lastVisitAt).toBe(
+      new Date(1_794_452_645_678).toISOString(),
+    );
+
+    const confirmed = example("returning-visitor-response.json");
+    const parsed = KioskReturningVisitor.parse(confirmed);
+    expect(parsed).toEqual(confirmed);
+    expect(Buffer.from(parsed.visitor?.photo ?? "", "base64")).toEqual(
+      Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    );
   });
 });

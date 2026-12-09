@@ -24,7 +24,10 @@ let package = Package(
         // Runs the generated types against Examples/ (brief 3, lead 4).
         .executableTarget(
             name: "ContractRun",
-            dependencies: ["KioskAPI"],
+            dependencies: [
+                "KioskAPI",
+                .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
+            ],
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
     ]
