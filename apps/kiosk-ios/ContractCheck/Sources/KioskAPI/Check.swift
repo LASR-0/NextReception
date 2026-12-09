@@ -28,9 +28,12 @@ public enum Examples {
             .DATE(.init(_type: .DATE, fieldId: 10, value: "2026-11-30")),
             .COURIER(.init(_type: .COURIER, fieldId: 11, courierId: 3)),
             .HOST(.init(_type: .HOST, fieldId: 12, host: .DEPARTMENT(.init(kind: .DEPARTMENT, departmentId: 4)))),
-            // The photo's bytes (E3, D63), base64 in the JSON: here only a
-            // JPEG's first four, so the check sees them decoded exactly.
-            .PHOTO(.init(_type: .PHOTO, fieldId: 13, jpeg: [0xFF, 0xD8, 0xFF, 0xE0])),
+            // A photo just taken (E3, D63), its bytes base64 in the JSON:
+            // here only a JPEG's first four, so the check sees them decoded
+            // exactly. A real sign-in has one photo answer or none.
+            .PHOTO(.init(_type: .PHOTO, fieldId: 13, photo: .TAKEN(.init(kind: .TAKEN, jpeg: [0xFF, 0xD8, 0xFF, 0xE0])))),
+            // A returning visitor's kept photo ("Use this photo", E4).
+            .PHOTO(.init(_type: .PHOTO, fieldId: 14, photo: .KEPT(.init(kind: .KEPT)))),
         ]
     )
 

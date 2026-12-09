@@ -209,9 +209,15 @@ describe("KioskAnswer", () => {
     );
   });
 
-  test("takes a photo as a string, checked by the API, and refuses fields an answer doesn't list", () => {
+  test("takes a photo just taken, as a string checked by the API, or the one kept, and refuses fields an answer doesn't list", () => {
+    const photo = (pick: unknown) =>
+      parse({ type: "PHOTO", fieldId: 1, photo: pick }).success;
+    expect(photo({ kind: "TAKEN", jpeg: "/9j/4AAQ" })).toBe(true);
+    expect(photo({ kind: "KEPT" })).toBe(true);
+    expect(photo({ kind: "KEPT", jpeg: "/9j/4AAQ" })).toBe(false);
+    expect(photo({ kind: "TAKEN" })).toBe(false);
     expect(parse({ type: "PHOTO", fieldId: 1, jpeg: "/9j/4AAQ" }).success).toBe(
-      true,
+      false,
     );
     expect(parse({ type: "PHOTO", fieldId: 1 }).success).toBe(false);
     expect(

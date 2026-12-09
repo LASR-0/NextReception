@@ -13,7 +13,12 @@ import { HttpError } from "./errors.js";
 import type { FieldType, Prisma } from "./generated/prisma/client.js";
 import { buildKioskConfig } from "./kiosk-config.js";
 import { type Problem, pathText, refusal } from "./parse-body.js";
-import { decodePhoto, reencodePhoto, withStoredPhoto } from "./photos.js";
+import {
+  decodePhoto,
+  keptPhoto,
+  reencodePhoto,
+  withStoredPhoto,
+} from "./photos.js";
 import {
   NOT_PUBLISHED,
   publishedKioskSetup,
@@ -410,6 +415,49 @@ async function rememberVisitor(
   return known.id;
 }
 
+// A returning visitor's photo from last time, when the sign-in asks to use
+// it ("Use this photo", D64): the one the confirmation gave for the email
+// answered, while it's still kept. Its retention runs from when it was
+// taken, however often it's used. Refused when the button doesn't remember
+// visitors, no email was given, or the photo has gone, so the kiosk asks
+// for a new one. Null when the sign-in doesn't ask for it.
+async function keptPhotoId(
+  tx: DatabaseClient,
+  filesDir: string,
+  siteId: number,
+  request: KioskSignInRequest,
+  checked: Checked,
+  now: Date,
+): Promise<number | null> {
+  const at = request.answers.findIndex(
+    (a) => a.type === "PHOTO" && a.photo.kind === "KEPT",
+  );
+  if (at < 0) return null;
+  const email = checked.answers.find((a) => a.answer.type === "EMAIL")?.answer;
+  const visitor =
+    checked.button.returningVisitors && email?.type === "EMAIL"
+      ? await tx.visitor.findFirst({
+          where: { siteId, email: email.value, deleteAfter: { gt: now } },
+          select: { lastPhotoFileId: true },
+        })
+      : null;
+  const photo =
+    visitor === null
+      ? null
+      : await keptPhoto(tx, filesDir, visitor.lastPhotoFileId, now);
+  if (photo === null) {
+    throw refusal([
+      {
+        path: pathText(["answers", at, "photo"]),
+        rule: "photo_expired",
+        sentence:
+          "We have your details from your last visit, but your photo has expired. Please take another.",
+      },
+    ]);
+  }
+  return photo.id;
+}
+
 const toAnswer = (visit: {
   id: number;
   hostName: string | null;
@@ -464,17 +512,25 @@ export async function signInVisitor(
 ): Promise<KioskSignIn> {
   const photoAt = request.answers.findIndex((a) => a.type === "PHOTO");
   const photo = request.answers[photoAt];
-  if (photo?.type !== "PHOTO") {
+  if (photo?.type !== "PHOTO" || photo.photo.kind === "KEPT") {
     return db.$transaction(async (tx) => {
-      const { answer } = await signIn(tx, device, request, version, null, now);
+      const { answer } = await signIn(
+        tx,
+        filesDir,
+        device,
+        request,
+        version,
+        null,
+        now,
+      );
       return answer;
     });
   }
 
   const earlier = await earlierSignIn(db, device.id, request.signInKey);
   if (earlier !== null) return earlier;
-  const path = `answers[${String(photoAt)}].jpeg`;
-  const jpeg = await reencodePhoto(decodePhoto(photo.jpeg, path), path);
+  const path = `answers[${String(photoAt)}].photo.jpeg`;
+  const jpeg = await reencodePhoto(decodePhoto(photo.photo.jpeg, path), path);
   try {
     return await withStoredPhoto(
       db,
@@ -483,6 +539,7 @@ export async function signInVisitor(
       async (tx, photoFileId) => {
         const result = await signIn(
           tx,
+          filesDir,
           device,
           request,
           version,
@@ -501,14 +558,16 @@ export async function signInVisitor(
   }
 }
 
-// One sign-in, within the caller's transaction, with the photo already
-// stored when it has one. `repeated` when the key was used before.
+// One sign-in, within the caller's transaction, with a photo just taken
+// already stored. A returning visitor's kept photo is found here, once the
+// sign-in is checked. `repeated` when the key was used before.
 async function signIn(
   tx: DatabaseClient,
+  filesDir: string,
   device: Device,
   request: KioskSignInRequest,
   version: number,
-  photoFileId: number | null,
+  takenPhotoId: number | null,
   now: Date,
 ): Promise<{ answer: KioskSignIn; repeated: boolean }> {
   const earlier = await earlierSignIn(tx, device.id, request.signInKey);
@@ -531,6 +590,9 @@ async function signIn(
 
   const answerOf = (type: FieldType) =>
     checked.answers.find((a) => a.answer.type === type)?.answer;
+  const photoFileId =
+    takenPhotoId ??
+    (await keptPhotoId(tx, filesDir, device.siteId, request, checked, now));
   const name = answerOf("FULL_NAME");
   const company = answerOf("COMPANY");
   const isDelivery = button.type === "DELIVERY";

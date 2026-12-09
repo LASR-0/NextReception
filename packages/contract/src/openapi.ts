@@ -899,7 +899,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     operationId: "signIn",
     summary: "Sign a visitor in, or record a delivery",
     description:
-      "Checked against the site's published setup, for the version in Kiosk-Config-Version (D57): the button is on it, each answer is to one of its questions and suits it, every required question is answered, and the host and courier are ones it offers. A photo comes in the same request (D63) and is refused if it isn't a JPEG or is too large; a sign-in refused for any reason saves nothing. A delivery is signed out as it's made. Sent again with the same signInKey, it gives the first sign-in's answer and makes no second visit (D76).",
+      "Checked against the site's published setup, for the version in Kiosk-Config-Version (D57): the button is on it, each answer is to one of its questions and suits it, every required question is answered, and the host and courier are ones it offers. A photo just taken comes in the same request (D63) and is refused if it isn't a JPEG or is too large; a returning visitor can use the one kept from last time instead (D64), refused as photo_expired once it's gone. A sign-in refused for any reason saves nothing. A delivery is signed out as it's made. Sent again with the same signInKey, it gives the first sign-in's answer and makes no second visit (D76).",
     security: deviceToken,
     request: {
       headers: versionHeader,

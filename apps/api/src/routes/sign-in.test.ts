@@ -1354,7 +1354,11 @@ describe("a sign-in with a photo (D63)", () => {
         fieldId: fieldId(buttons.photo, "FULL_NAME"),
         value: "Sam Visitor",
       },
-      { type: "PHOTO", fieldId: fieldId(buttons.photo, "PHOTO"), jpeg },
+      {
+        type: "PHOTO",
+        fieldId: fieldId(buttons.photo, "PHOTO"),
+        photo: { kind: "TAKEN", jpeg },
+      },
       ...more,
     ],
   });
@@ -1409,17 +1413,17 @@ describe("a sign-in with a photo (D63)", () => {
         .png()
         .toBuffer()
     ).toString("base64");
-    await refused(withPhoto(png), "photo_not_jpeg", "answers[1].jpeg");
+    await refused(withPhoto(png), "photo_not_jpeg", "answers[1].photo.jpeg");
     await refused(
       withPhoto("not base64!"),
       "photo_not_base64",
-      "answers[1].jpeg",
+      "answers[1].photo.jpeg",
     );
     // Over 4 MB once decoded, though within the route's limit.
     await refused(
       withPhoto("A".repeat(Math.ceil((4 * 1024 * 1024) / 3) * 4 + 4)),
       "photo_too_large",
-      "answers[1].jpeg",
+      "answers[1].photo.jpeg",
     );
   });
 

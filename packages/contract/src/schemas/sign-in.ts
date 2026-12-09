@@ -204,19 +204,42 @@ export const KioskCourierAnswer = z
   })
   .meta({ id: "KioskCourierAnswer" });
 
-// The visitor's photo, taken at the kiosk (D63): a JPEG, at most 4 MB,
-// base64 with padding. The API checks it, then keeps only its own
-// re-encoding, with no metadata, at most 800 px on the longer side.
-export const KioskPhotoAnswer = z
+// The visitor's photo (D63, D64): one just taken at the kiosk, or a
+// returning visitor's photo from last time, as "Use this photo" chose it.
+export const KioskPhotoTaken = z
   .strictObject({
-    type: z.literal("PHOTO"),
-    fieldId,
+    kind: z.literal("TAKEN"),
+    // A JPEG, at most 4 MB, base64 with padding. The API checks it, then
+    // keeps only its own re-encoding, with no metadata, at most 800 px on
+    // the longer side.
     jpeg: z.string().meta({
       contentEncoding: "base64",
       contentMediaType: "image/jpeg",
       description:
         "The JPEG, base64 with padding: send one at most 1600 px on its longer side",
     }),
+  })
+  .meta({ id: "KioskPhotoTaken" });
+
+export const KioskPhotoKept = z
+  .strictObject({
+    kind: z.literal("KEPT"),
+  })
+  .meta({
+    id: "KioskPhotoKept",
+    description:
+      "The returning visitor's photo from last time, as the confirmation gave it, found by the sign-in's email answer. Refused as photo_expired once it's no longer kept: the kiosk then asks for a new one",
+  });
+
+export const KioskPhotoPick = z
+  .discriminatedUnion("kind", [KioskPhotoTaken, KioskPhotoKept])
+  .meta({ id: "KioskPhotoPick" });
+
+export const KioskPhotoAnswer = z
+  .strictObject({
+    type: z.literal("PHOTO"),
+    fieldId,
+    photo: KioskPhotoPick,
   })
   .meta({ id: "KioskPhotoAnswer" });
 

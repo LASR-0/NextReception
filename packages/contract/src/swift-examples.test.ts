@@ -30,9 +30,13 @@ describe("the Swift client's examples", () => {
     expect(parsed).toEqual(request);
     // The photo's base64 holds the bytes Check.swift gives it: a JPEG's
     // first four.
-    const photo = parsed.answers.find((a) => a.type === "PHOTO");
+    const photo = parsed.answers.find(
+      (a) => a.type === "PHOTO" && a.photo.kind === "TAKEN",
+    );
     expect(
-      photo?.type === "PHOTO" && Buffer.from(photo.jpeg, "base64"),
+      photo?.type === "PHOTO" &&
+        photo.photo.kind === "TAKEN" &&
+        Buffer.from(photo.photo.jpeg, "base64"),
     ).toEqual(Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
   });
 

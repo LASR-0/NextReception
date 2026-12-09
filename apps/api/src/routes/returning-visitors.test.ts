@@ -227,6 +227,7 @@ function answers(
     name?: string;
     company?: string;
     phone?: string;
+    // A photo just taken, in base64, or "KEPT" for the one from last time.
     photo?: string;
     host?:
       | { kind: "PERSON"; personId: number }
@@ -268,7 +269,10 @@ function answers(
       : {
           type: "PHOTO",
           fieldId: fieldId(buttonId, "PHOTO"),
-          jpeg: given.photo,
+          photo:
+            given.photo === "KEPT"
+              ? { kind: "KEPT" }
+              : { kind: "TAKEN", jpeg: given.photo },
         },
     given.host === undefined
       ? null
@@ -426,6 +430,7 @@ beforeAll(async () => {
       fields: [
         question("FULL_NAME", "Your full name", true),
         question("EMAIL", "Your email"),
+        question("PHOTO", "Your photo"),
       ],
     },
     alex,
@@ -814,5 +819,107 @@ describe("POST /api/kiosk/visitors/confirm (D64, D65)", () => {
     const logged = logLines.join("\n");
     expect(logged).not.toContain("quiet.visitor");
     expect(logged).not.toContain("again@example.com");
+  });
+});
+
+describe('"Use this photo": the kept photo in a sign-in (D64)', () => {
+  test("is the visit's photo, the same file, with its retention running from when it was taken", async () => {
+    const first = await signedIn(buttons.returning, {
+      email: "reuse@example.com",
+      photo,
+    });
+    const taken = await db.storedFile.findUniqueOrThrow({
+      where: { id: first.photoFileId ?? 0 },
+    });
+    const files = await db.storedFile.count();
+
+    const again = await signedIn(buttons.returning, {
+      email: "Reuse@Example.com",
+      photo: "KEPT",
+    });
+    expect(again.photoFileId).toBe(first.photoFileId);
+    expect(await db.storedFile.count()).toBe(files);
+    expect(
+      await db.storedFile.findUniqueOrThrow({ where: { id: taken.id } }),
+    ).toEqual(taken);
+    expect(
+      (await visitorAt(siteId, "reuse@example.com"))?.lastPhotoFileId,
+    ).toBe(taken.id);
+  });
+
+  // Refused at the photo answer, so the kiosk asks for a new one, with
+  // nothing saved.
+  async function refusedKept(
+    buttonId: number,
+    given: Parameters<typeof answers>[1],
+  ) {
+    const body = answers(buttonId, { ...given, photo: "KEPT" });
+    const before = await db.visit.count();
+    limiterNow += 60_000;
+    const response = await viaCaddy("POST", "/api/kiosk/sign-in", {
+      body: { signInKey: newKey(), buttonId, answers: body },
+      headers: kioskHeaders(token),
+    });
+    expect(response.status).toBe(400);
+    const { error } = ErrorResponse.parse(await response.json());
+    expect(error.details).toEqual([
+      {
+        path: `answers[${String(body.findIndex((a) => a.type === "PHOTO"))}].photo`,
+        rule: "photo_expired",
+      },
+    ]);
+    expect(await db.visit.count()).toBe(before);
+  }
+
+  test("is refused once the photo has expired, or its file is gone", async () => {
+    const expired = await signedIn(buttons.returning, {
+      email: "kept-expired@example.com",
+      photo,
+    });
+    await db.storedFile.update({
+      where: { id: expired.photoFileId ?? 0 },
+      data: { deleteAfter: new Date(Date.now() - 1000) },
+    });
+    await refusedKept(buttons.returning, {
+      email: "kept-expired@example.com",
+    });
+
+    const lost = await signedIn(buttons.returning, {
+      email: "kept-lost@example.com",
+      photo,
+    });
+    const file = await db.storedFile.findUniqueOrThrow({
+      where: { id: lost.photoFileId ?? 0 },
+    });
+    unlinkSync(join(config.filesDir, file.path));
+    await refusedKept(buttons.returning, { email: "kept-lost@example.com" });
+  });
+
+  test("is refused with no photo kept for the email, no email, or a button that doesn't remember visitors", async () => {
+    await signedIn(buttons.returning, { email: "kept-none@example.com" });
+    await refusedKept(buttons.returning, { email: "kept-none@example.com" });
+    await refusedKept(buttons.returning, { email: "kept-unknown@example.com" });
+    await refusedKept(buttons.returning, {});
+
+    // Known, with a photo, but this button doesn't look anyone up.
+    await signedIn(buttons.returning, {
+      email: "kept-plain@example.com",
+      photo,
+    });
+    await refusedKept(buttons.plain, { email: "kept-plain@example.com" });
+    // Nor does another site's.
+    const south = answers(buttons.other, {
+      email: "kept-plain@example.com",
+      photo: "KEPT",
+    });
+    limiterNow += 60_000;
+    const response = await viaCaddy("POST", "/api/kiosk/sign-in", {
+      body: { signInKey: newKey(), buttonId: buttons.other, answers: south },
+      headers: kioskHeaders(otherToken),
+    });
+    expect(response.status).toBe(400);
+    expect(
+      ErrorResponse.parse(await response.json()).error.details?.[0]?.rule,
+    ).toBe("photo_expired");
   });
 });
