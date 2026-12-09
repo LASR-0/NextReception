@@ -2015,12 +2015,17 @@
             "minimum": 2,
             "maximum": 60,
             "description": "A kiosk iPad counts as online while it has checked in within this many minutes; it checks in about once a minute"
+          },
+          "showJobTitles": {
+            "type": "boolean",
+            "description": "Whether the kiosk's host search shows each person's job title from HRT, under their name"
           }
         },
         "required": [
           "visitRetentionDays",
           "photoRetentionDays",
-          "deviceOnlineMinutes"
+          "deviceOnlineMinutes",
+          "showJobTitles"
         ]
       },
       "UpdateSettingsRequest": {
@@ -2043,6 +2048,10 @@
             "minimum": 2,
             "maximum": 60,
             "description": "A kiosk iPad counts as online while it has checked in within this many minutes; it checks in about once a minute"
+          },
+          "showJobTitles": {
+            "type": "boolean",
+            "description": "Whether the kiosk's host search shows each person's job title from HRT, under their name"
           }
         },
         "additionalProperties": false

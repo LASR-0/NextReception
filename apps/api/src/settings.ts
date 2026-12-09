@@ -132,6 +132,13 @@ const wholeNumber = (
         .transform(String),
     );
 
+// On or off, stored as "true" or "false".
+const onOff = (key: string) =>
+  z
+    .string()
+    .transform((value) => value.trim().toLowerCase())
+    .pipe(z.enum(["true", "false"], `${key} must be true or false`));
+
 // Australia's states and territories, as HRT abbreviates them.
 const AUSTRALIAN_STATE_TIME_ZONES = JSON.stringify({
   ACT: "Australia/Sydney",
@@ -186,6 +193,12 @@ export const SETTINGS = {
       SETTING_LIMITS.deviceOnlineMinutes,
     ),
     defaultValue: "3",
+  },
+  KIOSK_SHOW_JOB_TITLES: {
+    description:
+      "Whether the kiosk's host search shows each person's job title from HRT, under their name.",
+    schema: onOff("KIOSK_SHOW_JOB_TITLES"),
+    defaultValue: "true",
   },
   HRT_LAST_SYNC_SUCCEEDED_AT: {
     description:
@@ -319,6 +332,14 @@ export async function readNumberSetting(
     "VISIT_RETENTION_DAYS" | "PHOTO_RETENTION_DAYS" | "DEVICE_ONLINE_MINUTES",
 ): Promise<number> {
   return Number(await readSetting(db, key));
+}
+
+// An on-or-off setting, as a boolean.
+export async function readOnOffSetting(
+  db: DatabaseClient,
+  key: "KIOSK_SHOW_JOB_TITLES",
+): Promise<boolean> {
+  return (await readSetting(db, key)) === "true";
 }
 
 // The state-to-time-zone map, for the sync. A state is looked up in

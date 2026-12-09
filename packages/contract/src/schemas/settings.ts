@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 // The settings admins can change in the dashboard (brief 3, F1): the
-// retention periods (D64, D74) and when an iPad counts as online (D77).
+// retention periods (D64, D74), when an iPad counts as online (D77), and
+// whether the kiosk's host search shows job titles (D78, lead 6).
 // The rest of the Setting table (the email domain, the states' time zones)
 // is filled from the environment at first start, and the sync's last run
 // is the API's own.
@@ -30,6 +31,11 @@ const fields = {
     SETTING_LIMITS.deviceOnlineMinutes,
     "A kiosk iPad counts as online while it has checked in within this many minutes; it checks in about once a minute",
   ),
+  showJobTitles: z
+    .boolean()
+    .describe(
+      "Whether the kiosk's host search shows each person's job title from HRT, under their name",
+    ),
 };
 
 // GET /api/settings, and what PATCH answers with.

@@ -7,7 +7,11 @@ import { createApp } from "../app.js";
 import type { Config } from "../config.js";
 import type { Database } from "../db.js";
 import { createLogger } from "../logger.js";
-import { readNumberSetting, seedSettings } from "../settings.js";
+import {
+  readNumberSetting,
+  readOnOffSetting,
+  seedSettings,
+} from "../settings.js";
 import {
   type TestDatabase,
   migratedDatabase,
@@ -121,6 +125,7 @@ describe("GET /api/settings", () => {
       visitRetentionDays: 365,
       photoRetentionDays: 183,
       deviceOnlineMinutes: 3,
+      showJobTitles: true,
     });
   });
 });
@@ -134,6 +139,7 @@ describe("PATCH /api/settings", () => {
       visitRetentionDays: 400,
       photoRetentionDays: 183,
       deviceOnlineMinutes: 5,
+      showJobTitles: true,
     });
     expect(await settings()).toMatchObject({ visitRetentionDays: 400 });
     // What the sign-in and the device list read.
@@ -163,6 +169,24 @@ describe("PATCH /api/settings", () => {
     ]);
   });
 
+  test("switches job titles off and on again (D78)", async () => {
+    const before = await events();
+    expect(await patched({ showJobTitles: false })).toMatchObject({
+      showJobTitles: false,
+    });
+    // What the host search reads.
+    expect(await readOnOffSetting(db, "KIOSK_SHOW_JOB_TITLES")).toBe(false);
+    await patched({ showJobTitles: true });
+    expect((await events()).slice(before.length)).toMatchObject([
+      {
+        entityId: "KIOSK_SHOW_JOB_TITLES",
+        summary: "KIOSK_SHOW_JOB_TITLES changed from true to false",
+        details: { from: true, to: false },
+      },
+      { details: { from: false, to: true } },
+    ]);
+  });
+
   test("records nothing when nothing changes", async () => {
     const current = await settings();
     const before = await events();
@@ -183,6 +207,7 @@ describe("PATCH /api/settings", () => {
       [{ deviceOnlineMinutes: 61 }, "deviceOnlineMinutes"],
       [{ deviceOnlineMinutes: 2.5 }, "deviceOnlineMinutes"],
       [{ visitRetentionDays: "400" }, "visitRetentionDays"],
+      [{ showJobTitles: "false" }, "showJobTitles"],
       [{ visitRetentionDays: 400, EMAIL_DOMAIN: "example.com" }, ""],
     ] as const) {
       const response = await request("PATCH", body);

@@ -4,6 +4,7 @@ import type { Database, DatabaseClient } from "./db.js";
 import {
   type SettingKey,
   readNumberSetting,
+  readOnOffSetting,
   writeSetting,
 } from "./settings.js";
 
@@ -13,6 +14,7 @@ const KEYS = {
   visitRetentionDays: "VISIT_RETENTION_DAYS",
   photoRetentionDays: "PHOTO_RETENTION_DAYS",
   deviceOnlineMinutes: "DEVICE_ONLINE_MINUTES",
+  showJobTitles: "KIOSK_SHOW_JOB_TITLES",
 } as const satisfies Record<keyof Settings, SettingKey>;
 
 const FIELDS = Object.keys(KEYS) as (keyof Settings)[];
@@ -31,6 +33,7 @@ export async function readSettings(client: DatabaseClient): Promise<Settings> {
       client,
       KEYS.deviceOnlineMinutes,
     ),
+    showJobTitles: await readOnOffSetting(client, KEYS.showJobTitles),
   };
 }
 
