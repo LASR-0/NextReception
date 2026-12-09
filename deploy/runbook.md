@@ -9,13 +9,16 @@ The commands assume the checkout is at `/opt/nextreception` and that you run Doc
 1. [How it fits together](#how-it-fits-together)
 2. [Before the first deploy](#before-the-first-deploy)
 3. [First deploy](#first-deploy)
-4. [Updating to a new version](#updating-to-a-new-version)
-5. [Watching the logs and alert lines](#watching-the-logs-and-alert-lines)
-6. [Backups and restoring one](#backups-and-restoring-one)
-7. [Rotating the HRT key](#rotating-the-hrt-key)
-8. [Rotating the proxy secret](#rotating-the-proxy-secret)
-9. [Applying a Node security release](#applying-a-node-security-release)
-10. [If the build can't download](#if-the-build-cant-download)
+4. [Setting a site up](#setting-a-site-up)
+5. [Pairing a kiosk iPad](#pairing-a-kiosk-ipad)
+6. [Trying a whole visit with curl](#trying-a-whole-visit-with-curl)
+7. [Updating to a new version](#updating-to-a-new-version)
+8. [Watching the logs and alert lines](#watching-the-logs-and-alert-lines)
+9. [Backups and restoring one](#backups-and-restoring-one)
+10. [Rotating the HRT key](#rotating-the-hrt-key)
+11. [Rotating the proxy secret](#rotating-the-proxy-secret)
+12. [Applying a Node security release](#applying-a-node-security-release)
+13. [If the build can't download](#if-the-build-cant-download)
 
 ## How it fits together
 
@@ -235,6 +238,102 @@ Afterwards, with the device's `id` (from the list), in the console:
 Ten wrong codes within 10 minutes, from any iPad, stop all pairing until they're 10 minutes old, and log a `pairing_locked` alert line (below). Wait, then try again.
 
 The iPads need two things from Caddy: the site block's `@staff` matcher, which lets `/api/kiosk/...` skip the sign-in (a block copied before 8 Dec 2026 doesn't have it: copy it again), and a certificate they trust (installed by your device management, for example). The last check in [6. Check it works](#6-check-it-works) tests the first.
+
+## Trying a whole visit with curl
+
+Until the iPad app exists, this walks one visit through the kiosk API as an iPad would, with curl, and through the dashboard's routes in the browser: pair, check in, read the configuration, sign a visitor in with a photo, see who's on site, sign them out. Use it after a deploy, to check the kiosk's side end to end. The test suite runs the same visit (`apps/api/src/whole-visit.test.ts`).
+
+The visit is real: it's in the site's visits for the day and kept like any other, and the device stays in the list. So do it before the site's kiosk is in use, with an invented visitor. You need:
+
+- a site whose published setup has a check-in button asking the visitor's full name, who they're here to see (people) and a photo. If the button asks anything else that's required, add an answer for it in step 4, as the configuration describes it
+- a JPEG of up to 4 MB, as `photo.jpg` (any picture)
+- `curl`, `base64` and `python3` on a machine that reaches NextReception's address. The curl lines go through Caddy, which lets `/api/kiosk/...` skip the sign-in.
+
+1. **Add a device, and find the host.** In the browser, signed in as an admin, in the developer tools' console (with the site's id):
+
+   ```js
+   await (await fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ siteId: 1, name: "Curl test" }) })).json()
+   await (await fetch("/api/people?query=sam&siteId=1")).json()
+   ```
+
+   Keep the first answer's `pairingCode` and the device's `id`, and the host's `id` from the second.
+
+2. **Pair, as the iPad does.** In a shell, with the pairing code:
+
+   ```sh
+   NR=https://reception.example.org
+   CODE=123456
+   TOKEN=$(curl -sS -X POST -H 'Content-Type: application/json' -d "{\"code\":\"$CODE\"}" "$NR/api/kiosk/pair" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+   echo "${#TOKEN}"
+   kiosk() { curl -sS -H "Authorization: Bearer $TOKEN" -H 'Kiosk-Config-Version: 1' "$@"; echo; }
+   ```
+
+   `43` is a token. `0` means the pairing was refused: run the `curl` without the `TOKEN=$(...)` around it to see why (a refused code isn't used up, but counts towards the pause after ten wrong ones).
+
+3. **Check in, and read the configuration:**
+
+   ```sh
+   kiosk -X POST -H 'Content-Type: application/json' -d '{"appVersion":"curl","batteryLevel":null,"isCharging":null}' "$NR/api/kiosk/check-in"
+
+   # Each button's id, type and label, and its questions' ids and types.
+   kiosk "$NR/api/kiosk/config" | python3 -c '
+   import json, sys
+   for button in json.load(sys.stdin)["buttons"]:
+       fields = [(field["id"], field["type"]) for field in button.get("fields", [])]
+       print(button["id"], button["type"], button["label"], fields)'
+   ```
+
+   The check-in answers with when the setup was published; the device list now shows the device online. Without the whole pipe, the second command shows the configuration as the iPad reads it.
+
+4. **Sign a visitor in, with the photo.** With the button's id and its questions' ids from step 3, and the host's id from step 1:
+
+   ```sh
+   BUTTON=1 FIELD_NAME=1 FIELD_HOST=2 FIELD_PHOTO=3 PERSON=42
+   {
+     printf '{"signInKey":"%s","buttonId":%s,"answers":[' "$(cat /proc/sys/kernel/random/uuid)" "$BUTTON"
+     printf '{"type":"FULL_NAME","fieldId":%s,"value":"Test Visitor"},' "$FIELD_NAME"
+     printf '{"type":"HOST","fieldId":%s,"host":{"kind":"PERSON","personId":%s}},' "$FIELD_HOST" "$PERSON"
+     printf '{"type":"PHOTO","fieldId":%s,"photo":{"kind":"TAKEN","jpeg":"' "$FIELD_PHOTO"
+     base64 -w0 photo.jpg
+     printf '"}}]}'
+   } > sign-in.json
+   kiosk -X POST -H 'Content-Type: application/json' --data-binary @sign-in.json "$NR/api/kiosk/sign-in"
+   ```
+
+   The answer is the `visitId` and the host's name, as the Thanks screen shows it. A refusal names the question (`path`) and the rule broken, and saves nothing. Sending the same file again gives the same answer and no second visit, as its `signInKey` is the same; running the block again writes a new key, for a second visitor.
+
+5. **See who's on site**, as the kiosk's sign-out screen lists them:
+
+   ```sh
+   kiosk "$NR/api/kiosk/signed-in"
+   ```
+
+   And as the dashboard does, in the browser, signed in as an admin or the host: `/api/visits?siteId=1` is the site's visits today, `/api/visits/<visitId>` one of them, and `/api/visits/<visitId>/photo` its photo: the same picture, at most 800 px on its longer side.
+
+6. **Sign out at the kiosk**, with the `visitId`:
+
+   ```sh
+   VISIT=17
+   kiosk -X POST -H 'Content-Type: application/json' -d "{\"visitId\":$VISIT}" "$NR/api/kiosk/sign-out"
+   ```
+
+   The answer says goodbye by short name, with `"alreadySignedOut":false`; again, it says `true` and changes nothing. `/api/visits/<visitId>` now shows `SIGNED_OUT`, by `KIOSK`, and the device's name.
+
+   To try the dashboard's sign-out too, sign a second visitor in (step 4) and, in the console, as an admin or the host:
+
+   ```js
+   await (await fetch("/api/visits/18/sign-out", { method: "POST" })).json()
+   ```
+
+7. **Check the log, and tidy up.** On the server, from the checkout folder:
+
+   ```sh
+   sudo docker compose logs api | grep -c 'Test Visitor'
+   ```
+
+   `0`: nothing a visitor types is logged. Delete `sign-in.json`, and unpair the device in the console, `await fetch("/api/devices/<id>/unpair", { method: "POST" })`: it can't be deleted once a visitor has signed in on it.
+
+On a development machine, set `NR=http://localhost:5173`: the dashboard's dev server adds the proxy secret, as Caddy does, and the console steps work in its page. `/proc/sys/kernel/random/uuid` and `base64 -w0` are Linux's: on a Mac, use `uuidgen` and `base64 -i photo.jpg`.
 
 ## Updating to a new version
 
