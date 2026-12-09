@@ -1,4 +1,8 @@
-import { type SaveButtonRequest, SiteSetup } from "@nextreception/contract";
+import {
+  type SaveButtonRequest,
+  type SetupRecipient,
+  SiteSetup,
+} from "@nextreception/contract";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createButton } from "./buttons.js";
 import type { Database } from "./db.js";
@@ -158,8 +162,8 @@ async function setUp() {
         },
       ],
       recipients: [
-        { personId: sam.id, role: "FALLBACK" },
-        { personId: alex.id, role: "FALLBACK" },
+        { kind: "PERSON", personId: sam.id, role: "FALLBACK" },
+        { kind: "PERSON", personId: alex.id, role: "FALLBACK" },
       ],
     },
     actor,
@@ -194,7 +198,7 @@ async function setUp() {
         { name: "Example Freight", routing: "DISPATCH", isActive: true },
         { name: "Example Food", routing: "RECIPIENT", isActive: false },
       ],
-      recipients: [{ personId: sam.id, role: "RECIPIENT" }],
+      recipients: [{ kind: "PERSON", personId: sam.id, role: "RECIPIENT" }],
       deliveryDirections: "Drive round to the back.",
     },
     actor,
@@ -283,8 +287,12 @@ describe("exportSiteSetup", () => {
           ],
           couriers: [],
           recipients: [
-            { email: `front.desk@${domain}`, role: "FALLBACK" },
-            { email: `sam.example@${domain}`, role: "FALLBACK" },
+            { kind: "PERSON", email: `front.desk@${domain}`, role: "FALLBACK" },
+            {
+              kind: "PERSON",
+              email: `sam.example@${domain}`,
+              role: "FALLBACK",
+            },
           ],
         },
         {
@@ -333,7 +341,13 @@ describe("exportSiteSetup", () => {
               isActive: false,
             },
           ],
-          recipients: [{ email: `sam.example@${domain}`, role: "RECIPIENT" }],
+          recipients: [
+            {
+              kind: "PERSON",
+              email: `sam.example@${domain}`,
+              role: "RECIPIENT",
+            },
+          ],
         },
       ],
       departments: [{ name: accounts.name, hidden: true }],
@@ -537,7 +551,7 @@ describe("importSiteSetup refuses, saving nothing", () => {
   const withFallback = (file: SiteSetup, email: string) =>
     withButton0(file, (b) => ({
       ...b,
-      recipients: [{ email, role: "FALLBACK" }],
+      recipients: [{ kind: "PERSON", email, role: "FALLBACK" }],
     }));
 
   test.each<[string, Change, string, string]>([
@@ -651,6 +665,101 @@ describe("importSiteSetup refuses, saving nothing", () => {
     await expect(importing(999_999, file)).rejects.toMatchObject({
       code: "not_found",
     });
+  });
+});
+
+describe("a setup file's recipients of each kind (D85)", () => {
+  // The file with its first button (a sign-in) telling these instead.
+  const telling = (file: SiteSetup, recipients: SetupRecipient[]) => ({
+    ...file,
+    buttons: file.buttons.map((b, i) => (i === 0 ? { ...b, recipients } : b)),
+  });
+
+  test("names a department as HRT does and a job title as listed, and reads them back unchanged", async () => {
+    const fixture = await setUp();
+    const { site, workshop, sam } = fixture;
+    await db.departmentManager.create({
+      data: { departmentId: workshop.id, personId: sam.id, syncedAt },
+    });
+    const file = telling(await exportSiteSetup(db, site.id), [
+      { kind: "JOB_TITLE", jobTitle: "technician", role: "FALLBACK" },
+      {
+        kind: "DEPARTMENT_MANAGERS",
+        department: workshop.name.toUpperCase(),
+        role: "FALLBACK",
+      },
+    ]);
+    expect((await importing(site.id, file)).saved).toBe(true);
+
+    const after = await exportSiteSetup(db, site.id);
+    expect(after.buttons[0]?.recipients).toEqual([
+      {
+        kind: "DEPARTMENT_MANAGERS",
+        department: workshop.name,
+        role: "FALLBACK",
+      },
+      { kind: "JOB_TITLE", jobTitle: "technician", role: "FALLBACK" },
+    ]);
+    expect((await importing(site.id, after)).changes).toEqual([]);
+
+    // HRT takes the manager away: the file still reads back as it is.
+    await db.departmentManager.deleteMany({
+      where: { departmentId: workshop.id },
+    });
+    expect((await importing(site.id, after)).changes).toEqual([]);
+  });
+
+  test.each<
+    [
+      string,
+      (f: Awaited<ReturnType<typeof setUp>>) => SetupRecipient,
+      string,
+      string,
+    ]
+  >([
+    [
+      "a department there's none of",
+      () => ({
+        kind: "DEPARTMENT_MANAGERS",
+        department: "Nowhere",
+        role: "FALLBACK",
+      }),
+      "buttons[0].recipients[0].department",
+      "department_not_found",
+    ],
+    [
+      "a department with no manager in HRT",
+      ({ workshop }) => ({
+        kind: "DEPARTMENT_MANAGERS",
+        department: workshop.name,
+        role: "FALLBACK",
+      }),
+      "buttons[0].recipients[0].department",
+      "department_has_no_manager",
+    ],
+    [
+      "a job title no one at the site holds",
+      () => ({
+        kind: "JOB_TITLE",
+        jobTitle: "Harbour Pilot",
+        role: "FALLBACK",
+      }),
+      "buttons[0].recipients[0].jobTitle",
+      "job_title_not_held",
+    ],
+  ])("refuses %s, saving nothing", async (_, recipient, path, rule) => {
+    const fixture = await setUp();
+    const file = telling(await exportSiteSetup(db, fixture.site.id), [
+      recipient(fixture),
+    ]);
+    const before = await snapshot();
+    const refused: unknown = await importing(fixture.site.id, file).catch(
+      (error: unknown) => error,
+    );
+    expect((refused as { details: unknown[] }).details).toEqual([
+      { path, rule },
+    ]);
+    expect(await snapshot()).toEqual(before);
   });
 });
 

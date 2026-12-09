@@ -178,7 +178,7 @@ const notify = (personId: number): SaveButtonRequest => ({
   ...buttonBase,
   type: "NOTIFY",
   fields: [question("FULL_NAME"), question("COMPANY", { required: false })],
-  recipients: [{ personId, role: "RECIPIENT" }],
+  recipients: [{ kind: "PERSON", personId, role: "RECIPIENT" }],
 });
 const checkIn = (): SaveButtonRequest => ({
   ...buttonBase,
@@ -206,7 +206,7 @@ const delivery = (personId: number): SaveButtonRequest => ({
     { name: "Example Freight", routing: "DISPATCH", isActive: true },
     { name: "Example Food", routing: "RECIPIENT", isActive: true },
   ],
-  recipients: [{ personId, role: "RECIPIENT" }],
+  recipients: [{ kind: "PERSON", personId, role: "RECIPIENT" }],
   deliveryDirections: "Drive round to the back.",
 });
 const signOut = (): SaveButtonRequest => ({
@@ -621,9 +621,9 @@ describe("PUT /api/buttons/:id", () => {
     const body: SaveButtonRequest = {
       ...notify(leaving.id),
       recipients: [
-        { personId: leaving.id, role: "RECIPIENT" },
-        { personId: staying.id, role: "RECIPIENT" },
-        { personId: staying.id, role: "FALLBACK" },
+        { kind: "PERSON", personId: leaving.id, role: "RECIPIENT" },
+        { kind: "PERSON", personId: staying.id, role: "RECIPIENT" },
+        { kind: "PERSON", personId: staying.id, role: "FALLBACK" },
       ],
     };
     const button = await created(site.id, body);
@@ -636,7 +636,9 @@ describe("PUT /api/buttons/:id", () => {
       await (await call("GET", `/api/buttons/${String(button.id)}`)).json(),
     );
     expect(
-      listed.recipients.map((r) => [r.role, r.person.name, r.person.isActive]),
+      listed.recipients.map((r) =>
+        r.kind === "PERSON" ? [r.role, r.person.name, r.person.isActive] : r,
+      ),
     ).toEqual([
       ["RECIPIENT", "Alex Example", true],
       ["RECIPIENT", "Robin Example", false],
@@ -649,7 +651,7 @@ describe("PUT /api/buttons/:id", () => {
       ...body,
       recipients: [
         ...body.recipients,
-        { personId: leaving.id, role: "FALLBACK" },
+        { kind: "PERSON", personId: leaving.id, role: "FALLBACK" },
       ],
     };
     const response = await nothingSaved(() => save(button.id, moved));
@@ -1010,8 +1012,8 @@ describe("POST /api/buttons/:id/copy", () => {
         { name: "Example Food", routing: "RECIPIENT", isActive: false },
       ],
       recipients: [
-        { personId: sam.id, role: "RECIPIENT" },
-        { personId: alex.id, role: "FALLBACK" },
+        { kind: "PERSON", personId: sam.id, role: "RECIPIENT" },
+        { kind: "PERSON", personId: alex.id, role: "FALLBACK" },
       ],
     });
     await call("POST", `/api/buttons/${String(source.id)}/deactivate`);
@@ -1032,7 +1034,9 @@ describe("POST /api/buttons/:id/copy", () => {
     expect(made.isActive).toBe(false);
     expect(withoutIds(made)).toEqual(withoutIds(again));
     expect(
-      made.recipients.map((r) => [r.person.id, r.person.isActive]),
+      made.recipients.map((r) =>
+        r.kind === "PERSON" ? [r.person.id, r.person.isActive] : r,
+      ),
     ).toEqual([
       [sam.id, true],
       [alex.id, false],
@@ -1137,5 +1141,269 @@ describe("POST /api/buttons/:id/copy", () => {
       copy(ids[0], site.id, { headers: { "Sec-Fetch-Site": "cross-site" } }),
     );
     expect(response.status).toBe(403);
+  });
+});
+
+describe("recipients of each kind (D85)", () => {
+  let holderDepartment = 0;
+  // Someone active at a location, with an HRT job title.
+  async function holder(
+    firstName: string,
+    title: string,
+    locationId: number,
+    isActive = true,
+  ) {
+    if (holderDepartment === 0) {
+      holderDepartment = (
+        await db.department.create({
+          data: {
+            hrtId: hrtId(),
+            name: "Holders",
+            level: 0,
+            isActive: true,
+            syncedAt,
+          },
+        })
+      ).id;
+    }
+    return db.person.create({
+      data: {
+        hrtId: hrtId(),
+        firstName,
+        lastName: "Holder",
+        legalFirstName: firstName,
+        legalLastName: "Holder",
+        title,
+        departmentId: holderDepartment,
+        locationId,
+        isActive,
+        derivedEmail: `${firstName.toLowerCase()}.holder@example.org`,
+        syncedAt,
+      },
+    });
+  }
+  // A department with these people as its HRT managers.
+  async function managedBy(
+    name: string,
+    managers: readonly { id: number }[],
+    isActive = true,
+  ) {
+    const department = await db.department.create({
+      data: { hrtId: hrtId(), name, level: 0, isActive, syncedAt },
+    });
+    for (const manager of managers) {
+      await db.departmentManager.create({
+        data: { departmentId: department.id, personId: manager.id, syncedAt },
+      });
+    }
+    return department;
+  }
+  const tell = (
+    ...recipients: SaveButtonRequest["recipients"]
+  ): SaveButtonRequest => ({ ...notify(1), recipients });
+
+  test("lists people, then each department with its HRT managers, then each job title with those holding it at the button's site", async () => {
+    const site = await addSite();
+    const other = await addSite();
+    const sam = await addPerson("Sam");
+    const lee = await holder("Lee", "Yard Hand", site.locationId);
+    const bea = await holder("Bea", " dispatch officer", site.locationId);
+    const ash = await holder("Ash", "Dispatch Officer", site.locationId);
+    await holder("Cal", "Dispatch Officer", other.locationId);
+    await holder("Dee", "Dispatch Officer", site.locationId, false);
+    const yards = await managedBy("Yards", [lee]);
+
+    const button = await created(
+      site.id,
+      tell(
+        { kind: "JOB_TITLE", jobTitle: "Dispatch Officer", role: "RECIPIENT" },
+        {
+          kind: "DEPARTMENT_MANAGERS",
+          departmentId: yards.id,
+          role: "RECIPIENT",
+        },
+        { kind: "PERSON", personId: sam.id, role: "RECIPIENT" },
+        { kind: "JOB_TITLE", jobTitle: "Yard Hand", role: "FALLBACK" },
+      ),
+    );
+    const named = (people: readonly { id: number }[]) =>
+      people.map(({ id }) => expect.objectContaining({ id }) as unknown);
+    expect(button.recipients).toEqual([
+      {
+        kind: "PERSON",
+        role: "RECIPIENT",
+        person: expect.objectContaining({ id: sam.id }) as unknown,
+      },
+      {
+        kind: "DEPARTMENT_MANAGERS",
+        role: "RECIPIENT",
+        department: { id: yards.id, name: "Yards", isActive: true },
+        managers: named([lee]),
+      },
+      {
+        kind: "JOB_TITLE",
+        role: "RECIPIENT",
+        jobTitle: "Dispatch Officer",
+        people: named([ash, bea]),
+      },
+      {
+        kind: "JOB_TITLE",
+        role: "FALLBACK",
+        jobTitle: "Yard Hand",
+        people: named([lee]),
+      },
+    ]);
+    const rows = await db.buttonRecipient.findMany({
+      where: { buttonId: button.id },
+      orderBy: { id: "asc" },
+    });
+    expect(
+      rows.map((r) => [r.kind, r.personId, r.departmentId, r.jobTitle]),
+    ).toEqual([
+      ["JOB_TITLE", null, null, "Dispatch Officer"],
+      ["DEPARTMENT_MANAGERS", null, yards.id, null],
+      ["PERSON", sam.id, null, null],
+      ["JOB_TITLE", null, null, "Yard Hand"],
+    ]);
+  });
+
+  test("refuses a department that isn't there, isn't active or has no active manager, and a job title no one active at the site holds", async () => {
+    const site = await addSite();
+    const other = await addSite();
+    const left = await holder("Lou", "Forklift Driver", site.locationId, false);
+    await holder("Max", "Crane Driver", other.locationId);
+    const closed = await managedBy(
+      "Closed",
+      [await holder("Kim", "Clerk", site.locationId)],
+      false,
+    );
+    const unmanaged = await managedBy("Unmanaged", [left]);
+    const response = await nothingSaved(() =>
+      create(
+        site.id,
+        tell(
+          {
+            kind: "DEPARTMENT_MANAGERS",
+            departmentId: 999_999,
+            role: "RECIPIENT",
+          },
+          {
+            kind: "DEPARTMENT_MANAGERS",
+            departmentId: closed.id,
+            role: "RECIPIENT",
+          },
+          {
+            kind: "DEPARTMENT_MANAGERS",
+            departmentId: unmanaged.id,
+            role: "RECIPIENT",
+          },
+          { kind: "JOB_TITLE", jobTitle: "Forklift Driver", role: "RECIPIENT" },
+          { kind: "JOB_TITLE", jobTitle: "Crane Driver", role: "RECIPIENT" },
+        ),
+      ),
+    );
+    expect(response.status).toBe(400);
+    const error = await errorOf(response);
+    expect(error.details).toEqual([
+      { path: "recipients[0].departmentId", rule: "department_not_found" },
+      { path: "recipients[1].departmentId", rule: "department_inactive" },
+      { path: "recipients[2].departmentId", rule: "department_has_no_manager" },
+      { path: "recipients[3].jobTitle", rule: "job_title_not_held" },
+      { path: "recipients[4].jobTitle", rule: "job_title_not_held" },
+    ]);
+    const alone = await create(
+      site.id,
+      tell({
+        kind: "DEPARTMENT_MANAGERS",
+        departmentId: unmanaged.id,
+        role: "RECIPIENT",
+      }),
+    );
+    expect((await errorOf(alone)).message).toBe(
+      "This department has no manager in HRT, so there's no one to tell. Update the data in HRT, then add it.",
+    );
+  });
+
+  test("keeps a department and a job title already listed when HRT changes under them, flagged by who they reach", async () => {
+    const site = await addSite();
+    const lee = await holder("Lee", "Store Keeper", site.locationId);
+    const stores = await managedBy("Stores", [lee]);
+    const body = tell(
+      {
+        kind: "DEPARTMENT_MANAGERS",
+        departmentId: stores.id,
+        role: "RECIPIENT",
+      },
+      { kind: "JOB_TITLE", jobTitle: "store keeper", role: "RECIPIENT" },
+    );
+    const button = await created(site.id, body);
+    await db.person.update({
+      where: { id: lee.id },
+      data: { isActive: false },
+    });
+    await db.department.update({
+      where: { id: stores.id },
+      data: { isActive: false },
+    });
+
+    const response = await save(button.id, body);
+    expect(response.status).toBe(200);
+    expect(Button.parse(await response.json()).recipients).toEqual([
+      {
+        kind: "DEPARTMENT_MANAGERS",
+        role: "RECIPIENT",
+        department: { id: stores.id, name: "Stores", isActive: false },
+        managers: [expect.objectContaining({ id: lee.id, isActive: false })],
+      },
+      {
+        kind: "JOB_TITLE",
+        role: "RECIPIENT",
+        jobTitle: "store keeper",
+        people: [],
+      },
+    ]);
+    // Listed in another role, it's added, so it's refused.
+    const added = await save(button.id, {
+      ...body,
+      recipients: [
+        ...body.recipients,
+        { kind: "JOB_TITLE", jobTitle: "Store Keeper", role: "FALLBACK" },
+      ],
+    });
+    expect((await errorOf(added)).details).toEqual([
+      { path: "recipients[2].jobTitle", rule: "job_title_not_held" },
+    ]);
+  });
+
+  test("copies a job title as it is, reaching those holding it at the copy's site", async () => {
+    const site = await addSite();
+    const other = await addSite();
+    const ash = await holder("Ash", "Gatehouse Officer", site.locationId);
+    const cal = await holder("Cal", "Gatehouse Officer", other.locationId);
+    const button = await created(
+      site.id,
+      tell({
+        kind: "JOB_TITLE",
+        jobTitle: "Gatehouse Officer",
+        role: "RECIPIENT",
+      }),
+    );
+    expect(button.recipients).toMatchObject([{ people: [{ id: ash.id }] }]);
+
+    const response = await call(
+      "POST",
+      `/api/buttons/${String(button.id)}/copy`,
+      {
+        siteId: other.id,
+      },
+    );
+    expect(response.status).toBe(201);
+    expect(Button.parse(await response.json()).recipients).toMatchObject([
+      {
+        kind: "JOB_TITLE",
+        jobTitle: "Gatehouse Officer",
+        people: [{ id: cal.id }],
+      },
+    ]);
   });
 });

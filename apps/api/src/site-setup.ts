@@ -1,12 +1,20 @@
 import {
+  type RecipientInput,
   SITE_SETUP_FORMAT,
   type SaveButtonRequest,
   type SetupButton,
   type SetupDepartment,
+  type SetupRecipient,
   SiteSetup,
 } from "@nextreception/contract";
 import { recordAudit } from "./audit.js";
-import { buttonColumns, listButtons, writeLists } from "./buttons.js";
+import {
+  buttonColumns,
+  listButtons,
+  recipientInputOf,
+  recipientProblems,
+  writeLists,
+} from "./buttons.js";
 import type { Database, DatabaseClient } from "./db.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import { type Problem, refusal } from "./parse-body.js";
@@ -14,9 +22,9 @@ import { HttpError } from "./errors.js";
 
 // A site's whole setup as a setup file (brief 2, F2; D43): its settings,
 // its buttons with their questions, couriers and recipients, and its
-// hidden departments. People are written by email,
-// departments by name, and everything in a fixed order, so the same setup
-// always gives the same file.
+// hidden departments. People are written by email, departments by name,
+// and everything in a fixed order, so the same setup always gives the same
+// file.
 
 // The email a person is known by: the dashboard's override, or HRT's rule.
 export function emailOf(person: {
@@ -27,10 +35,20 @@ export function emailOf(person: {
 }
 
 const ROLE_ORDER = { RECIPIENT: 0, FALLBACK: 1 } as const;
+const KIND_ORDER = { PERSON: 0, DEPARTMENT_MANAGERS: 1, JOB_TITLE: 2 } as const;
+
+// What a setup file's recipient is called, to sort by.
+const recipientText = (recipient: SetupRecipient) =>
+  recipient.kind === "PERSON"
+    ? recipient.email
+    : recipient.kind === "DEPARTMENT_MANAGERS"
+      ? recipient.department
+      : recipient.jobTitle;
 
 // The site's setup as it is in the tables. Only active departments the site
-// hides are written (E3); who answers for one is HRT's (D84). The file is checked against
-// its schema, so an export the import would refuse fails here instead.
+// hides are written (E3); who answers for one is HRT's (D84). The file is
+// checked against its schema, so an export the import would refuse fails
+// here instead.
 export async function exportSiteSetup(
   db: DatabaseClient,
   siteId: number,
@@ -48,7 +66,9 @@ export async function exportSiteSetup(
   });
 
   const personIds = new Set(
-    buttons.flatMap((b) => b.recipients.map((r) => r.person.id)),
+    buttons.flatMap((b) =>
+      b.recipients.flatMap((r) => (r.kind === "PERSON" ? [r.person.id] : [])),
+    ),
   );
   const people = await db.person.findMany({
     where: { id: { in: [...personIds] } },
@@ -88,10 +108,33 @@ export async function exportSiteSetup(
       isActive,
     })),
     recipients: button.recipients
-      .map(({ person, role }) => ({ email: email(person.id), role }))
+      .map((recipient): SetupRecipient => {
+        switch (recipient.kind) {
+          case "PERSON":
+            return {
+              kind: "PERSON",
+              email: email(recipient.person.id),
+              role: recipient.role,
+            };
+          case "DEPARTMENT_MANAGERS":
+            return {
+              kind: "DEPARTMENT_MANAGERS",
+              department: recipient.department.name,
+              role: recipient.role,
+            };
+          case "JOB_TITLE":
+            return {
+              kind: "JOB_TITLE",
+              jobTitle: recipient.jobTitle,
+              role: recipient.role,
+            };
+        }
+      })
       .sort(
         (a, b) =>
-          ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || byText(a.email, b.email),
+          ROLE_ORDER[a.role] - ROLE_ORDER[b.role] ||
+          KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+          byText(recipientText(a), recipientText(b)),
       ),
   }));
 
@@ -142,7 +185,8 @@ class Rollback extends Error {}
 // audit event; any problem refuses the whole file, naming each. Without
 // `apply`, a dry run: the same work, rolled back, giving what would
 // change. People are found by email and departments by name; someone HRT
-// has made inactive is only kept where already listed (as D2 and E2).
+// has made inactive is only kept where already listed (as D2 and E2), and
+// so are a department and a job title that couldn't be added now (D85).
 export async function importSiteSetup(
   db: Database,
   siteId: number,
@@ -174,9 +218,21 @@ export async function importSiteSetup(
   return result;
 }
 
+// Where the nth item that isn't null is in the whole list.
+function indexAmong(items: readonly unknown[], n: number): number {
+  let seen = -1;
+  for (const [i, item] of items.entries()) {
+    if (item === null) continue;
+    seen += 1;
+    if (seen === n) return i;
+  }
+  return n;
+}
+
 interface Resolved {
-  // Each button's recipients as person ids, in the file's order.
-  recipients: { personId: number; role: "RECIPIENT" | "FALLBACK" }[][];
+  // Each button's recipients, people and departments by id, in the file's
+  // order.
+  recipients: RecipientInput[][];
   departments: { departmentId: number; hidden: boolean }[];
 }
 
@@ -213,7 +269,15 @@ async function resolveSetup(
       id: true,
       fields: { select: { id: true } },
       couriers: { select: { id: true } },
-      recipients: { select: { personId: true, role: true } },
+      recipients: {
+        select: {
+          kind: true,
+          personId: true,
+          departmentId: true,
+          jobTitle: true,
+          role: true,
+        },
+      },
     },
   });
   const currentById = new Map(current.map((button) => [button.id, button]));
@@ -290,7 +354,27 @@ async function resolveSetup(
     return 0;
   };
 
-  const recipients = setup.buttons.map((button, i) => {
+  // Departments by name, lowercased: the active ones, then (so one listed
+  // already still reads back) those HRT has made inactive.
+  const allDepartments = await tx.department.findMany({
+    select: { id: true, name: true, isActive: true },
+  });
+  const departmentsNamed = (name: string) => {
+    const key = name.toLocaleLowerCase("en-AU");
+    const named = allDepartments.filter(
+      (d) => d.name.toLocaleLowerCase("en-AU") === key,
+    );
+    const active = named.filter((d) => d.isActive);
+    return active.length > 0 ? active : named;
+  };
+  const fileFields = {
+    personId: "email",
+    departmentId: "department",
+    jobTitle: "jobTitle",
+  } as const;
+
+  const recipients: RecipientInput[][] = [];
+  for (const [i, button] of setup.buttons.entries()) {
     const own =
       button.id === undefined ? undefined : currentById.get(button.id);
     if (
@@ -329,24 +413,79 @@ async function resolveSetup(
         );
       }
     });
-    return button.recipients.map(({ email, role }, j) => {
-      const listedHere = (personId: number) =>
-        own?.recipients.some(
-          (r) => r.personId === personId && r.role === role,
-        ) ?? false;
-      const candidates = people.get(email) ?? [];
-      const listed =
-        candidates.length === 1 && listedHere(candidates[0]?.id ?? 0);
-      return {
-        personId: personFor(
-          email,
-          `buttons[${String(i)}].recipients[${String(j)}].email`,
-          listed,
-        ),
-        role,
-      };
-    });
-  });
+    const at = (j: number, field: string) =>
+      `buttons[${String(i)}].recipients[${String(j)}].${field}`;
+    const resolvedHere = button.recipients.map(
+      (recipient, j): RecipientInput => {
+        switch (recipient.kind) {
+          case "PERSON": {
+            const { email, role } = recipient;
+            const candidates = people.get(email) ?? [];
+            const listed =
+              candidates.length === 1 &&
+              (own?.recipients.some(
+                (r) =>
+                  r.kind === "PERSON" &&
+                  r.personId === candidates[0]?.id &&
+                  r.role === role,
+              ) ??
+                false);
+            return {
+              kind: "PERSON",
+              personId: personFor(email, at(j, "email"), listed),
+              role,
+            };
+          }
+          case "DEPARTMENT_MANAGERS": {
+            const found = departmentsNamed(recipient.department);
+            if (found.length === 0) {
+              add(
+                at(j, "department"),
+                "department_not_found",
+                `There's no department named "${recipient.department}".`,
+              );
+            } else if (found.length > 1) {
+              add(
+                at(j, "department"),
+                "department_ambiguous",
+                `More than one department is named "${recipient.department}".`,
+              );
+            }
+            return {
+              kind: "DEPARTMENT_MANAGERS",
+              departmentId: found.length === 1 ? (found[0]?.id ?? 0) : 0,
+              role: recipient.role,
+            };
+          }
+          case "JOB_TITLE":
+            return recipient;
+        }
+      },
+    );
+    recipients.push(resolvedHere);
+    // A department or job title that couldn't be added now, unless it's
+    // listed already or a published setup is being put back. People were
+    // checked above, by email.
+    if (!restore) {
+      const checkable = resolvedHere.map((r) =>
+        r.kind === "DEPARTMENT_MANAGERS" && r.departmentId === 0 ? null : r,
+      );
+      for (const problem of await recipientProblems(
+        tx,
+        siteId,
+        checkable.filter((r) => r !== null),
+        own?.recipients.map(recipientInputOf) ?? [],
+      )) {
+        if (problem.field === "personId") continue;
+        const index = indexAmong(checkable, problem.index);
+        add(
+          at(index, fileFields[problem.field]),
+          problem.rule,
+          problem.sentence,
+        );
+      }
+    }
+  }
 
   const departmentsByName = new Map<string, number[]>();
   for (const department of await tx.department.findMany({

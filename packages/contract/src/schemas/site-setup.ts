@@ -1,10 +1,12 @@
 import { z } from "zod";
 import {
   BUTTON_LIST_LIMITS,
+  BUTTON_TEXT_LIMITS,
   ButtonFieldInput,
   ButtonInput,
   buttonProblems,
   CourierInput,
+  type RecipientInput,
 } from "./button.js";
 import { RecipientRole } from "./kiosk-enums.js";
 import { plainText } from "./shared.js";
@@ -32,10 +34,39 @@ const Email = z
   .max(254)
   .pipe(z.email({ error: "This isn't an email address." }));
 
-export const SetupRecipient = z.strictObject({
-  email: Email,
-  role: RecipientRole,
-});
+const DepartmentName = plainText({ max: 200 })
+  .min(1)
+  .describe("As HRT names it");
+
+// Who a button tells (D85): a person by email, a department's HRT managers
+// by the department's name, or a job title as HRT has it. A recipient with
+// no kind is a person, as every one was in files written before D85.
+export const SetupRecipient = z.preprocess(
+  (value) =>
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !("kind" in value)
+      ? { kind: "PERSON", ...value }
+      : value,
+  z.discriminatedUnion("kind", [
+    z.strictObject({
+      kind: z.literal("PERSON"),
+      email: Email,
+      role: RecipientRole,
+    }),
+    z.strictObject({
+      kind: z.literal("DEPARTMENT_MANAGERS"),
+      department: DepartmentName,
+      role: RecipientRole,
+    }),
+    z.strictObject({
+      kind: z.literal("JOB_TITLE"),
+      jobTitle: plainText({ max: BUTTON_TEXT_LIMITS.jobTitle }).min(1),
+      role: RecipientRole,
+    }),
+  ]),
+);
 export type SetupRecipient = z.infer<typeof SetupRecipient>;
 
 const id = z.number().int().positive();
@@ -52,7 +83,7 @@ export type SetupButton = z.infer<typeof SetupButton>;
 // A department the site hides (D48). Who answers for a department is HRT's
 // business (D84), so there's nothing else to say about one here.
 export const SetupDepartment = z.strictObject({
-  name: plainText({ max: 200 }).min(1).describe("As HRT names it"),
+  name: DepartmentName,
   hidden: z.boolean().describe("Left off the kiosk (D48)"),
 });
 export type SetupDepartment = z.infer<typeof SetupDepartment>;
@@ -79,13 +110,34 @@ export const SiteSetup = z
       ctx.addIssue({ code: "custom", path, message, params: { rule } });
     };
 
-    // Each button's own rules, with each email standing for one person.
-    const personIds = new Map<string, number>();
-    const personId = (email: string) => {
-      const known = personIds.get(email);
+    // Each button's own rules, with each email standing for one person
+    // and each name for one department.
+    const numbers = new Map<string, number>();
+    const numberFor = (key: string) => {
+      const known = numbers.get(key);
       if (known !== undefined) return known;
-      personIds.set(email, personIds.size + 1);
-      return personIds.size;
+      numbers.set(key, numbers.size + 1);
+      return numbers.size;
+    };
+    const asRecipientInput = (recipient: SetupRecipient): RecipientInput => {
+      switch (recipient.kind) {
+        case "PERSON":
+          return {
+            kind: "PERSON",
+            personId: numberFor(`email ${recipient.email}`),
+            role: recipient.role,
+          };
+        case "DEPARTMENT_MANAGERS":
+          return {
+            kind: "DEPARTMENT_MANAGERS",
+            departmentId: numberFor(
+              `department ${recipient.department.toLocaleLowerCase("en-AU")}`,
+            ),
+            role: recipient.role,
+          };
+        case "JOB_TITLE":
+          return recipient;
+      }
     };
     setup.buttons.forEach((button, i) => {
       const asInput: ButtonInput = {
@@ -102,10 +154,7 @@ export const SiteSetup = z
         deliveryDirections: button.deliveryDirections,
         fields: button.fields,
         couriers: button.couriers,
-        recipients: button.recipients.map(({ email, role }) => ({
-          personId: personId(email),
-          role,
-        })),
+        recipients: button.recipients.map(asRecipientInput),
       };
       for (const { path, rule, message } of buttonProblems(asInput)) {
         problem(["buttons", i, ...path], rule, message);

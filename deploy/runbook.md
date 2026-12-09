@@ -181,7 +181,7 @@ To check the Caddy block itself against a real Caddy, with forged headers, run `
 
 ## Setting a site up
 
-Until the dashboard has pages for it, a site is set up with the `site-setup` command, from a setup file: one site's settings, buttons (with their questions, couriers and recipients) and the departments it hides, as JSON. People are named by email and departments by name. A department shows on the kiosk only if HRT lists an active manager for it (D84): its managers are who it notifies, so fix a missing one in HRT. Keep the real sites' files outside the repo.
+Until the dashboard has pages for it, a site is set up with the `site-setup` command, from a setup file: one site's settings, buttons (with their questions, couriers and recipients) and the departments it hides, as JSON. People are named by email and departments by name. A department shows on the kiosk only if HRT lists an active manager for it (D84): its managers are who it notifies, so fix a missing one in HRT. A button's recipient is one of three kinds (D85): a person, `{"kind": "PERSON", "email": ..., "role": ...}` (a recipient with no `kind` is a person); a department's HRT managers, all of them, `{"kind": "DEPARTMENT_MANAGERS", "department": ..., "role": ...}`; or everyone active at the site with an HRT job title, `{"kind": "JOB_TITLE", "jobTitle": ..., "role": ...}`, case ignored. Keep the real sites' files outside the repo.
 
 On the server, from the folder with `compose.yaml` (`-T`, so files can go in and out):
 

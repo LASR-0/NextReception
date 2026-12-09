@@ -315,14 +315,18 @@ beforeAll(async () => {
     internalName: "Contractors",
     label: "Contractor",
     fields: [question("FULL_NAME", "Your full name", true)],
-    recipients: [{ personId: people.rita ?? 0, role: "RECIPIENT" }],
+    recipients: [
+      { kind: "PERSON", personId: people.rita ?? 0, role: "RECIPIENT" },
+    ],
   });
   buttons.south = await addButton(sites.south, {
     type: "NOTIFY",
     internalName: "South visitors",
     label: "Visiting",
     fields: [question("FULL_NAME", "Your full name", true)],
-    recipients: [{ personId: people.sam ?? 0, role: "RECIPIENT" }],
+    recipients: [
+      { kind: "PERSON", personId: people.sam ?? 0, role: "RECIPIENT" },
+    ],
   });
   for (const siteId of [sites.north, sites.south]) {
     expect(

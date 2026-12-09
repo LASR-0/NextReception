@@ -57,11 +57,12 @@ model Department {
   isActive Boolean
   syncedAt DateTime
 
-  children Department[]           @relation("DepartmentTree")
-  people   Person[]
-  managers DepartmentManager[]
-  hiddenAt SiteHiddenDepartment[]
-  visits   Visit[]
+  children         Department[]           @relation("DepartmentTree")
+  people           Person[]
+  managers         DepartmentManager[]
+  hiddenAt         SiteHiddenDepartment[]
+  visits           Visit[]
+  buttonRecipients ButtonRecipient[]
 
   @@index([parentId])
 }
@@ -295,18 +296,39 @@ enum RecipientRole {
   FALLBACK
 }
 
+// What a recipient on a button's list is (D85).
+enum RecipientKind {
+  // One person, picked by name (personId).
+  PERSON
+  // A department's HRT managers, all of them (departmentId).
+  DEPARTMENT_MANAGERS
+  // Everyone active at the button's site with an HRT job title (jobTitle),
+  // matched ignoring case.
+  JOB_TITLE
+}
+
 // Who a button tells. Anyone at any site can be listed (D49); someone the
-// sync makes inactive stays listed, flagged, until an admin removes them.
+// sync makes inactive stays listed, flagged, until an admin removes them,
+// and so does a department it makes inactive or a job title no one holds
+// any more. Exactly one of personId, departmentId and jobTitle is set, as
+// kind says; the API sees to it.
 model ButtonRecipient {
-  id       Int           @id @default(autoincrement())
-  buttonId Int
-  button   Button        @relation(fields: [buttonId], references: [id], onDelete: Restrict)
-  personId Int
-  person   Person        @relation(fields: [personId], references: [id], onDelete: Restrict)
-  role     RecipientRole
+  id           Int           @id @default(autoincrement())
+  buttonId     Int
+  button       Button        @relation(fields: [buttonId], references: [id], onDelete: Restrict)
+  kind         RecipientKind @default(PERSON)
+  personId     Int?
+  person       Person?       @relation(fields: [personId], references: [id], onDelete: Restrict)
+  departmentId Int?
+  department   Department?   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  jobTitle     String?
+  role         RecipientRole
 
   @@unique([buttonId, personId, role])
+  @@unique([buttonId, departmentId, role])
+  @@unique([buttonId, jobTitle, role])
   @@index([personId])
+  @@index([departmentId])
 }
 
 // Who a delivery is for, by courier.

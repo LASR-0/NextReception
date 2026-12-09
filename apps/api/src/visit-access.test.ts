@@ -252,16 +252,22 @@ beforeAll(async () => {
           isActive: true,
         },
       ],
-      recipients: [{ email: "fiona@example.org", role: "FALLBACK" }],
+      recipients: [
+        { kind: "PERSON", email: "fiona@example.org", role: "FALLBACK" },
+      ],
     }),
     button({
       type: "NOTIFY",
       internalName: "Contractors",
       label: "Contractor",
       recipients: [
-        { email: "rita@example.org", role: "RECIPIENT" },
-        { email: "oliver.override@example.org", role: "RECIPIENT" },
-        { email: "ivy@example.org", role: "RECIPIENT" },
+        { kind: "PERSON", email: "rita@example.org", role: "RECIPIENT" },
+        {
+          kind: "PERSON",
+          email: "oliver.override@example.org",
+          role: "RECIPIENT",
+        },
+        { kind: "PERSON", email: "ivy@example.org", role: "RECIPIENT" },
       ],
     }),
     button({
@@ -269,7 +275,9 @@ beforeAll(async () => {
       isActive: false,
       internalName: "Old contractors",
       label: "Old",
-      recipients: [{ email: "otto@example.org", role: "RECIPIENT" }],
+      recipients: [
+        { kind: "PERSON", email: "otto@example.org", role: "RECIPIENT" },
+      ],
     }),
   ];
   const northDepartments = [{ name: "Archive", hidden: true }];
@@ -285,7 +293,11 @@ beforeAll(async () => {
             ...b,
             recipients: [
               ...b.recipients,
-              { email: "dan@example.org", role: "RECIPIENT" as const },
+              {
+                kind: "PERSON",
+                email: "dan@example.org",
+                role: "RECIPIENT" as const,
+              },
             ],
           }
         : b,
@@ -298,7 +310,9 @@ beforeAll(async () => {
       type: "NOTIFY",
       internalName: "South visitors",
       label: "Visiting",
-      recipients: [{ email: "sam@example.org", role: "RECIPIENT" }],
+      recipients: [
+        { kind: "PERSON", email: "sam@example.org", role: "RECIPIENT" },
+      ],
     }),
   ]);
 
@@ -517,5 +531,116 @@ describe("nobody else", () => {
         "none",
       ]);
     }
+  });
+});
+
+describe("recipients of each kind (D85)", () => {
+  test("a department's HRT managers, wherever based, and those with a job title at the site", async () => {
+    const syncedAt = new Date("2026-12-01T00:00:00Z");
+    const location = async (hrtId: number, name: string) =>
+      (
+        await db.location.create({
+          data: {
+            hrtId,
+            name,
+            state: "QLD",
+            timezone: "Australia/Brisbane",
+            isActive: true,
+            syncedAt,
+          },
+        })
+      ).id;
+    const west = await location(3, "Example West");
+    // A location with no site, so Gus receives nowhere as a manager of a
+    // department on a kiosk.
+    const depot = await location(4, "Example Depot");
+    const westSite = (
+      await db.site.create({
+        data: {
+          ...NEW_SITE_DEFAULTS,
+          locationId: west,
+          displayName: "Example West",
+          timezone: "Australia/Brisbane",
+        },
+      })
+    ).id;
+    const stores = (
+      await db.department.create({
+        data: { hrtId: 13, name: "Stores", level: 1, isActive: true, syncedAt },
+      })
+    ).id;
+    const person = async (
+      hrtId: number,
+      firstName: string,
+      locationId: number,
+      title: string,
+    ) =>
+      (
+        await db.person.create({
+          data: {
+            hrtId,
+            firstName,
+            lastName: "Example",
+            legalFirstName: firstName,
+            legalLastName: "Example",
+            title,
+            departmentId: stores,
+            locationId,
+            isActive: true,
+            derivedEmail: `${firstName.toLowerCase()}@example.org`,
+            syncedAt,
+          },
+        })
+      ).id;
+    const gus = await person(201, "Gus", depot, "Stores Manager");
+    await person(202, "Wren", west, "Gatehouse Officer");
+    const { locationId: north } = await db.site.findUniqueOrThrow({
+      where: { id: sites.north },
+    });
+    await person(203, "Nell", north, "Gatehouse Officer");
+    await db.departmentManager.create({
+      data: { departmentId: stores, personId: gus, syncedAt },
+    });
+    await setUp(westSite, [
+      button({
+        type: "NOTIFY",
+        internalName: "West callers",
+        label: "Calling in",
+        recipients: [
+          {
+            kind: "DEPARTMENT_MANAGERS",
+            department: "Stores",
+            role: "RECIPIENT",
+          },
+          {
+            kind: "JOB_TITLE",
+            jobTitle: "gatehouse officer",
+            role: "RECIPIENT",
+          },
+        ],
+      }),
+    ]);
+    const visit: VisitForAccess = {
+      siteId: westSite,
+      buttonId: await buttonId("West callers"),
+      hostPersonId: null,
+      hostDepartmentId: null,
+    };
+
+    for (const email of ["gus@example.org", "wren@example.org"]) {
+      const access = await accessFor(email);
+      expect(access.seesAllAt(westSite)).toBe(true);
+      expect(access.permissionsFor(visit)).toEqual({
+        canSee: true,
+        canAct: true,
+      });
+    }
+    // The same title at another site doesn't reach here.
+    const nell = await accessFor("nell@example.org");
+    expect(nell.seesAllAt(westSite)).toBe(false);
+    expect(nell.permissionsFor(visit)).toEqual({
+      canSee: false,
+      canAct: false,
+    });
   });
 });

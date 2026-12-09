@@ -31,6 +31,11 @@ interface PersonWithPlaces {
   location: { name: string };
 }
 
+// A job title as recipients match it (D85): HRT's text, trimmed, case
+// ignored.
+export const jobTitleKey = (title: string) =>
+  title.trim().toLocaleLowerCase("en-AU");
+
 // People by name, then id, as every list of them is shown.
 export function byName(a: PersonSummary, b: PersonSummary): number {
   return a.name.localeCompare(b.name, "en-AU") || a.id - b.id;

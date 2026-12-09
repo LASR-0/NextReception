@@ -309,7 +309,9 @@ beforeAll(async () => {
   await once(server, "listening");
   base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
 
-  const tellAlex = [{ personId: alex, role: "RECIPIENT" as const }];
+  const tellAlex = [
+    { kind: "PERSON" as const, personId: alex, role: "RECIPIENT" as const },
+  ];
   buttons.meeting = await addButton(northSite, {
     type: "CHECK_IN",
     internalName: "Meetings",

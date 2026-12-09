@@ -52,15 +52,15 @@ const good: Record<ButtonInput["type"], ButtonInput> = {
       question("TEXT"),
       question("TEXT"),
     ],
-    recipients: [{ personId: 1, role: "FALLBACK" }],
+    recipients: [{ kind: "PERSON", personId: 1, role: "FALLBACK" }],
   },
   NOTIFY: {
     ...base,
     type: "NOTIFY",
     fields: [question("FULL_NAME"), question("COMPANY", { required: false })],
     recipients: [
-      { personId: 1, role: "RECIPIENT" },
-      { personId: 1, role: "FALLBACK" },
+      { kind: "PERSON", personId: 1, role: "RECIPIENT" },
+      { kind: "PERSON", personId: 1, role: "FALLBACK" },
     ],
   },
   DELIVERY: {
@@ -71,7 +71,7 @@ const good: Record<ButtonInput["type"], ButtonInput> = {
       { name: "Example Freight", routing: "DISPATCH", isActive: true },
       { id: 4, name: "Example Food", routing: "RECIPIENT", isActive: false },
     ],
-    recipients: [{ personId: 2, role: "RECIPIENT" }],
+    recipients: [{ kind: "PERSON", personId: 2, role: "RECIPIENT" }],
     deliveryDirections: "Drive round to the back.",
   },
   SIGN_OUT: {
@@ -164,7 +164,7 @@ const cases: [string, ButtonInput, (string | number)[]][] = [
     "notify_needs_a_recipient",
     {
       ...good.NOTIFY,
-      recipients: [{ personId: 1, role: "FALLBACK" }],
+      recipients: [{ kind: "PERSON", personId: 1, role: "FALLBACK" }],
     },
     ["recipients"],
   ],
@@ -177,7 +177,7 @@ const cases: [string, ButtonInput, (string | number)[]][] = [
     "recipients_only_on_notify_or_delivery",
     {
       ...good.CHECK_IN,
-      recipients: [{ personId: 3, role: "RECIPIENT" }],
+      recipients: [{ kind: "PERSON", personId: 3, role: "RECIPIENT" }],
     },
     ["recipients", 0, "role"],
   ],
@@ -194,7 +194,10 @@ const cases: [string, ButtonInput, (string | number)[]][] = [
   ],
   [
     "sign_out_tells_nobody",
-    { ...good.SIGN_OUT, recipients: [{ personId: 1, role: "FALLBACK" }] },
+    {
+      ...good.SIGN_OUT,
+      recipients: [{ kind: "PERSON", personId: 1, role: "FALLBACK" }],
+    },
     ["recipients", 0, "role"],
   ],
   // Every other button
@@ -298,8 +301,8 @@ const cases: [string, ButtonInput, (string | number)[]][] = [
     {
       ...good.NOTIFY,
       recipients: [
-        { personId: 1, role: "RECIPIENT" },
-        { personId: 1, role: "RECIPIENT" },
+        { kind: "PERSON", personId: 1, role: "RECIPIENT" },
+        { kind: "PERSON", personId: 1, role: "RECIPIENT" },
       ],
     },
     ["recipients", 1],
@@ -341,6 +344,65 @@ test("names every rule broken at once, each with a sentence", () => {
 
 // D67: a question that's switched off stays on the button but isn't asked,
 // so it counts for no rule about what the button asks.
+describe("recipients of each kind (D85)", () => {
+  test("a person, a department's managers and a job title can all be listed", () => {
+    expect(
+      rulesOf({
+        ...good.NOTIFY,
+        recipients: [
+          { kind: "PERSON", personId: 7, role: "RECIPIENT" },
+          { kind: "DEPARTMENT_MANAGERS", departmentId: 7, role: "RECIPIENT" },
+          { kind: "JOB_TITLE", jobTitle: "Driver", role: "RECIPIENT" },
+          { kind: "JOB_TITLE", jobTitle: "Driver", role: "FALLBACK" },
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  test("a department or job title only once in a role, a job title ignoring case", () => {
+    expect(
+      rulesOf({
+        ...good.NOTIFY,
+        recipients: [
+          { kind: "DEPARTMENT_MANAGERS", departmentId: 7, role: "RECIPIENT" },
+          { kind: "DEPARTMENT_MANAGERS", departmentId: 7, role: "RECIPIENT" },
+          { kind: "JOB_TITLE", jobTitle: "Driver", role: "RECIPIENT" },
+          { kind: "JOB_TITLE", jobTitle: "DRIVER", role: "RECIPIENT" },
+        ],
+      }),
+    ).toEqual([
+      { path: ["recipients", 1], rule: "listed_twice" },
+      { path: ["recipients", 3], rule: "listed_twice" },
+    ]);
+  });
+
+  test("any kind counts as someone to tell", () => {
+    for (const recipient of [
+      { kind: "DEPARTMENT_MANAGERS", departmentId: 7, role: "RECIPIENT" },
+      { kind: "JOB_TITLE", jobTitle: "Dispatch Officer", role: "RECIPIENT" },
+    ] as const) {
+      expect(rulesOf({ ...good.DELIVERY, recipients: [recipient] })).toEqual(
+        [],
+      );
+    }
+  });
+
+  test("a request names each recipient's kind, and only the field that kind takes", () => {
+    for (const recipient of [
+      { personId: 1, role: "RECIPIENT" },
+      { kind: "TEAM", personId: 1, role: "RECIPIENT" },
+      { kind: "PERSON", departmentId: 1, role: "RECIPIENT" },
+      { kind: "JOB_TITLE", jobTitle: "", role: "RECIPIENT" },
+      { kind: "JOB_TITLE", jobTitle: "Driver", personId: 1, role: "RECIPIENT" },
+    ]) {
+      expect(
+        SaveButtonRequest.safeParse({ ...good.NOTIFY, recipients: [recipient] })
+          .success,
+      ).toBe(false);
+    }
+  });
+});
+
 describe("a switched-off question", () => {
   const off = { isActive: false };
 

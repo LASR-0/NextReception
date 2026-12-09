@@ -319,7 +319,7 @@ beforeAll(async () => {
     internalName: "Contractors",
     label: "Contractor",
     fields: [question("FULL_NAME", "Your full name")],
-    recipients: [{ personId: people.zoe, role: "RECIPIENT" }],
+    recipients: [{ kind: "PERSON", personId: people.zoe, role: "RECIPIENT" }],
   });
   const hidden = await asAdmin(
     "POST",

@@ -1,20 +1,30 @@
-import type {
-  Button,
-  ButtonList,
-  SaveButtonRequest,
+import {
+  type Button,
+  type ButtonList,
+  type ButtonRecipient,
+  type PersonSummary,
+  type RecipientInput,
+  type SaveButtonRequest,
+  recipientKey,
 } from "@nextreception/contract";
 import { recordAudit } from "./audit.js";
 import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import { Prisma } from "./generated/prisma/client.js";
 import { type Problem, pathText, refusal } from "./parse-body.js";
-import { byName, toPersonSummary } from "./people.js";
+import {
+  byName,
+  jobTitleKey,
+  personSummarySelect,
+  toPersonSummary,
+} from "./people.js";
 
 // A site's buttons (brief 2, D2), saved whole: the button with its
 // questions, couriers and recipients (the commit map's question 1). The
 // contract checks the button's own rules (SaveButtonRequest); the rules
-// here need the database: the people exist, the ids are this button's,
-// and the site's own rules about sign-out buttons.
+// here need the database: the people and departments exist, a job title is
+// held at the site, the ids are this button's, and the site's own rules
+// about sign-out buttons.
 
 type Tx = Prisma.TransactionClient;
 
@@ -22,23 +32,137 @@ const include = {
   fields: { orderBy: { position: "asc" } },
   couriers: { orderBy: { position: "asc" } },
   recipients: {
-    include: { person: { include: { department: true, location: true } } },
+    include: {
+      person: { select: personSummarySelect },
+      department: {
+        select: {
+          id: true,
+          name: true,
+          isActive: true,
+          managers: { select: { person: { select: personSummarySelect } } },
+        },
+      },
+    },
   },
 } as const satisfies Prisma.ButtonInclude;
 
 type ButtonRow = Prisma.ButtonGetPayload<{ include: typeof include }>;
+type RecipientRow = ButtonRow["recipients"][number];
 
 const ROLE_ORDER = { RECIPIENT: 0, FALLBACK: 1 } as const;
+const KIND_ORDER = { PERSON: 0, DEPARTMENT_MANAGERS: 1, JOB_TITLE: 2 } as const;
 
-export function toButton(button: ButtonRow): Button {
+// A recipient row as the input that would make it again.
+export function recipientInputOf(row: {
+  kind: RecipientInput["kind"];
+  personId: number | null;
+  departmentId: number | null;
+  jobTitle: string | null;
+  role: RecipientInput["role"];
+}): RecipientInput {
+  switch (row.kind) {
+    case "PERSON":
+      return { kind: "PERSON", personId: row.personId ?? 0, role: row.role };
+    case "DEPARTMENT_MANAGERS":
+      return {
+        kind: "DEPARTMENT_MANAGERS",
+        departmentId: row.departmentId ?? 0,
+        role: row.role,
+      };
+    case "JOB_TITLE":
+      return {
+        kind: "JOB_TITLE",
+        jobTitle: row.jobTitle ?? "",
+        role: row.role,
+      };
+  }
+}
+
+// Everyone active at a site's location who holds a job title, by name.
+type TitleHolders = (siteId: number, jobTitle: string) => PersonSummary[];
+
+// The holders of the job titles on these buttons, read only if one has any.
+async function titleHoldersFor(
+  client: DatabaseClient,
+  buttons: readonly ButtonRow[],
+): Promise<TitleHolders> {
+  const withTitles = buttons.filter((button) =>
+    button.recipients.some((r) => r.kind === "JOB_TITLE"),
+  );
+  if (withTitles.length === 0) return () => [];
+  const sites = await client.site.findMany({
+    where: { id: { in: [...new Set(withTitles.map((b) => b.siteId))] } },
+    select: { id: true, locationId: true },
+  });
+  const people = await client.person.findMany({
+    where: {
+      isActive: true,
+      locationId: { in: sites.map((site) => site.locationId) },
+    },
+    select: { ...personSummarySelect, title: true, locationId: true },
+  });
+  const locationOf = new Map(sites.map((site) => [site.id, site.locationId]));
+  return (siteId, jobTitle) =>
+    people
+      .filter(
+        (person) =>
+          person.locationId === locationOf.get(siteId) &&
+          jobTitleKey(person.title) === jobTitleKey(jobTitle),
+      )
+      .map(toPersonSummary)
+      .sort(byName);
+}
+
+function toRecipient(
+  row: RecipientRow,
+  siteId: number,
+  holders: TitleHolders,
+): ButtonRecipient {
+  if (row.kind === "DEPARTMENT_MANAGERS" && row.department !== null) {
+    const { managers, ...department } = row.department;
+    return {
+      kind: "DEPARTMENT_MANAGERS",
+      role: row.role,
+      department,
+      managers: managers
+        .map(({ person }) => toPersonSummary(person))
+        .sort(byName),
+    };
+  }
+  if (row.kind === "JOB_TITLE" && row.jobTitle !== null) {
+    return {
+      kind: "JOB_TITLE",
+      role: row.role,
+      jobTitle: row.jobTitle,
+      people: holders(siteId, row.jobTitle),
+    };
+  }
+  if (row.person === null) {
+    throw new Error(`Button recipient ${String(row.id)} has nothing set`);
+  }
+  return {
+    kind: "PERSON",
+    role: row.role,
+    person: toPersonSummary(row.person),
+  };
+}
+
+// What a recipient is called, to sort by.
+const recipientName = (recipient: ButtonRecipient) =>
+  recipient.kind === "PERSON"
+    ? recipient.person.name
+    : recipient.kind === "DEPARTMENT_MANAGERS"
+      ? recipient.department.name
+      : recipient.jobTitle;
+
+function toButton(button: ButtonRow, holders: TitleHolders): Button {
   const recipients = button.recipients
-    .map((recipient) => ({
-      role: recipient.role,
-      person: toPersonSummary(recipient.person),
-    }))
+    .map((row) => toRecipient(row, button.siteId, holders))
     .sort(
       (a, b) =>
-        ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || byName(a.person, b.person),
+        ROLE_ORDER[a.role] - ROLE_ORDER[b.role] ||
+        KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+        recipientName(a).localeCompare(recipientName(b), "en-AU"),
     );
   return {
     id: button.id,
@@ -94,13 +218,22 @@ export async function listButtons(
     },
   });
   if (site === null) throw noSite();
-  return { buttons: site.buttons.map(toButton) };
+  const holders = await titleHoldersFor(db, site.buttons);
+  return { buttons: site.buttons.map((button) => toButton(button, holders)) };
+}
+
+// One button as the dashboard reads it.
+async function asButton(
+  client: DatabaseClient,
+  button: ButtonRow,
+): Promise<Button> {
+  return toButton(button, await titleHoldersFor(client, [button]));
 }
 
 export async function getButton(db: Database, id: number): Promise<Button> {
   const button = await db.button.findUnique({ where: { id }, include });
   if (button === null) throw noButton();
-  return toButton(button);
+  return asButton(db, button);
 }
 
 // A new button at the end of the site's list, active.
@@ -128,7 +261,7 @@ export async function createButton(
       summary: `Button "${saved.label}" added to site "${site.displayName}"`,
       details: listCounts(saved),
     });
-    return toButton(saved);
+    return asButton(tx, saved);
   });
 }
 
@@ -157,7 +290,7 @@ export async function saveButton(
       summary: `Button "${saved.label}" saved`,
       details: listCounts(saved),
     });
-    return toButton(saved);
+    return asButton(tx, saved);
   });
 }
 
@@ -244,10 +377,16 @@ export async function writeLists(
 
   await tx.buttonRecipient.deleteMany({ where: { buttonId } });
   await tx.buttonRecipient.createMany({
-    data: input.recipients.map(({ personId, role }) => ({
+    data: input.recipients.map((recipient) => ({
       buttonId,
-      personId,
-      role,
+      kind: recipient.kind,
+      personId: recipient.kind === "PERSON" ? recipient.personId : null,
+      departmentId:
+        recipient.kind === "DEPARTMENT_MANAGERS"
+          ? recipient.departmentId
+          : null,
+      jobTitle: recipient.kind === "JOB_TITLE" ? recipient.jobTitle : null,
+      role: recipient.role,
     })),
   });
 
@@ -287,35 +426,18 @@ async function checkAgainstDatabase(
     }
   });
 
-  // Recipients are people HRT has. Someone it lists as inactive stays where
-  // they are until an admin removes them, but can't be added.
-  const people = await tx.person.findMany({
-    where: { id: { in: input.recipients.map((r) => r.personId) } },
-    select: { id: true, isActive: true },
-  });
-  const activeById = new Map(people.map((p) => [p.id, p.isActive]));
-  const alreadyListed = new Set(
-    existing?.recipients.map((r) => `${String(r.personId)} ${r.role}`),
-  );
-  input.recipients.forEach((recipient, i) => {
-    const active = activeById.get(recipient.personId);
-    if (active === undefined) {
-      add(
-        ["recipients", i, "personId"],
-        "person_not_found",
-        "There's no one with that id in HRT's people.",
-      );
-    } else if (
-      !active &&
-      !alreadyListed.has(`${String(recipient.personId)} ${recipient.role}`)
-    ) {
-      add(
-        ["recipients", i, "personId"],
-        "person_inactive",
-        "This person is no longer active in HRT, so they can't be added.",
-      );
-    }
-  });
+  // Recipients are people and departments HRT has, and job titles held at
+  // the site (D85). One HRT has since made inactive, or a title no one at
+  // the site holds any more, stays where it is until an admin removes it,
+  // but can't be added.
+  for (const { index, field, rule, sentence } of await recipientProblems(
+    tx,
+    siteId,
+    input.recipients,
+    existing?.recipients.map(recipientInputOf) ?? [],
+  )) {
+    add(["recipients", index, field], rule, sentence);
+  }
 
   // A site has one sign-out button at most.
   if (input.type === "SIGN_OUT") {
@@ -353,6 +475,124 @@ async function checkAgainstDatabase(
   }
 
   if (problems.length > 0) throw refusal(problems);
+}
+
+export interface RecipientProblem {
+  // Which recipient, and which of its fields.
+  index: number;
+  field: "personId" | "departmentId" | "jobTitle";
+  rule: string;
+  sentence: string;
+}
+
+// What's wrong with a button's recipients, given those it has already
+// (which are kept as they are). Also checks a setup file's, at import.
+export async function recipientProblems(
+  client: DatabaseClient,
+  siteId: number,
+  recipients: readonly RecipientInput[],
+  listed: readonly RecipientInput[],
+): Promise<RecipientProblem[]> {
+  const problems: RecipientProblem[] = [];
+  const add = (
+    [, index, field]: ["recipients", number, RecipientProblem["field"]],
+    rule: string,
+    sentence: string,
+  ) => problems.push({ index, field, rule, sentence });
+  const isListed = new Set(listed.map((r) => `${recipientKey(r)} ${r.role}`));
+
+  const idsOf = <Kind extends RecipientInput["kind"]>(kind: Kind) =>
+    recipients.flatMap((r) =>
+      r.kind === kind ? [r as Extract<RecipientInput, { kind: Kind }>] : [],
+    );
+  const people = await client.person.findMany({
+    where: { id: { in: idsOf("PERSON").map((r) => r.personId) } },
+    select: { id: true, isActive: true },
+  });
+  const personActive = new Map(people.map((p) => [p.id, p.isActive]));
+  const departments = await client.department.findMany({
+    where: {
+      id: { in: idsOf("DEPARTMENT_MANAGERS").map((r) => r.departmentId) },
+    },
+    select: {
+      id: true,
+      isActive: true,
+      managers: { where: { person: { isActive: true } }, select: { id: true } },
+    },
+  });
+  const departmentById = new Map(departments.map((d) => [d.id, d]));
+  const heldTitles = new Set<string>();
+  if (idsOf("JOB_TITLE").length > 0) {
+    const site = await client.site.findUniqueOrThrow({
+      where: { id: siteId },
+      select: { locationId: true },
+    });
+    for (const { title } of await client.person.findMany({
+      where: { isActive: true, locationId: site.locationId },
+      select: { title: true },
+    })) {
+      heldTitles.add(jobTitleKey(title));
+    }
+  }
+
+  recipients.forEach((recipient, i) => {
+    const already = isListed.has(
+      `${recipientKey(recipient)} ${recipient.role}`,
+    );
+    switch (recipient.kind) {
+      case "PERSON": {
+        const active = personActive.get(recipient.personId);
+        if (active === undefined) {
+          add(
+            ["recipients", i, "personId"],
+            "person_not_found",
+            "There's no one with that id in HRT's people.",
+          );
+        } else if (!active && !already) {
+          add(
+            ["recipients", i, "personId"],
+            "person_inactive",
+            "This person is no longer active in HRT, so they can't be added.",
+          );
+        }
+        break;
+      }
+      case "DEPARTMENT_MANAGERS": {
+        const department = departmentById.get(recipient.departmentId);
+        if (department === undefined) {
+          add(
+            ["recipients", i, "departmentId"],
+            "department_not_found",
+            "There's no department with that id in HRT.",
+          );
+        } else if (!already && !department.isActive) {
+          add(
+            ["recipients", i, "departmentId"],
+            "department_inactive",
+            "This department is no longer active in HRT, so it can't be added.",
+          );
+        } else if (!already && department.managers.length === 0) {
+          add(
+            ["recipients", i, "departmentId"],
+            "department_has_no_manager",
+            "This department has no manager in HRT, so there's no one to tell. Update the data in HRT, then add it.",
+          );
+        }
+        break;
+      }
+      case "JOB_TITLE": {
+        if (!already && !heldTitles.has(jobTitleKey(recipient.jobTitle))) {
+          add(
+            ["recipients", i, "jobTitle"],
+            "job_title_not_held",
+            `No one active at this site has the job title "${recipient.jobTitle}" in HRT.`,
+          );
+        }
+        break;
+      }
+    }
+  });
+  return problems;
 }
 
 // Puts a site's buttons in the order sent: every one of them, active or
@@ -420,7 +660,7 @@ export async function setButtonActive(
   return db.$transaction(async (tx) => {
     const button = await tx.button.findUnique({ where: { id }, include });
     if (button === null) throw noButton();
-    if (button.isActive === isActive) return toButton(button);
+    if (button.isActive === isActive) return asButton(tx, button);
     if (!isActive) await keepAWayToSignOut(tx, button);
 
     const saved = await tx.button.update({
@@ -436,7 +676,7 @@ export async function setButtonActive(
       summary: `Button "${saved.label}" ${isActive ? "put back on" : "taken off"} the kiosk`,
       details: { siteId: saved.siteId },
     });
-    return toButton(saved);
+    return asButton(tx, saved);
   });
 }
 
@@ -497,8 +737,10 @@ async function keepAWayToSignOut(tx: Tx, button: ButtonRow): Promise<void> {
 // Copies a button, with its questions, couriers and recipients, to the end
 // of a site's list (brief 2, D4; architecture decision 11). The copy is the
 // same but for its ids, active or not as the button is, recipients HRT has
-// since made inactive included (still flagged). To the same site, it's a
-// duplicate. A site still has one sign-out button at most.
+// since made inactive included (still flagged). A job title is copied as it
+// is, and means those holding it at the copy's site: perhaps no one, which
+// the dashboard shows (D85). To the same site, it's a duplicate. A site
+// still has one sign-out button at most.
 export async function copyButton(
   db: Database,
   id: number,
@@ -556,14 +798,14 @@ export async function copyButton(
         fromSiteId: source.siteId,
       },
     });
-    return toButton(copy);
+    return asButton(tx, copy);
   });
 }
 
 // A saved button as the input that would make it again, without ids, so
 // writeLists makes new questions and couriers.
 function asInput(button: ButtonRow): SaveButtonRequest {
-  const saved = toButton(button);
+  const saved = toButton(button, () => []);
   return {
     type: saved.type,
     internalName: saved.internalName,
@@ -589,9 +831,6 @@ function asInput(button: ButtonRow): SaveButtonRequest {
       routing,
       isActive,
     })),
-    recipients: button.recipients.map(({ personId, role }) => ({
-      personId,
-      role,
-    })),
+    recipients: button.recipients.map(recipientInputOf),
   };
 }

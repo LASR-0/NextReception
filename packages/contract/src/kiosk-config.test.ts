@@ -143,7 +143,13 @@ describe("KioskConfig", () => {
         { ...checkIn, internalName: "Visitor (front desk)" },
         {
           ...notify,
-          recipients: [{ email: "sam.example@example.org", role: "RECIPIENT" }],
+          recipients: [
+            {
+              kind: "PERSON",
+              email: "sam.example@example.org",
+              role: "RECIPIENT",
+            },
+          ],
         },
       ],
       departments: [

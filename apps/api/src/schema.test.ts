@@ -481,6 +481,59 @@ describe("button recipients", () => {
       }),
     ).rejects.toThrow();
   });
+  test("are a person unless they say otherwise (D85)", async () => {
+    const button = await addButton();
+    const person = await addPerson();
+    const made = await db.buttonRecipient.create({
+      data: { buttonId: button.id, personId: person.id, role: "RECIPIENT" },
+    });
+    expect(made).toMatchObject({
+      kind: "PERSON",
+      departmentId: null,
+      jobTitle: null,
+    });
+  });
+
+  test("list a department's managers, or a job title, once per role on a button (D85)", async () => {
+    const button = await addButton();
+    const department = await addDepartment();
+    const byDepartment = {
+      buttonId: button.id,
+      kind: "DEPARTMENT_MANAGERS",
+      departmentId: department.id,
+      role: "RECIPIENT",
+    } as const;
+    const byTitle = {
+      buttonId: button.id,
+      kind: "JOB_TITLE",
+      jobTitle: "Dispatch Officer",
+      role: "RECIPIENT",
+    } as const;
+    for (const data of [byDepartment, byTitle]) {
+      await db.buttonRecipient.create({ data });
+      await expect(db.buttonRecipient.create({ data })).rejects.toMatchObject({
+        code: "P2002",
+      });
+    }
+    await expect(
+      db.buttonRecipient.create({
+        data: { ...byDepartment, departmentId: 999_999 },
+      }),
+    ).rejects.toMatchObject({ code: "P2003" });
+    await expect(
+      db.department.delete({ where: { id: department.id } }),
+    ).rejects.toThrow();
+  });
+
+  test("refuse a kind the schema doesn't list", async () => {
+    const button = await addButton();
+    await expect(
+      db.buttonRecipient.create({
+        // @ts-expect-error: not a RecipientKind
+        data: { buttonId: button.id, kind: "TEAM", role: "RECIPIENT" },
+      }),
+    ).rejects.toThrow();
+  });
 });
 
 describe("couriers", () => {

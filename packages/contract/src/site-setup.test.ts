@@ -38,7 +38,9 @@ const notify: SetupButton = {
   id: 1,
   type: "NOTIFY",
   fields: [question("FULL_NAME", 10)],
-  recipients: [{ email: "sam.example@example.org", role: "RECIPIENT" }],
+  recipients: [
+    { kind: "PERSON", email: "sam.example@example.org", role: "RECIPIENT" },
+  ],
 };
 const delivery: SetupButton = {
   ...base,
@@ -48,7 +50,9 @@ const delivery: SetupButton = {
   couriers: [
     { id: 5, name: "Example Freight", routing: "DISPATCH", isActive: true },
   ],
-  recipients: [{ email: "sam.example@example.org", role: "RECIPIENT" }],
+  recipients: [
+    { kind: "PERSON", email: "sam.example@example.org", role: "RECIPIENT" },
+  ],
 };
 const signOut: SetupButton = {
   ...base,
@@ -108,7 +112,11 @@ describe("SiteSetup", () => {
         {
           ...notify,
           recipients: [
-            { email: " Sam.Example@Example.org ", role: "RECIPIENT" },
+            {
+              kind: "PERSON",
+              email: " Sam.Example@Example.org ",
+              role: "RECIPIENT",
+            },
           ],
         },
         delivery,
@@ -117,6 +125,96 @@ describe("SiteSetup", () => {
     });
     expect(parsed.buttons[0]?.recipients).toMatchObject([
       { email: "sam.example@example.org" },
+    ]);
+  });
+
+  test("reads a recipient with no kind as a person, as files before D85 wrote them", () => {
+    const parsed = SiteSetup.parse({
+      ...good,
+      buttons: [
+        {
+          ...notify,
+          recipients: [{ email: "sam.example@example.org", role: "RECIPIENT" }],
+        },
+        delivery,
+        signOut,
+      ],
+    });
+    expect(parsed).toEqual(good);
+  });
+
+  test("takes a department's managers and a job title as recipients (D85)", () => {
+    const recipients = [
+      {
+        kind: "DEPARTMENT_MANAGERS",
+        department: "Workshop",
+        role: "RECIPIENT",
+      },
+      {
+        kind: "JOB_TITLE",
+        jobTitle: " Service Coordinator ",
+        role: "FALLBACK",
+      },
+    ];
+    const parsed = SiteSetup.parse({
+      ...good,
+      buttons: [{ ...notify, recipients }, delivery, signOut],
+    });
+    expect(parsed.buttons[0]?.recipients).toEqual([
+      {
+        kind: "DEPARTMENT_MANAGERS",
+        department: "Workshop",
+        role: "RECIPIENT",
+      },
+      { kind: "JOB_TITLE", jobTitle: "Service Coordinator", role: "FALLBACK" },
+    ]);
+  });
+
+  test("refuses a recipient of a kind it doesn't know, or with the wrong field for its kind", () => {
+    for (const recipient of [
+      { kind: "TEAM", email: "sam@example.org", role: "RECIPIENT" },
+      { kind: "JOB_TITLE", email: "sam@example.org", role: "RECIPIENT" },
+      { kind: "DEPARTMENT_MANAGERS", jobTitle: "Driver", role: "RECIPIENT" },
+    ]) {
+      expect(
+        rulesOf({
+          ...good,
+          buttons: [{ ...notify, recipients: [recipient] }, delivery, signOut],
+        }).length,
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  test("refuses a department or job title listed twice in a role, ignoring case", () => {
+    expect(
+      rulesOf({
+        ...good,
+        buttons: [
+          {
+            ...notify,
+            recipients: [
+              {
+                kind: "DEPARTMENT_MANAGERS",
+                department: "Workshop",
+                role: "RECIPIENT",
+              },
+              {
+                kind: "DEPARTMENT_MANAGERS",
+                department: "WORKSHOP",
+                role: "RECIPIENT",
+              },
+              { kind: "JOB_TITLE", jobTitle: "Driver", role: "RECIPIENT" },
+              { kind: "JOB_TITLE", jobTitle: "driver", role: "RECIPIENT" },
+              { kind: "JOB_TITLE", jobTitle: "driver", role: "FALLBACK" },
+            ],
+          },
+          delivery,
+          signOut,
+        ],
+      }),
+    ).toEqual([
+      { path: ["buttons", 0, "recipients", 1], rule: "listed_twice" },
+      { path: ["buttons", 0, "recipients", 3], rule: "listed_twice" },
     ]);
   });
 
@@ -150,8 +248,16 @@ describe("SiteSetup", () => {
           {
             ...notify,
             recipients: [
-              { email: "sam.example@example.org", role: "RECIPIENT" },
-              { email: "SAM.example@example.org", role: "RECIPIENT" },
+              {
+                kind: "PERSON",
+                email: "sam.example@example.org",
+                role: "RECIPIENT",
+              },
+              {
+                kind: "PERSON",
+                email: "SAM.example@example.org",
+                role: "RECIPIENT",
+              },
             ],
           },
           signOut,
@@ -213,7 +319,9 @@ describe("SiteSetup", () => {
         buttons: [
           {
             ...notify,
-            recipients: [{ email: "Sam Example", role: "RECIPIENT" }],
+            recipients: [
+              { kind: "PERSON", email: "Sam Example", role: "RECIPIENT" },
+            ],
           },
           delivery,
           signOut,

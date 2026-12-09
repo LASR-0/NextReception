@@ -1,6 +1,7 @@
-import type { SiteSetup } from "@nextreception/contract";
+import type { SetupRecipient, SiteSetup } from "@nextreception/contract";
 import type { DatabaseClient } from "./db.js";
 import type { StaffMember } from "./identity.js";
+import { jobTitleKey } from "./people.js";
 import { publishedSetup } from "./publish.js";
 
 // Who sees which visits (brief 3, F2; D69), and who can act on them (sign
@@ -16,9 +17,10 @@ import { publishedSetup } from "./publish.js";
 //
 // Nobody else sees any visit. Someone is on the receiving end of a site's
 // notifications when the site's published setup (D59) names them (an
-// active button's recipients and fallback group), or when they manage, in
-// HRT, a department shown on its kiosk and are based at its location; and
-// anyone down their backup chains.
+// active button's recipients and fallback group, each a person, a
+// department's HRT managers or everyone at the site with a job title,
+// D85), or when they manage, in HRT, a department shown on its kiosk and
+// are based at its location; and anyone down their backup chains.
 //
 // Until brief 4 records who was actually notified, someone is responsible
 // for a visit when the visit and its site's published setup name them: the
@@ -53,8 +55,10 @@ const nameKey = (name: string) => name.toLocaleLowerCase("en-AU");
 
 // What the rules read about HRT's people and departments, once per request.
 interface Directory {
-  // Active people by their email, lowercased.
+  // Active people by their email, lowercased, and by their job title (as
+  // jobTitleKey has it).
   byEmail: Map<string, number[]>;
+  byTitle: Map<string, number[]>;
   backupOf: Map<number, number | null>;
   locationOf: Map<number, number>;
   departments: Map<
@@ -72,13 +76,17 @@ async function loadDirectory(client: DatabaseClient): Promise<Directory> {
       emailOverride: true,
       backupPersonId: true,
       locationId: true,
+      title: true,
     },
   });
   const byEmail = new Map<string, number[]>();
+  const byTitle = new Map<string, number[]>();
   for (const person of people) {
     if (!person.isActive) continue;
     const email = (person.emailOverride ?? person.derivedEmail).toLowerCase();
     byEmail.set(email, [...(byEmail.get(email) ?? []), person.id]);
+    const title = jobTitleKey(person.title);
+    byTitle.set(title, [...(byTitle.get(title) ?? []), person.id]);
   }
   const departments = await client.department.findMany({
     select: {
@@ -90,6 +98,7 @@ async function loadDirectory(client: DatabaseClient): Promise<Directory> {
   });
   return {
     byEmail,
+    byTitle,
     backupOf: new Map(people.map((p) => [p.id, p.backupPersonId])),
     locationOf: new Map(people.map((p) => [p.id, p.locationId])),
     departments: new Map(
@@ -119,8 +128,29 @@ function withBackups(directory: Directory, ids: Iterable<number>): Set<number> {
   return found;
 }
 
-const peopleNamed = (directory: Directory, emails: Iterable<string>) =>
-  [...emails].flatMap((email) => directory.byEmail.get(email) ?? []);
+// The people a published button's recipients stand for (D85): a person by
+// email, a department's HRT managers by its name, and everyone active at
+// the site's location with a job title.
+function peopleFor(
+  directory: Directory,
+  site: { locationId: number },
+  recipients: readonly SetupRecipient[],
+): number[] {
+  return recipients.flatMap((recipient) => {
+    switch (recipient.kind) {
+      case "PERSON":
+        return directory.byEmail.get(recipient.email) ?? [];
+      case "DEPARTMENT_MANAGERS":
+        return [...directory.departments.values()]
+          .filter((d) => nameKey(d.name) === nameKey(recipient.department))
+          .flatMap((d) => d.managers);
+      case "JOB_TITLE":
+        return (
+          directory.byTitle.get(jobTitleKey(recipient.jobTitle)) ?? []
+        ).filter((id) => directory.locationOf.get(id) === site.locationId);
+    }
+  });
+}
 
 // Everyone on the receiving end of a site's notifications.
 function receiversAt(
@@ -128,11 +158,12 @@ function receiversAt(
   site: { locationId: number },
   setup: SiteSetup,
 ): Set<number> {
-  const named = peopleNamed(
+  const named = peopleFor(
     directory,
+    site,
     setup.buttons
       .filter((button) => button.isActive)
-      .flatMap((button) => button.recipients.map((r) => r.email)),
+      .flatMap((button) => button.recipients),
   );
   // A department shown on the kiosk is answered by its HRT managers (D84):
   // here, only those based at the site's location (D69).
@@ -154,6 +185,7 @@ function receiversAt(
 function responsibleFor(
   directory: Directory,
   visit: VisitForAccess,
+  site: { locationId: number },
   setup: SiteSetup | null,
 ): Set<number> {
   const named: number[] = [];
@@ -166,9 +198,7 @@ function responsibleFor(
     visit.buttonId === null
       ? undefined
       : setup?.buttons.find((b) => b.id === visit.buttonId);
-  named.push(
-    ...peopleNamed(directory, button?.recipients.map((r) => r.email) ?? []),
-  );
+  named.push(...peopleFor(directory, site, button?.recipients ?? []));
   return withBackups(directory, named);
 }
 
@@ -189,6 +219,7 @@ export async function visitAccess(
   const sites = await client.site.findMany({
     select: { id: true, locationId: true },
   });
+  const locationOfSite = new Map(sites.map((s) => [s.id, s.locationId]));
 
   // Wardens and super users: every visit at their HRT location's site.
   const myLocations = new Set(
@@ -224,6 +255,7 @@ export async function visitAccess(
       const responsible = responsibleFor(
         directory,
         visit,
+        { locationId: locationOfSite.get(visit.siteId) ?? 0 },
         setups.get(visit.siteId) ?? null,
       );
       const isResponsible = [...me].some((id) => responsible.has(id));

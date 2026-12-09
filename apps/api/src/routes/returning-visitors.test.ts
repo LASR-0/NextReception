@@ -173,6 +173,7 @@ async function addButton(
       // A check-in button tells its fallback group only.
       recipients: [
         {
+          kind: "PERSON",
           personId: recipient,
           role: button.type === "CHECK_IN" ? "FALLBACK" : "RECIPIENT",
         },

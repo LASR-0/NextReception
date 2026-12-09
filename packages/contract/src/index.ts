@@ -15,7 +15,15 @@ export {
   CopyButtonRequest,
   Courier,
   CourierInput,
+  DepartmentButtonRecipient,
+  DepartmentRecipientInput,
+  JobTitleButtonRecipient,
+  JobTitleRecipientInput,
+  PersonButtonRecipient,
+  PersonRecipientInput,
+  RecipientDepartment,
   RecipientInput,
+  recipientKey,
   ReorderButtonsRequest,
   SaveButtonRequest,
 } from "./schemas/button.js";
@@ -65,6 +73,7 @@ export {
   IconPreset,
   type IconPicture,
   iconPictures,
+  RecipientKind,
   RecipientRole,
   ThemeMode,
 } from "./schemas/kiosk-enums.js";

@@ -1136,7 +1136,7 @@
             "items": {
               "$ref": "#/components/schemas/ButtonRecipient"
             },
-            "description": "Recipients, then the fallback group, each by name"
+            "description": "Recipients, then the fallback group: in each, people, then departments, then job titles, each by name"
           }
         },
         "required": [
@@ -1252,8 +1252,35 @@
         ]
       },
       "ButtonRecipient": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PersonButtonRecipient"
+          },
+          {
+            "$ref": "#/components/schemas/DepartmentButtonRecipient"
+          },
+          {
+            "$ref": "#/components/schemas/JobTitleButtonRecipient"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "PERSON": "#/components/schemas/PersonButtonRecipient",
+            "DEPARTMENT_MANAGERS": "#/components/schemas/DepartmentButtonRecipient",
+            "JOB_TITLE": "#/components/schemas/JobTitleButtonRecipient"
+          }
+        }
+      },
+      "PersonButtonRecipient": {
         "type": "object",
         "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERSON"
+            ]
+          },
           "role": {
             "$ref": "#/components/schemas/RecipientRole"
           },
@@ -1262,6 +1289,7 @@
           }
         },
         "required": [
+          "kind",
           "role",
           "person"
         ]
@@ -1300,6 +1328,86 @@
           "departmentName",
           "locationName",
           "isActive"
+        ]
+      },
+      "DepartmentButtonRecipient": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DEPARTMENT_MANAGERS"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/RecipientRole"
+          },
+          "department": {
+            "$ref": "#/components/schemas/RecipientDepartment"
+          },
+          "managers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonSummary"
+            },
+            "description": "Its HRT managers now, by name. With none active, nobody is told: the dashboard warns, and HRT is where it's fixed"
+          }
+        },
+        "required": [
+          "kind",
+          "role",
+          "department",
+          "managers"
+        ]
+      },
+      "RecipientDepartment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "False once HRT no longer has it: still listed, flagged, until an admin removes it"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isActive"
+        ]
+      },
+      "JobTitleButtonRecipient": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "JOB_TITLE"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/RecipientRole"
+          },
+          "jobTitle": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonSummary"
+            },
+            "description": "Everyone active at the button's site with the title now, by name. With none, nobody is told: the dashboard warns"
+          }
+        },
+        "required": [
+          "kind",
+          "role",
+          "jobTitle",
+          "people"
         ]
       },
       "SaveButtonRequest": {
@@ -1509,8 +1617,35 @@
         "additionalProperties": false
       },
       "RecipientInput": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PersonRecipientInput"
+          },
+          {
+            "$ref": "#/components/schemas/DepartmentRecipientInput"
+          },
+          {
+            "$ref": "#/components/schemas/JobTitleRecipientInput"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "PERSON": "#/components/schemas/PersonRecipientInput",
+            "DEPARTMENT_MANAGERS": "#/components/schemas/DepartmentRecipientInput",
+            "JOB_TITLE": "#/components/schemas/JobTitleRecipientInput"
+          }
+        }
+      },
+      "PersonRecipientInput": {
         "type": "object",
         "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERSON"
+            ]
+          },
           "personId": {
             "type": "integer",
             "exclusiveMinimum": 0
@@ -1520,7 +1655,59 @@
           }
         },
         "required": [
+          "kind",
           "personId",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "DepartmentRecipientInput": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DEPARTMENT_MANAGERS"
+            ]
+          },
+          "departmentId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Its HRT managers are told, all of them"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RecipientRole"
+          }
+        },
+        "required": [
+          "kind",
+          "departmentId",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "JobTitleRecipientInput": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "JOB_TITLE"
+            ]
+          },
+          "jobTitle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "As HRT has it, case ignored: everyone active at the button's site with it is told"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RecipientRole"
+          }
+        },
+        "required": [
+          "kind",
+          "jobTitle",
           "role"
         ],
         "additionalProperties": false

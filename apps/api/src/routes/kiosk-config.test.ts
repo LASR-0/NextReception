@@ -221,12 +221,12 @@ async function setUpSite() {
       question("HOST"),
       question("CHOICE", { options: ["Yes", "No"] }),
     ],
-    recipients: [{ personId: person.id, role: "FALLBACK" }],
+    recipients: [{ kind: "PERSON", personId: person.id, role: "FALLBACK" }],
   });
   const hidden = await add({
     ...buttonBase,
     type: "NOTIFY",
-    recipients: [{ personId: person.id, role: "RECIPIENT" }],
+    recipients: [{ kind: "PERSON", personId: person.id, role: "RECIPIENT" }],
   });
   await call("POST", `/api/buttons/${String(hidden.id)}/deactivate`);
   const delivery = await add({
@@ -236,7 +236,7 @@ async function setUpSite() {
     couriers: [
       { name: "Example Freight", routing: "DISPATCH", isActive: true },
     ],
-    recipients: [{ personId: person.id, role: "RECIPIENT" }],
+    recipients: [{ kind: "PERSON", personId: person.id, role: "RECIPIENT" }],
     deliveryDirections: "Drive round to the back.",
   });
   const signOut = await add({

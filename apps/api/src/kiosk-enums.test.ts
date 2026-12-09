@@ -30,6 +30,7 @@ test("finds the database's enums", () => {
     "FieldType",
     "HomeLayout",
     "HostScope",
+    "RecipientKind",
     "RecipientRole",
     "SignOutMethod",
     "ThemeMode",

@@ -32,6 +32,7 @@ export const BUTTON_TEXT_LIMITS = {
   placeholder: 80,
   option: 60,
   courierName: 40,
+  jobTitle: 120,
 } as const;
 
 export const BUTTON_LIST_LIMITS = {
@@ -82,13 +83,57 @@ export const CourierInput = z
   .meta({ id: "CourierInput" });
 export type CourierInput = z.infer<typeof CourierInput>;
 
-export const RecipientInput = z
+// Who a button tells (D85): a person, a department's HRT managers, or
+// everyone active at the button's site with an HRT job title.
+export const PersonRecipientInput = z
   .strictObject({
+    kind: z.literal("PERSON"),
     personId: id,
     role: RecipientRole,
   })
+  .meta({ id: "PersonRecipientInput" });
+
+export const DepartmentRecipientInput = z
+  .strictObject({
+    kind: z.literal("DEPARTMENT_MANAGERS"),
+    departmentId: id.describe("Its HRT managers are told, all of them"),
+    role: RecipientRole,
+  })
+  .meta({ id: "DepartmentRecipientInput" });
+
+export const JobTitleRecipientInput = z
+  .strictObject({
+    kind: z.literal("JOB_TITLE"),
+    jobTitle: plainText({ max: BUTTON_TEXT_LIMITS.jobTitle })
+      .min(1)
+      .describe(
+        "As HRT has it, case ignored: everyone active at the button's site with it is told",
+      ),
+    role: RecipientRole,
+  })
+  .meta({ id: "JobTitleRecipientInput" });
+
+export const RecipientInput = z
+  .discriminatedUnion("kind", [
+    PersonRecipientInput,
+    DepartmentRecipientInput,
+    JobTitleRecipientInput,
+  ])
   .meta({ id: "RecipientInput" });
 export type RecipientInput = z.infer<typeof RecipientInput>;
+
+// What a recipient stands for, the same however it's written: for telling
+// one listed twice apart.
+export const recipientKey = (recipient: RecipientInput): string => {
+  switch (recipient.kind) {
+    case "PERSON":
+      return `PERSON ${String(recipient.personId)}`;
+    case "DEPARTMENT_MANAGERS":
+      return `DEPARTMENT_MANAGERS ${String(recipient.departmentId)}`;
+    case "JOB_TITLE":
+      return `JOB_TITLE ${recipient.jobTitle.toLocaleLowerCase("en-AU")}`;
+  }
+};
 
 export const ButtonInput = z.strictObject({
   type: ButtonType,
@@ -397,7 +442,7 @@ export function buttonProblems(button: ButtonInput): ButtonProblem[] {
     }
   });
 
-  // Each id and person once.
+  // Each id once, and each recipient once in each role.
   const repeated = <T>(items: T[], key: (item: T) => unknown) => {
     const keys = new Set<unknown>();
     return items.flatMap((item, i) => {
@@ -416,12 +461,17 @@ export function buttonProblems(button: ButtonInput): ButtonProblem[] {
   }
   for (const i of repeated(
     button.recipients,
-    (r) => `${String(r.personId)} ${r.role}`,
+    (r) => `${recipientKey(r)} ${r.role}`,
   )) {
+    const what = {
+      PERSON: "person",
+      DEPARTMENT_MANAGERS: "department",
+      JOB_TITLE: "job title",
+    }[button.recipients[i]?.kind ?? "PERSON"];
     add(
       ["recipients", i],
       "listed_twice",
-      "This person is already listed in that role.",
+      `This ${what} is already listed in that role.`,
     );
   }
 
@@ -467,11 +517,58 @@ export const Courier = z
   .meta({ id: "Courier" });
 export type Courier = z.infer<typeof Courier>;
 
-export const ButtonRecipient = z
+export const PersonButtonRecipient = z
   .object({
+    kind: z.literal("PERSON"),
     role: RecipientRole,
     person: PersonSummary,
   })
+  .meta({ id: "PersonButtonRecipient" });
+
+export const RecipientDepartment = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    isActive: z
+      .boolean()
+      .describe(
+        "False once HRT no longer has it: still listed, flagged, until an admin removes it",
+      ),
+  })
+  .meta({ id: "RecipientDepartment" });
+
+export const DepartmentButtonRecipient = z
+  .object({
+    kind: z.literal("DEPARTMENT_MANAGERS"),
+    role: RecipientRole,
+    department: RecipientDepartment,
+    managers: z
+      .array(PersonSummary)
+      .describe(
+        "Its HRT managers now, by name. With none active, nobody is told: the dashboard warns, and HRT is where it's fixed",
+      ),
+  })
+  .meta({ id: "DepartmentButtonRecipient" });
+
+export const JobTitleButtonRecipient = z
+  .object({
+    kind: z.literal("JOB_TITLE"),
+    role: RecipientRole,
+    jobTitle: z.string(),
+    people: z
+      .array(PersonSummary)
+      .describe(
+        "Everyone active at the button's site with the title now, by name. With none, nobody is told: the dashboard warns",
+      ),
+  })
+  .meta({ id: "JobTitleButtonRecipient" });
+
+export const ButtonRecipient = z
+  .discriminatedUnion("kind", [
+    PersonButtonRecipient,
+    DepartmentButtonRecipient,
+    JobTitleButtonRecipient,
+  ])
   .meta({ id: "ButtonRecipient" });
 export type ButtonRecipient = z.infer<typeof ButtonRecipient>;
 
@@ -496,7 +593,9 @@ export const Button = z
     couriers: z.array(Courier).describe("In the order they're shown"),
     recipients: z
       .array(ButtonRecipient)
-      .describe("Recipients, then the fallback group, each by name"),
+      .describe(
+        "Recipients, then the fallback group: in each, people, then departments, then job titles, each by name",
+      ),
   })
   .meta({ id: "Button" });
 export type Button = z.infer<typeof Button>;

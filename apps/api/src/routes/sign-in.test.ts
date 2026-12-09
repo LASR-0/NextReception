@@ -458,7 +458,9 @@ beforeAll(async () => {
       internalName: "Contractors",
       label: "Contractor",
       fields: [question("FULL_NAME", "Your full name", { required: true })],
-      recipients: [{ personId: people.dana, role: "RECIPIENT" }],
+      recipients: [
+        { kind: "PERSON", personId: people.dana, role: "RECIPIENT" },
+      ],
     })
   ).id;
   buttons.delivery = (
@@ -477,7 +479,9 @@ beforeAll(async () => {
         { name: "Someone else", routing: "RECIPIENT", isActive: true },
         { name: "Retired Freight", routing: "DISPATCH", isActive: false },
       ],
-      recipients: [{ personId: people.dana, role: "RECIPIENT" }],
+      recipients: [
+        { kind: "PERSON", personId: people.dana, role: "RECIPIENT" },
+      ],
     })
   ).id;
   buttons.photo = (
@@ -489,7 +493,9 @@ beforeAll(async () => {
         question("FULL_NAME", "Your full name", { required: true }),
         question("PHOTO", "Your photo", { required: true }),
       ],
-      recipients: [{ personId: people.dana, role: "RECIPIENT" }],
+      recipients: [
+        { kind: "PERSON", personId: people.dana, role: "RECIPIENT" },
+      ],
     })
   ).id;
   buttons.signOut = (
@@ -507,7 +513,9 @@ beforeAll(async () => {
       internalName: "Old button",
       label: "Old",
       fields: [question("FULL_NAME", "Your full name", { required: true })],
-      recipients: [{ personId: people.dana, role: "RECIPIENT" }],
+      recipients: [
+        { kind: "PERSON", personId: people.dana, role: "RECIPIENT" },
+      ],
     })
   ).id;
   expect(
@@ -520,7 +528,7 @@ beforeAll(async () => {
       internalName: "South visitors",
       label: "Visiting",
       fields: [question("FULL_NAME", "Your full name", { required: true })],
-      recipients: [{ personId: people.jo, role: "RECIPIENT" }],
+      recipients: [{ kind: "PERSON", personId: people.jo, role: "RECIPIENT" }],
     })
   ).id;
   await publish(siteId);
@@ -882,7 +890,9 @@ describe("POST /api/kiosk/sign-in", () => {
           question("FULL_NAME", "Name, please", { required: true }),
           question("TEXT", "Why?"),
         ],
-        recipients: [{ personId: people.dana, role: "RECIPIENT" }],
+        recipients: [
+          { kind: "PERSON", personId: people.dana, role: "RECIPIENT" },
+        ],
       })
     ).id;
     await publish();

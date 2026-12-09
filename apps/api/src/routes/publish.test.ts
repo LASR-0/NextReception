@@ -226,7 +226,7 @@ async function setUpSite() {
       { name: "Example Freight", routing: "DISPATCH", isActive: true },
       { name: "Example Food", routing: "RECIPIENT", isActive: true },
     ],
-    recipients: [{ personId: person.id, role: "RECIPIENT" }],
+    recipients: [{ kind: "PERSON", personId: person.id, role: "RECIPIENT" }],
   });
   await add({
     ...buttonBase,
@@ -396,7 +396,7 @@ describe("POST /api/sites/:id/discard", () => {
     await call("POST", path("/buttons"), {
       ...buttonBase,
       type: "NOTIFY",
-      recipients: [{ personId: person.id, role: "RECIPIENT" }],
+      recipients: [{ kind: "PERSON", personId: person.id, role: "RECIPIENT" }],
     });
     await call("POST", path(`/departments/${String(accounts.id)}/show`));
     // HRT makes the delivery's recipient inactive meanwhile: still put back.
@@ -416,10 +416,11 @@ describe("POST /api/sites/:id/discard", () => {
       buttons: {
         buttons: before.buttons.buttons.map((b) => ({
           ...b,
-          recipients: b.recipients.map((r) => ({
-            ...r,
-            person: { ...r.person, isActive: false },
-          })),
+          recipients: b.recipients.map((r) =>
+            r.kind === "PERSON"
+              ? { ...r, person: { ...r.person, isActive: false } }
+              : r,
+          ),
         })),
       },
       departments: before.departments.map((d) => ({
