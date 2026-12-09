@@ -17,10 +17,8 @@ import { type VisitForAccess, visitAccess } from "./visit-access.js";
 // invented. People's emails are their first names @example.org.
 
 const logger = createLogger({ level: "error", write: () => undefined });
-const roles = {
-  wardenEmails: new Set(["wendy@example.org"]),
-  superUserEmails: new Set(["sue@example.org"]),
-};
+// Wardens and super users, as requireStaff marks them.
+const withSiteRole = new Set(["wendy@example.org", "sue@example.org"]);
 
 let testDb: TestDatabase;
 let db: Database;
@@ -65,7 +63,7 @@ const visits: Record<
 };
 
 const accessFor = (email: string, isAdmin = false) =>
-  visitAccess(db, { email, isAdmin }, roles);
+  visitAccess(db, { email, isAdmin, hasSiteRole: withSiteRole.has(email) });
 
 // What someone may do with each visit, by its name.
 async function permissions(email: string, isAdmin = false) {

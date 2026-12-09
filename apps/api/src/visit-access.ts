@@ -1,5 +1,4 @@
 import type { SiteSetup } from "@nextreception/contract";
-import type { Config } from "./config.js";
 import type { DatabaseClient } from "./db.js";
 import type { StaffMember } from "./identity.js";
 import { publishedSetup } from "./publish.js";
@@ -189,8 +188,7 @@ function responsibleFor(
 // A staff member's access to visits, worked out once for a request.
 export async function visitAccess(
   client: DatabaseClient,
-  staff: Pick<StaffMember, "email" | "isAdmin">,
-  config: Pick<Config, "wardenEmails" | "superUserEmails">,
+  staff: Pick<StaffMember, "email" | "isAdmin" | "hasSiteRole">,
 ): Promise<VisitAccess> {
   if (staff.isAdmin) {
     return {
@@ -206,14 +204,11 @@ export async function visitAccess(
   });
 
   // Wardens and super users: every visit at their HRT location's site.
-  const hasRole =
-    config.wardenEmails.has(staff.email) ||
-    config.superUserEmails.has(staff.email);
   const myLocations = new Set(
     [...me].map((id) => directory.locationOf.get(id)),
   );
   const managed = new Set(
-    hasRole
+    staff.hasSiteRole
       ? sites.filter((s) => myLocations.has(s.locationId)).map((s) => s.id)
       : [],
   );

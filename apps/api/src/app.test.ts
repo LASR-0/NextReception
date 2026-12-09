@@ -27,8 +27,8 @@ const config: Config = {
   authEmailHeader: "x-user-email",
   authNameHeader: "x-user-name",
   adminEmails: new Set(["admin@example.org"]),
-  wardenEmails: new Set(),
-  superUserEmails: new Set(),
+  wardenEmails: new Set(["warden@example.org"]),
+  superUserEmails: new Set(["super@example.org"]),
   publicOrigin: "https://reception.example.org",
   proxySecret: "0123456789abcdef0123456789abcdef",
   organisationName: "Example Org",
@@ -86,7 +86,14 @@ const noSync = {
 // The site routes have their own tests (routes/sites.test.ts); here they
 // only need a database.
 const testDb = await migratedDatabase();
-api.use(apiRoutes({ branding, db: testDb.db, hrtSync: noSync }));
+api.use(
+  apiRoutes({
+    filesDir: config.filesDir,
+    branding,
+    db: testDb.db,
+    hrtSync: noSync,
+  }),
+);
 api.use("/no-logo", organisationRoutes({ name: "Example Org", logo: null }));
 api.get("/admin-only", requireAdmin(), (_req, res) => {
   res.json({ ok: true });
@@ -607,7 +614,18 @@ describe("signing in", () => {
       email: "sam.example@example.org",
       name: "Sam Example",
       isAdmin: false,
+      hasSiteRole: false,
     });
+  });
+
+  test("marks a warden or super user, whatever the email's case (D69)", async () => {
+    for (const email of ["Warden@Example.org", "SUPER@example.org"]) {
+      const response = await asCaddySends({ "X-User-Email": email });
+      expect(await response.json()).toMatchObject({
+        isAdmin: false,
+        hasSiteRole: true,
+      });
+    }
   });
 
   test("marks an admin, whatever the email's case", async () => {

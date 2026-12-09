@@ -12,6 +12,9 @@ export interface StaffMember {
   email: string;
   name: string | null;
   isAdmin: boolean;
+  // A warden or super user (D69): sees and acts on every visit at their
+  // HRT location's site.
+  hasSiteRole: boolean;
 }
 
 const Email = z.email();
@@ -43,6 +46,8 @@ export function requireStaff(config: Config): RequestHandler {
           ? null
           : headerValue(req.headers[config.authNameHeader]),
       isAdmin: config.adminEmails.has(email),
+      hasSiteRole:
+        config.wardenEmails.has(email) || config.superUserEmails.has(email),
     };
     next();
   };
