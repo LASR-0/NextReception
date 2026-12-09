@@ -10,7 +10,7 @@ import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import { keptPhoto } from "./photos.js";
-import { NO_SITE, NO_VISIT } from "./routes/path-id.js";
+import { DELIVERY_NOT_SIGNED_IN, NO_SITE, NO_VISIT } from "./routes/path-id.js";
 import type { VisitAccess } from "./visit-access.js";
 
 // Visits in the dashboard (brief 3, F3), each limited to what the caller
@@ -203,6 +203,7 @@ export async function signOutVisit(
         buttonId: true,
         hostPersonId: true,
         hostDepartmentId: true,
+        status: true,
       },
     });
     const permissions = visit === null ? null : access.permissionsFor(visit);
@@ -214,6 +215,11 @@ export async function signOutVisit(
         "forbidden",
         "You can see this visit, but only its host, the people responsible for it, the site's wardens and admins can sign it out.",
       );
+    }
+    if (visit.status === "DELIVERED") {
+      throw new HttpError("conflict", DELIVERY_NOT_SIGNED_IN, [
+        { path: "id", rule: "delivery_not_signed_in" },
+      ]);
     }
     const { count } = await tx.visit.updateMany({
       where: { id, status: "SIGNED_IN" },

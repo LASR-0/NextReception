@@ -476,10 +476,12 @@ model Visitor {
 }
 
 // Whether a visitor is still on site. The evacuation list is every visit at
-// a site that is SIGNED_IN.
+// a site that is SIGNED_IN. A courier's delivery is DELIVERED from the
+// start: couriers don't sign in, so it's never signed in or out (D82).
 enum VisitStatus {
   SIGNED_IN
   SIGNED_OUT
+  DELIVERED
 }
 
 // How a visit ended.
@@ -539,7 +541,7 @@ model Visit {
   signInKey         String
   // When the visit window ends (D79); brief 4 signs out then.
   expectedOutAt     DateTime?
-  // Deliveries are signed out when they're made.
+  // Null for a delivery, never signed in or out (D82).
   signedOutAt       DateTime?
   signOutMethod     SignOutMethod?
   // A staff member's email, or the device's name.

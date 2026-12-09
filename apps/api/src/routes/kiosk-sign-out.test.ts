@@ -485,6 +485,30 @@ describe("POST /api/kiosk/sign-out", () => {
     ).toBe("visitId");
   });
 
+  test("refuses a delivery, which was never signed in (D82)", async () => {
+    const delivery = await signedIn(buttons.delivery, "Drew Again", [
+      {
+        type: "COURIER",
+        fieldId: fieldId(buttons.delivery, "COURIER"),
+        courierId: kiosks[0]?.buttons.flatMap((b) =>
+          b.type === "DELIVERY" ? b.couriers.map((c) => c.id) : [],
+        )[0],
+      },
+    ]);
+    const before = await db.visit.findUniqueOrThrow({
+      where: { id: delivery },
+    });
+    expect(before.status).toBe("DELIVERED");
+    const response = await signOut(delivery);
+    expect(response.status).toBe(409);
+    expect(ErrorResponse.parse(await response.json()).error.details).toEqual([
+      { path: "visitId", rule: "delivery_not_signed_in" },
+    ]);
+    expect(
+      await db.visit.findUniqueOrThrow({ where: { id: delivery } }),
+    ).toEqual(before);
+  });
+
   test("logs no visitor's name", async () => {
     const visitId = await signedIn(buttons.contractor, "Quinn Quiet");
     logLines.length = 0;

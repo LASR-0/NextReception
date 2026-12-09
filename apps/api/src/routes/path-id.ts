@@ -20,3 +20,6 @@ export const NO_BUTTON = "There's no button with that id.";
 export const NO_DEPARTMENT = "There's no active department with that id.";
 export const NO_DEVICE = "There's no device with that id.";
 export const NO_VISIT = "There's no visit with that id.";
+// Couriers don't sign in (D82), so neither sign-out applies to a delivery.
+export const DELIVERY_NOT_SIGNED_IN =
+  "Deliveries aren't signed in, so there's nothing to sign out.";

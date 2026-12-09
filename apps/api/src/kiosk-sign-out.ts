@@ -3,12 +3,13 @@ import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { KioskDevice } from "./kiosk-auth.js";
 import { shortHostName, shortName } from "./names.js";
+import { DELIVERY_NOT_SIGNED_IN } from "./routes/path-id.js";
 
 // The kiosk's sign-out screen (brief 3, E5). The device's site comes from
 // its token: an iPad lists and signs out only its own site's visitors.
 
 // Everyone still signed in at the site, earliest first, as the screen
-// shows them. Deliveries are signed out as they're made, so never here.
+// shows them. Deliveries are never signed in (D82), so never here.
 export async function signedInVisitors(
   client: DatabaseClient,
   siteId: number,
@@ -38,7 +39,8 @@ export async function signedInVisitors(
 
 // Signs a visit at the device's site out, recording the device by name, as
 // it's called then (the data model's signedOutBy). Signing out twice is
-// harmless: the second time changes nothing and says so. No audit event:
+// harmless: the second time changes nothing and says so. A delivery is
+// refused: it was never signed in (D82). No audit event:
 // those record what staff do.
 export async function signOutAtKiosk(
   db: Database,
@@ -49,13 +51,18 @@ export async function signOutAtKiosk(
   return db.$transaction(async (tx) => {
     const visit = await tx.visit.findFirst({
       where: { id: visitId, siteId: device.siteId },
-      select: { visitorName: true },
+      select: { visitorName: true, status: true },
     });
     if (visit === null) {
       throw new HttpError(
         "not_found",
         "We can't find that visit. Go back and try again.",
       );
+    }
+    if (visit.status === "DELIVERED") {
+      throw new HttpError("conflict", DELIVERY_NOT_SIGNED_IN, [
+        { path: "visitId", rule: "delivery_not_signed_in" },
+      ]);
     }
     const { name } = await tx.device.findUniqueOrThrow({
       where: { id: device.id },

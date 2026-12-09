@@ -738,6 +738,48 @@ describe("POST /api/visits/{id}/sign-out", () => {
     expect(await signOutEvents(raced)).toHaveLength(1);
   });
 
+  test("refuses a delivery, which was never signed in, and lists it as delivered (D82)", async () => {
+    const { id: deviceId } = await db.device.findFirstOrThrow({
+      where: { siteId: sites.north },
+    });
+    const { id } = await db.visit.create({
+      data: {
+        siteId: sites.north,
+        buttonName: "Deliveries",
+        buttonLabel: "Delivery",
+        buttonType: "DELIVERY",
+        visitorName: "Drew Driver",
+        courierName: "Parcel Co",
+        status: "DELIVERED",
+        signedInAt: new Date(),
+        signInDeviceId: deviceId,
+        signInKey: "dashboard-delivery-0001",
+        deleteAfter: new Date("2027-12-01T00:00:00Z"),
+      },
+    });
+    const before = await db.visit.findUniqueOrThrow({ where: { id } });
+    const response = await signOut("admin@example.org", id);
+    expect(response.status).toBe(409);
+    expect(ErrorResponse.parse(await response.json()).error.details).toEqual([
+      { path: "id", rule: "delivery_not_signed_in" },
+    ]);
+    expect(await db.visit.findUniqueOrThrow({ where: { id } })).toEqual(before);
+    expect(await signOutEvents(id)).toEqual([]);
+
+    const delivered = await listed(
+      "admin@example.org",
+      `${north()}&status=DELIVERED`,
+    );
+    expect(delivered.visits.map((v) => [v.id, v.status])).toEqual([
+      [id, "DELIVERED"],
+    ]);
+    expect(
+      (
+        await listed("admin@example.org", `${north()}&status=SIGNED_IN`)
+      ).visits.map((v) => v.id),
+    ).not.toContain(id);
+  });
+
   test("is refused to someone who may only see the visit (403), or not even that (404), changing nothing", async () => {
     const id = await meeting();
     // A recipient at the site: sees it, can't act on it.

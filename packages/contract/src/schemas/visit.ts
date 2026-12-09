@@ -6,9 +6,10 @@ import { DATE, isCalendarDate } from "./sign-in.js";
 // schema.prisma; a test there keeps the two the same).
 
 // Whether a visitor is still on site. The evacuation list is every visit at
-// a site that is SIGNED_IN.
+// a site that is SIGNED_IN. A courier's delivery is DELIVERED from the
+// start: couriers don't sign in, so it's never signed in or out (D82).
 export const VisitStatus = z
-  .enum(["SIGNED_IN", "SIGNED_OUT"])
+  .enum(["SIGNED_IN", "SIGNED_OUT", "DELIVERED"])
   .meta({ id: "VisitStatus" });
 export type VisitStatus = z.infer<typeof VisitStatus>;
 

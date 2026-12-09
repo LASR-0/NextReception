@@ -781,12 +781,13 @@ describe("POST /api/kiosk/sign-in", () => {
       hostPersonId: null,
       hostDepartmentId: null,
       hostName: null,
-      status: "SIGNED_OUT",
+      // Couriers don't sign in (D82): recorded, never on site.
+      status: "DELIVERED",
       expectedOutAt: null,
+      signedOutAt: null,
       signOutMethod: null,
       signedOutBy: null,
     });
-    expect(visit.signedOutAt).toEqual(visit.signedInAt);
     expect(visit.answers.map((a) => [a.fieldType, a.value])).toEqual([
       ["FULL_NAME", "Drew Driver"],
       ["COURIER", "Parcel Co"],
@@ -816,7 +817,7 @@ describe("POST /api/kiosk/sign-in", () => {
     expect(toPerson.visit).toMatchObject({
       hostPersonId: people.alex,
       courierName: "Someone else",
-      status: "SIGNED_OUT",
+      status: "DELIVERED",
     });
     const toDepartment = await deliverTo({
       kind: "DEPARTMENT",

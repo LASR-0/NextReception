@@ -499,7 +499,7 @@ interface Device {
 // against the published setup, then writes the visit, its answers and the
 // returning-visitor record in one transaction. A photo is re-encoded first and stored in the same
 // transaction (withStoredPhoto), so a sign-in refused for any reason
-// leaves no file. A delivery is signed out as it's made. A sign-in key the
+// leaves no file. A delivery is DELIVERED, never signed in (D82). A sign-in key the
 // device has used before gives that visit's answer and changes nothing
 // (D76), and a repeat with a photo stores none.
 export async function signInVisitor(
@@ -629,7 +629,8 @@ async function signIn(
     courierName: checked.courier?.name ?? null,
     photoFileId,
     visitorId,
-    status: isDelivery ? "SIGNED_OUT" : "SIGNED_IN",
+    // Couriers don't sign in (D82): a delivery is recorded, never on site.
+    status: isDelivery ? "DELIVERED" : "SIGNED_IN",
     signedInAt: now,
     signInDeviceId: device.id,
     signInKey: request.signInKey,
@@ -640,7 +641,6 @@ async function signIn(
           setupButton.defaultVisitMinutes,
           published.setup.settings,
         ),
-    signedOutAt: isDelivery ? now : null,
     deleteAfter: new Date(now.getTime() + retentionDays * DAY_MS),
     answers: {
       create: checked.answers.flatMap(({ answer, field, position }) => {

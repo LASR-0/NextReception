@@ -739,7 +739,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     operationId: "signOutVisit",
     summary: "Sign a visitor out from the dashboard",
     description:
-      "For anyone who may act on the visit (D69): admins, the site's wardens and super users, and those responsible for it. Records who did it and an audit event. Signing out a visit already signed out changes nothing and says so.",
+      "For anyone who may act on the visit (D69): admins, the site's wardens and super users, and those responsible for it. Records who did it and an audit event. Signing out a visit already signed out changes nothing and says so. A delivery is never signed in (D82), so it's refused.",
     request: { params: visitId },
     responses: {
       200: {
@@ -752,6 +752,11 @@ export function buildOpenApiDocument(): OpenApiDocument {
         content: json(ErrorResponse),
       },
       ...noVisit,
+      409: {
+        description:
+          "The visit is a delivery, never signed in (rule delivery_not_signed_in)",
+        content: json(ErrorResponse),
+      },
       ...errorResponses,
     },
   });
@@ -1034,7 +1039,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     operationId: "signIn",
     summary: "Sign a visitor in, or record a delivery",
     description:
-      "Checked against the site's published setup, for the version in Kiosk-Config-Version (D57): the button is on it, each answer is to one of its questions and suits it, every required question is answered, and the host and courier are ones it offers. A photo just taken comes in the same request (D63) and is refused if it isn't a JPEG or is too large; a returning visitor can use the one kept from last time instead (D64), refused as photo_expired once it's gone. A sign-in refused for any reason saves nothing. A delivery is signed out as it's made. Sent again with the same signInKey, it gives the first sign-in's answer and makes no second visit (D76).",
+      "Checked against the site's published setup, for the version in Kiosk-Config-Version (D57): the button is on it, each answer is to one of its questions and suits it, every required question is answered, and the host and courier are ones it offers. A photo just taken comes in the same request (D63) and is refused if it isn't a JPEG or is too large; a returning visitor can use the one kept from last time instead (D64), refused as photo_expired once it's gone. A sign-in refused for any reason saves nothing. A delivery is recorded as DELIVERED, never signed in (D82). Sent again with the same signInKey, it gives the first sign-in's answer and makes no second visit (D76).",
     security: deviceToken,
     request: {
       headers: versionHeader,
@@ -1069,7 +1074,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     operationId: "listSignedIn",
     summary: "Who is signed in at this site",
     description:
-      "Every visit at the device's site still signed in, earliest first, with names shortened as the screen shows them. Deliveries are signed out as they're made, so never listed.",
+      "Every visit at the device's site still signed in, earliest first, with names shortened as the screen shows them. Deliveries are never signed in (D82), so never listed.",
     security: deviceToken,
     responses: {
       200: { description: "The list", content: json(KioskSignedInList) },
@@ -1082,7 +1087,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     operationId: "signOut",
     summary: "Sign a visitor out at the kiosk",
     description:
-      "Signs out a visit at the device's site, recording the device. Signing out twice is harmless: the second time changes nothing and says so (alreadySignedOut).",
+      "Signs out a visit at the device's site, recording the device. Signing out twice is harmless: the second time changes nothing and says so (alreadySignedOut). A delivery is never signed in (D82), so it's refused.",
     security: deviceToken,
     request: {
       body: { required: true, content: json(KioskSignOutRequest) },
@@ -1098,6 +1103,11 @@ export function buildOpenApiDocument(): OpenApiDocument {
       },
       404: {
         description: "No such visit at this site",
+        content: json(ErrorResponse),
+      },
+      409: {
+        description:
+          "The visit is a delivery, never signed in (rule delivery_not_signed_in)",
         content: json(ErrorResponse),
       },
       ...kioskErrors,
