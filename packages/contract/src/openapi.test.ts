@@ -91,6 +91,7 @@ describe("the OpenAPI document", () => {
       "ReorderButtonsRequest",
       "SaveButtonRequest",
       "SetDepartmentContactsRequest",
+      "Settings",
       "Site",
       "SiteDepartment",
       "SiteDepartmentList",
@@ -98,6 +99,7 @@ describe("the OpenAPI document", () => {
       "SiteLocation",
       "SiteSummary",
       "ThemeMode",
+      "UpdateSettingsRequest",
       "UpdateSiteRequest",
     ]);
   });

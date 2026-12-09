@@ -1,3 +1,4 @@
+import { SETTING_LIMITS } from "@nextreception/contract";
 import { z } from "zod";
 import { ConfigError } from "./config.js";
 import type { Database, DatabaseClient } from "./db.js";
@@ -5,8 +6,8 @@ import type { Prisma } from "./generated/prisma/client.js";
 import type { Logger } from "./logger.js";
 import { timeZoneNamed } from "./time-zone.js";
 
-// Settings an admin can change while the API runs (in the dashboard, later),
-// stored in the Setting table. Deployment settings that need a restart
+// Settings an admin can change while the API runs, stored in the Setting
+// table; admin-settings.ts serves the ones the dashboard changes. Deployment settings that need a restart
 // (ports, headers, secrets) stay in config.ts.
 //
 // AssetCheckout's pattern: each setting is filled from the environment
@@ -110,7 +111,10 @@ const instantOrNever = (key: string) =>
     );
 
 // A whole number from min to max, stored without spaces or leading zeros.
-const wholeNumber = (key: string, min: number, max: number) =>
+const wholeNumber = (
+  key: string,
+  { min, max }: { readonly min: number; readonly max: number },
+) =>
   z
     .string()
     .transform((value) => value.trim())
@@ -159,19 +163,28 @@ export const SETTINGS = {
   VISIT_RETENTION_DAYS: {
     description:
       "How many days a visit and its answers are kept after sign-in.",
-    schema: wholeNumber("VISIT_RETENTION_DAYS", 1, 3650),
+    schema: wholeNumber(
+      "VISIT_RETENTION_DAYS",
+      SETTING_LIMITS.visitRetentionDays,
+    ),
     defaultValue: "365",
   },
   PHOTO_RETENTION_DAYS: {
     description:
       "How many days a visitor's photo is kept after it's taken, even when a returning visitor uses it again. A returning visitor whose photo has gone is asked for a new one.",
-    schema: wholeNumber("PHOTO_RETENTION_DAYS", 1, 3650),
+    schema: wholeNumber(
+      "PHOTO_RETENTION_DAYS",
+      SETTING_LIMITS.photoRetentionDays,
+    ),
     defaultValue: "183",
   },
   DEVICE_ONLINE_MINUTES: {
     description:
       "A kiosk iPad counts as online while it has checked in within this many minutes; it checks in about once a minute.",
-    schema: wholeNumber("DEVICE_ONLINE_MINUTES", 2, 60),
+    schema: wholeNumber(
+      "DEVICE_ONLINE_MINUTES",
+      SETTING_LIMITS.deviceOnlineMinutes,
+    ),
     defaultValue: "3",
   },
   HRT_LAST_SYNC_SUCCEEDED_AT: {

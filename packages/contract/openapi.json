@@ -1662,6 +1662,58 @@
         ],
         "additionalProperties": false
       },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "visitRetentionDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650,
+            "description": "How many days a visit and its answers are kept after sign-in. A change applies to visits signed in from then on"
+          },
+          "photoRetentionDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650,
+            "description": "How many days a visitor's photo is kept after it's taken, even when a returning visitor uses it again. A change applies to photos taken from then on"
+          },
+          "deviceOnlineMinutes": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60,
+            "description": "A kiosk iPad counts as online while it has checked in within this many minutes; it checks in about once a minute"
+          }
+        },
+        "required": [
+          "visitRetentionDays",
+          "photoRetentionDays",
+          "deviceOnlineMinutes"
+        ]
+      },
+      "UpdateSettingsRequest": {
+        "type": "object",
+        "properties": {
+          "visitRetentionDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650,
+            "description": "How many days a visit and its answers are kept after sign-in. A change applies to visits signed in from then on"
+          },
+          "photoRetentionDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650,
+            "description": "How many days a visitor's photo is kept after it's taken, even when a returning visitor uses it again. A change applies to photos taken from then on"
+          },
+          "deviceOnlineMinutes": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60,
+            "description": "A kiosk iPad counts as online while it has checked in within this many minutes; it checks in about once a minute"
+          }
+        },
+        "additionalProperties": false
+      },
       "DeviceList": {
         "type": "object",
         "properties": {
@@ -4736,6 +4788,121 @@
           },
           "404": {
             "description": "No button has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "summary": "The settings admins can change",
+        "responses": {
+          "200": {
+            "description": "The settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateSettings",
+        "summary": "Change settings",
+        "description": "Changes the settings sent, each recording an audit event; sending what's already set changes nothing and records nothing. Records already written keep the deleteAfter they were given.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings, as changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body isn't valid (see details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
             "content": {
               "application/json": {
                 "schema": {

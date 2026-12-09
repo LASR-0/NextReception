@@ -51,6 +51,7 @@ import {
   KioskSignOutRequest,
   KioskSignedInList,
 } from "./schemas/sign-out.js";
+import { Settings, UpdateSettingsRequest } from "./schemas/settings.js";
 import {
   CreateSiteRequest,
   Site,
@@ -659,6 +660,40 @@ export function buildOpenApiDocument(): OpenApiDocument {
   const noDevice = {
     404: { description: "No device has that id", content: json(ErrorResponse) },
   };
+
+  // The settings admins can change (brief 3, F1).
+  registry.registerPath({
+    method: "get",
+    path: "/api/settings",
+    operationId: "getSettings",
+    summary: "The settings admins can change",
+    responses: {
+      200: { description: "The settings", content: json(Settings) },
+      ...adminOnly,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "patch",
+    path: "/api/settings",
+    operationId: "updateSettings",
+    summary: "Change settings",
+    description:
+      "Changes the settings sent, each recording an audit event; sending what's already set changes nothing and records nothing. Records already written keep the deleteAfter they were given.",
+    request: {
+      body: { required: true, content: json(UpdateSettingsRequest) },
+    },
+    responses: {
+      200: { description: "The settings, as changed", content: json(Settings) },
+      400: {
+        description: "The body isn't valid (see details)",
+        content: json(ErrorResponse),
+      },
+      ...adminOnly,
+      ...errorResponses,
+    },
+  });
 
   registry.registerPath({
     method: "get",

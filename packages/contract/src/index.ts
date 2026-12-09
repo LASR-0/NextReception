@@ -126,6 +126,11 @@ export {
   SIGN_IN_BODY_LIMIT_BYTES,
 } from "./schemas/sign-in.js";
 export {
+  SETTING_LIMITS,
+  Settings,
+  UpdateSettingsRequest,
+} from "./schemas/settings.js";
+export {
   KioskSignOut,
   KioskSignOutRequest,
   KioskSignedInList,

@@ -43,6 +43,8 @@ export const AUDIT_ACTIONS = [
   "device.deleted",
   // By the device itself, as device:<id>.
   "device.paired",
+  // Settings (brief 3, F1): one event per setting changed, by an admin.
+  "setting.updated",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
