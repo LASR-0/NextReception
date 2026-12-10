@@ -8,5 +8,9 @@ export default defineConfig({
     // Setup hooks build test databases with the Prisma CLI, which can take
     // several seconds when many test files start it at once.
     hookTimeout: 30_000,
+    // The whole run keeps every core busy, and a test that takes a second
+    // alone (a whole visit, a run of backups) then passed Vitest's 5
+    // seconds now and then.
+    testTimeout: 15_000,
   },
 });
