@@ -51,6 +51,7 @@ describe("loadConfig", () => {
       hrtUrl: "http://127.0.0.1:5844",
       hrtApiKey: "hrt_test_0123456789abcdef0123456789abcdef",
       backup: null,
+      mail: null,
     });
   });
 
@@ -77,6 +78,13 @@ describe("loadConfig", () => {
         BACKUP_DIR: "/backups",
         BACKUP_HOUR: "23",
         BACKUP_TIME_ZONE: "australia/perth",
+        NODE_ENV: "production",
+        SMTP_HOST: "relay.example.org",
+        SMTP_PORT: "25",
+        SMTP_USER: "service-account",
+        SMTP_PASS: "not a real password",
+        MAIL_FROM: "reception@example.org",
+        MAIL_FROM_NAME: "Example Reception",
       }),
     ).toEqual({
       port: 8080,
@@ -97,6 +105,13 @@ describe("loadConfig", () => {
       hrtUrl: "https://hrt.example.org",
       hrtApiKey: "another_key_fedcba9876543210fedcba9876543210",
       backup: { dir: "/backups", hour: 23, timeZone: "Australia/Perth" },
+      mail: {
+        host: "relay.example.org",
+        port: 25,
+        auth: { user: "service-account", pass: "not a real password" },
+        from: { name: "Example Reception", address: "reception@example.org" },
+        redirectTo: null,
+      },
     });
   });
 
@@ -407,5 +422,91 @@ describe("exitIfConfigError", () => {
       exitIfConfigError(new TypeError("a bug"), { writeError: vi.fn(), exit }),
     ).toThrow("a bug");
     expect(exit).not.toHaveBeenCalled();
+  });
+});
+
+describe("email settings (brief 4)", () => {
+  const RELAY = {
+    ...REQUIRED,
+    SMTP_HOST: "smtp.example.org",
+    MAIL_FROM: " Reception@Example.org ",
+    MAIL_REDIRECT_TO: "Developer@example.org",
+  };
+
+  test("are optional in development, where nothing is sent", () => {
+    expect(loadConfig(REQUIRED).mail).toBeNull();
+  });
+
+  test("give the relay, the sender and the redirect", () => {
+    expect(loadConfig(RELAY).mail).toEqual({
+      host: "smtp.example.org",
+      port: 587,
+      auth: null,
+      from: { name: "Example Org", address: "reception@example.org" },
+      redirectTo: "developer@example.org",
+    });
+  });
+
+  test("read the port, the login and the sender's name", () => {
+    expect(
+      loadConfig({
+        ...RELAY,
+        SMTP_PORT: "2525",
+        SMTP_USER: "service-account",
+        SMTP_PASS: "not a real password",
+        MAIL_FROM_NAME: "Example Reception",
+      }).mail,
+    ).toMatchObject({
+      port: 2525,
+      auth: { user: "service-account", pass: "not a real password" },
+      from: { name: "Example Reception" },
+    });
+  });
+
+  test("need a relay in production, and no redirect there", () => {
+    expect(problemsFor({ ...REQUIRED, NODE_ENV: "production" })).toEqual([
+      "SMTP_HOST is required in production",
+    ]);
+    const production = { ...RELAY, MAIL_REDIRECT_TO: "" };
+    expect(
+      loadConfig({ ...production, NODE_ENV: "production" }).mail?.redirectTo,
+    ).toBeNull();
+  });
+
+  test("refuse to send outside production without the redirect (D93)", () => {
+    const unredirected = { ...RELAY, MAIL_REDIRECT_TO: "" };
+    expect(problemsFor(unredirected)).toEqual([
+      "MAIL_REDIRECT_TO is required outside production when SMTP_HOST is set, so development never emails real staff",
+    ]);
+    expect(problemsFor({ ...unredirected, NODE_ENV: "test" })).toHaveLength(1);
+  });
+
+  test("need a sender with the relay, and the login whole", () => {
+    expect(problemsFor({ ...RELAY, MAIL_FROM: "" })).toEqual([
+      "MAIL_FROM is required when SMTP_HOST is set",
+    ]);
+    expect(problemsFor({ ...RELAY, SMTP_USER: "service-account" })).toEqual([
+      "SMTP_USER and SMTP_PASS must be set together",
+    ]);
+  });
+
+  test("refuse a malformed host, port or address, never echoing the password", () => {
+    const problems = problemsFor({
+      ...RELAY,
+      SMTP_HOST: "smtp://relay",
+      SMTP_PORT: "0",
+      MAIL_FROM: "reception",
+      MAIL_REDIRECT_TO: "me at example",
+      SMTP_USER: "service-account",
+      SMTP_PASS: "x".repeat(300),
+    });
+    expect(problems).toEqual([
+      "SMTP_HOST must be a host name or IP address",
+      "SMTP_PORT must be at least 1",
+      "SMTP_PASS must be at most 256 characters",
+      "MAIL_FROM must be an email address",
+      "MAIL_REDIRECT_TO must be an email address",
+    ]);
+    expect(problems.join(" ")).not.toContain("xxxx");
   });
 });

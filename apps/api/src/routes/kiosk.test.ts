@@ -54,6 +54,7 @@ const config: Config = {
   hrtUrl: "unused",
   hrtApiKey: "unused",
   backup: null,
+  mail: null,
 };
 // Every line logged, to check no code or token reaches one.
 const logLines: string[] = [];

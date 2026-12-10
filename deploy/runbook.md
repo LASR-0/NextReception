@@ -97,6 +97,11 @@ sudo editor /etc/nextreception/nextreception.env
 | `HRT_URL` | From step 2 |
 | `HRT_API_KEY` | The key from HRT |
 | `EMAIL_DOMAIN` | The domain of staff email addresses |
+| `SMTP_HOST`, `SMTP_PORT` | The internal mail relay, usually on 587 (STARTTLS) |
+| `SMTP_USER`, `SMTP_PASS` | The relay's login, if it wants one: the shared service account (D103) |
+| `MAIL_FROM`, `MAIL_FROM_NAME` | The sender: a reception mailbox the login may send as (D97) |
+
+Leave `MAIL_REDIRECT_TO` unset on the server: it's for development, where it sends every email to the developer instead.
 
 Leave `DATABASE_FILE`, `BACKUP_DIR` and `PORT` as they are: `compose.yaml` sets them itself.
 

@@ -132,6 +132,36 @@ const wholeNumber = (
         .transform(String),
     );
 
+// Comma-separated email addresses, stored trimmed, lowercased, sorted and
+// without repeats, so the same list is always the same text. Empty is
+// allowed: a setting that takes it says what it means.
+const emailListOrEmpty = (key: string, max: number) =>
+  z.string().transform((value, ctx) => {
+    const given = value
+      .split(",")
+      .map((item) => item.trim().toLowerCase())
+      .filter((item) => item !== "");
+    // Numbered as written, so the message points at the right one.
+    for (const [index, item] of given.entries()) {
+      if (!z.email().max(254).safeParse(item).success) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${key} item ${String(index + 1)} isn't an email address`,
+        });
+        return z.NEVER;
+      }
+    }
+    const items = [...new Set(given)].sort();
+    if (items.length > max) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${key} can list at most ${String(max)} addresses`,
+      });
+      return z.NEVER;
+    }
+    return items.join(",");
+  });
+
 // On or off, stored as "true" or "false".
 const onOff = (key: string) =>
   z
@@ -193,6 +223,28 @@ export const SETTINGS = {
       SETTING_LIMITS.deviceOnlineMinutes,
     ),
     defaultValue: "3",
+  },
+  // Brief 4's: admin alerts (D92), the offline-device email (D95), and how
+  // long a Claim link works (D99).
+  ALERT_EMAILS: {
+    description:
+      "Who gets admin alerts by email, as comma-separated addresses. Empty means the admins (ADMIN_EMAILS).",
+    schema: emailListOrEmpty("ALERT_EMAILS", SETTING_LIMITS.alertEmails.max),
+    defaultValue: "",
+  },
+  DEVICE_OFFLINE_ALERT_MINUTES: {
+    description:
+      "After this many minutes without a check-in, the alert recipients are emailed about a kiosk iPad, once per outage.",
+    schema: wholeNumber(
+      "DEVICE_OFFLINE_ALERT_MINUTES",
+      SETTING_LIMITS.deviceOfflineAlertMinutes,
+    ),
+    defaultValue: "15",
+  },
+  CLAIM_LINK_MINUTES: {
+    description: "How many minutes the Claim link in an arrival email works.",
+    schema: wholeNumber("CLAIM_LINK_MINUTES", SETTING_LIMITS.claimLinkMinutes),
+    defaultValue: "180",
   },
   KIOSK_SHOW_JOB_TITLES: {
     description:
@@ -329,9 +381,31 @@ export async function writeSetting(
 export async function readNumberSetting(
   db: DatabaseClient,
   key:
-    "VISIT_RETENTION_DAYS" | "PHOTO_RETENTION_DAYS" | "DEVICE_ONLINE_MINUTES",
+    | "VISIT_RETENTION_DAYS"
+    | "PHOTO_RETENTION_DAYS"
+    | "DEVICE_ONLINE_MINUTES"
+    | "DEVICE_OFFLINE_ALERT_MINUTES"
+    | "CLAIM_LINK_MINUTES",
 ): Promise<number> {
   return Number(await readSetting(db, key));
+}
+
+// The addresses set to get admin alerts, as stored: empty means the admins,
+// which the caller knows from its configuration.
+export async function readAlertEmailSetting(
+  db: DatabaseClient,
+): Promise<string[]> {
+  const value = await readSetting(db, "ALERT_EMAILS");
+  return value === "" ? [] : value.split(",");
+}
+
+// Who gets admin alerts: the addresses set, else the admins.
+export async function readAlertRecipients(
+  db: DatabaseClient,
+  adminEmails: ReadonlySet<string>,
+): Promise<string[]> {
+  const set = await readAlertEmailSetting(db);
+  return set.length > 0 ? set : [...adminEmails].sort();
 }
 
 // An on-or-off setting, as a boolean.

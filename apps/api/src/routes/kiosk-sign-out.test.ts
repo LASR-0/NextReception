@@ -51,6 +51,7 @@ const config: Config = {
   hrtUrl: "unused",
   hrtApiKey: "unused",
   backup: null,
+  mail: null,
 };
 
 // Every line logged, to check no visitor's name reaches one.

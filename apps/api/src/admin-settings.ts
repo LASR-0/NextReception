@@ -3,19 +3,33 @@ import { recordAudit } from "./audit.js";
 import type { Database, DatabaseClient } from "./db.js";
 import {
   type SettingKey,
+  readAlertEmailSetting,
   readNumberSetting,
   readOnOffSetting,
   writeSetting,
 } from "./settings.js";
 
-// The settings admins change in the dashboard (brief 3, F1), by their
-// names in the Setting table.
+// The settings admins change in the dashboard (brief 3, F1; brief 4), by
+// their names in the Setting table.
 const KEYS = {
   visitRetentionDays: "VISIT_RETENTION_DAYS",
   photoRetentionDays: "PHOTO_RETENTION_DAYS",
   deviceOnlineMinutes: "DEVICE_ONLINE_MINUTES",
   showJobTitles: "KIOSK_SHOW_JOB_TITLES",
+  alertEmails: "ALERT_EMAILS",
+  deviceOfflineAlertMinutes: "DEVICE_OFFLINE_ALERT_MINUTES",
+  claimLinkMinutes: "CLAIM_LINK_MINUTES",
 } as const satisfies Record<keyof Settings, SettingKey>;
+
+// A setting's value as the Setting table stores it. An address list is
+// normalised (lowercased, sorted, no repeats) so an unchanged list compares
+// equal.
+const stored = (value: Settings[keyof Settings]): string =>
+  Array.isArray(value)
+    ? [...new Set(value.map((item) => item.trim().toLowerCase()))]
+        .sort()
+        .join(",")
+    : String(value);
 
 const FIELDS = Object.keys(KEYS) as (keyof Settings)[];
 
@@ -34,6 +48,12 @@ export async function readSettings(client: DatabaseClient): Promise<Settings> {
       KEYS.deviceOnlineMinutes,
     ),
     showJobTitles: await readOnOffSetting(client, KEYS.showJobTitles),
+    alertEmails: await readAlertEmailSetting(client),
+    deviceOfflineAlertMinutes: await readNumberSetting(
+      client,
+      KEYS.deviceOfflineAlertMinutes,
+    ),
+    claimLinkMinutes: await readNumberSetting(client, KEYS.claimLinkMinutes),
   };
 }
 
@@ -50,16 +70,23 @@ export async function updateSettings(
     const current = await readSettings(tx);
     for (const field of FIELDS) {
       const value = update[field];
-      if (value === undefined || value === current[field]) continue;
+      if (value === undefined) continue;
+      const from = stored(current[field]);
+      const to = stored(value);
+      if (to === from) continue;
       const key = KEYS[field];
-      await writeSetting(tx, key, String(value), actor);
+      await writeSetting(tx, key, to, actor);
       await recordAudit(tx, {
         actor,
         action: "setting.updated",
         entity: "Setting",
         entityId: key,
-        summary: `${key} changed from ${String(current[field])} to ${String(value)}`,
-        details: { from: current[field], to: value },
+        summary: `${key} changed from ${from === "" ? "(empty)" : from} to ${to === "" ? "(empty)" : to}`,
+        // An address list goes in as its stored text: details hold plain
+        // values only.
+        details: Array.isArray(value)
+          ? { from, to }
+          : { from: current[field] as number | boolean, to: value },
       });
     }
     return readSettings(tx);

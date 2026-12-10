@@ -56,6 +56,7 @@ const config: Config = {
   hrtUrl: "unused",
   hrtApiKey: "unused",
   backup: null,
+  mail: null,
 };
 // Every line logged, to check nothing a visitor typed reaches one.
 const logLines: string[] = [];

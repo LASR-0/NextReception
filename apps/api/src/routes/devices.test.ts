@@ -43,6 +43,7 @@ const config: Config = {
   hrtUrl: "unused",
   hrtApiKey: "unused",
   backup: null,
+  mail: null,
 };
 // Every line logged, to check no pairing code reaches one.
 const logLines: string[] = [];

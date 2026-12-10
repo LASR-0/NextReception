@@ -41,6 +41,7 @@ const config: Config = {
   hrtUrl: "unused",
   hrtApiKey: "unused",
   backup: null,
+  mail: null,
 };
 const logger = createLogger({ level: "error", write: () => undefined });
 const noSync = {

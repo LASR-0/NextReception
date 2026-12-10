@@ -55,6 +55,7 @@ const config: Config = {
   hrtUrl: "unused",
   hrtApiKey: "unused",
   backup: null,
+  mail: null,
 };
 
 const DAY_MS = 86_400_000;

@@ -143,6 +143,22 @@ const serviceUrl = (name: string) =>
     return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
   });
 
+// A mail server's host name or IPv4 address: letters, digits, dots and
+// hyphens.
+const HOST = /^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/;
+const host = (name: string) =>
+  z
+    .string()
+    .transform((value) => value.trim())
+    .pipe(z.string().regex(HOST, `${name} must be a host name or IP address`));
+
+// One email address, trimmed and lowercased.
+const emailAddress = (name: string) =>
+  z
+    .string()
+    .transform((value) => value.trim().toLowerCase())
+    .pipe(z.email(`${name} must be an email address`));
+
 const absolutePath = (name: string) =>
   z.string().refine(isAbsolute, `${name} must be an absolute path`);
 
@@ -269,7 +285,64 @@ const Environment = z.object({
     unsetIfEmpty,
     timeZone("BACKUP_TIME_ZONE").default("Australia/Brisbane"),
   ),
+
+  // "production" in the image. Anything else is development, where email
+  // must be redirected (D93).
+  NODE_ENV: z.preprocess(unsetIfEmpty, z.string().optional()),
+
+  // Email (brief 4): the internal relay, reached on port 587 with STARTTLS
+  // required. Its certificate isn't checked (D104). Required in production;
+  // in development, unset means nothing is sent and emails stay queued.
+  SMTP_HOST: z.preprocess(unsetIfEmpty, host("SMTP_HOST").optional()),
+  SMTP_PORT: wholeNumber("SMTP_PORT", { min: 1, max: 65_535, fallback: 587 }),
+  // The relay's login, both or neither. The password is never logged.
+  SMTP_USER: z.preprocess(
+    unsetIfEmpty,
+    displayText("SMTP_USER", 256).optional(),
+  ),
+  SMTP_PASS: z.preprocess(
+    unsetIfEmpty,
+    z.string().max(256, "SMTP_PASS must be at most 256 characters").optional(),
+  ),
+  // Who emails come from (D97), e.g. a reception mailbox the relay's
+  // account may send as. Required with SMTP_HOST.
+  MAIL_FROM: z.preprocess(unsetIfEmpty, emailAddress("MAIL_FROM").optional()),
+  // The sender's name; ORGANISATION_NAME when unset.
+  MAIL_FROM_NAME: z.preprocess(
+    unsetIfEmpty,
+    displayText("MAIL_FROM_NAME", 100).optional(),
+  ),
+  // Development only (D93): every email goes to this one address instead.
+  // Required outside production whenever SMTP_HOST is set, so development
+  // can never email real staff.
+  MAIL_REDIRECT_TO: z.preprocess(
+    unsetIfEmpty,
+    emailAddress("MAIL_REDIRECT_TO").optional(),
+  ),
 });
+
+// Settings that depend on each other, checked once each is valid alone.
+function mailProblems(data: z.infer<typeof Environment>): string[] {
+  const problems: string[] = [];
+  const production = data.NODE_ENV === "production";
+  if (production && data.SMTP_HOST === undefined) {
+    problems.push("SMTP_HOST is required in production");
+  }
+  if (data.SMTP_HOST !== undefined) {
+    if (data.MAIL_FROM === undefined) {
+      problems.push("MAIL_FROM is required when SMTP_HOST is set");
+    }
+    if (!production && data.MAIL_REDIRECT_TO === undefined) {
+      problems.push(
+        "MAIL_REDIRECT_TO is required outside production when SMTP_HOST is set, so development never emails real staff",
+      );
+    }
+  }
+  if ((data.SMTP_USER === undefined) !== (data.SMTP_PASS === undefined)) {
+    problems.push("SMTP_USER and SMTP_PASS must be set together");
+  }
+  return problems;
+}
 
 export interface Config {
   port: number;
@@ -291,6 +364,18 @@ export interface Config {
   hrtApiKey: string;
   // Null when BACKUP_DIR is unset.
   backup: BackupConfig | null;
+  // Null when SMTP_HOST is unset (development only).
+  mail: MailConfig | null;
+}
+
+export interface MailConfig {
+  host: string;
+  port: number;
+  // Null for a relay that takes mail without a login.
+  auth: { user: string; pass: string } | null;
+  from: { name: string; address: string };
+  // Every email goes here instead, when set (D93).
+  redirectTo: string | null;
 }
 
 export interface BackupConfig {
@@ -325,6 +410,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     );
   }
   const data = result.data;
+  const problems = mailProblems(data);
+  if (problems.length > 0) throw new ConfigError(problems);
   return {
     port: data.PORT,
     bodyLimitBytes: data.BODY_LIMIT_BYTES,
@@ -350,6 +437,22 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
             dir: data.BACKUP_DIR,
             hour: data.BACKUP_HOUR,
             timeZone: data.BACKUP_TIME_ZONE,
+          },
+    mail:
+      data.SMTP_HOST === undefined || data.MAIL_FROM === undefined
+        ? null
+        : {
+            host: data.SMTP_HOST,
+            port: data.SMTP_PORT,
+            auth:
+              data.SMTP_USER === undefined || data.SMTP_PASS === undefined
+                ? null
+                : { user: data.SMTP_USER, pass: data.SMTP_PASS },
+            from: {
+              name: data.MAIL_FROM_NAME ?? data.ORGANISATION_NAME,
+              address: data.MAIL_FROM,
+            },
+            redirectTo: data.MAIL_REDIRECT_TO ?? null,
           },
   };
 }

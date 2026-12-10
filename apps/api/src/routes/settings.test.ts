@@ -8,6 +8,7 @@ import type { Config } from "../config.js";
 import type { Database } from "../db.js";
 import { createLogger } from "../logger.js";
 import {
+  readAlertRecipients,
   readNumberSetting,
   readOnOffSetting,
   seedSettings,
@@ -40,6 +41,7 @@ const config: Config = {
   hrtUrl: "unused",
   hrtApiKey: "unused",
   backup: null,
+  mail: null,
 };
 const logger = createLogger({ level: "error", write: () => undefined });
 const noSync = {
@@ -126,6 +128,9 @@ describe("GET /api/settings", () => {
       photoRetentionDays: 183,
       deviceOnlineMinutes: 3,
       showJobTitles: true,
+      alertEmails: [],
+      deviceOfflineAlertMinutes: 15,
+      claimLinkMinutes: 180,
     });
   });
 });
@@ -140,6 +145,9 @@ describe("PATCH /api/settings", () => {
       photoRetentionDays: 183,
       deviceOnlineMinutes: 5,
       showJobTitles: true,
+      alertEmails: [],
+      deviceOfflineAlertMinutes: 15,
+      claimLinkMinutes: 180,
     });
     expect(await settings()).toMatchObject({ visitRetentionDays: 400 });
     // What the sign-in and the device list read.
@@ -187,6 +195,47 @@ describe("PATCH /api/settings", () => {
     ]);
   });
 
+  test("sets who gets admin alerts, and empties it back to the admins (D92)", async () => {
+    const before = await events();
+    expect(
+      await patched({
+        alertEmails: ["Ops@Example.org", "it@example.org", "ops@example.org"],
+      }),
+    ).toMatchObject({ alertEmails: ["it@example.org", "ops@example.org"] });
+    expect(
+      await readAlertRecipients(db, new Set(["admin@example.org"])),
+    ).toEqual(["it@example.org", "ops@example.org"]);
+    // The same list in another order or case changes nothing.
+    await patched({ alertEmails: ["OPS@example.org", "it@example.org"] });
+    await patched({ alertEmails: [] });
+    expect(
+      await readAlertRecipients(db, new Set(["admin@example.org"])),
+    ).toEqual(["admin@example.org"]);
+    expect((await events()).slice(before.length)).toMatchObject([
+      {
+        entityId: "ALERT_EMAILS",
+        summary:
+          "ALERT_EMAILS changed from (empty) to it@example.org,ops@example.org",
+      },
+      {
+        entityId: "ALERT_EMAILS",
+        summary:
+          "ALERT_EMAILS changed from it@example.org,ops@example.org to (empty)",
+      },
+    ]);
+  });
+
+  test("changes when a quiet iPad is emailed about and how long a claim link works", async () => {
+    expect(
+      await patched({ deviceOfflineAlertMinutes: 30, claimLinkMinutes: 60 }),
+    ).toMatchObject({ deviceOfflineAlertMinutes: 30, claimLinkMinutes: 60 });
+    expect(await readNumberSetting(db, "DEVICE_OFFLINE_ALERT_MINUTES")).toBe(
+      30,
+    );
+    expect(await readNumberSetting(db, "CLAIM_LINK_MINUTES")).toBe(60);
+    await patched({ deviceOfflineAlertMinutes: 15, claimLinkMinutes: 180 });
+  });
+
   test("records nothing when nothing changes", async () => {
     const current = await settings();
     const before = await events();
@@ -208,6 +257,19 @@ describe("PATCH /api/settings", () => {
       [{ deviceOnlineMinutes: 2.5 }, "deviceOnlineMinutes"],
       [{ visitRetentionDays: "400" }, "visitRetentionDays"],
       [{ showJobTitles: "false" }, "showJobTitles"],
+      [{ alertEmails: ["not an address"] }, "alertEmails[0]"],
+      [{ alertEmails: "ops@example.org" }, "alertEmails"],
+      [
+        {
+          alertEmails: Array.from(
+            { length: 21 },
+            (_, i) => `ops${String(i)}@example.org`,
+          ),
+        },
+        "alertEmails",
+      ],
+      [{ deviceOfflineAlertMinutes: 4 }, "deviceOfflineAlertMinutes"],
+      [{ claimLinkMinutes: 1441 }, "claimLinkMinutes"],
       [{ visitRetentionDays: 400, EMAIL_DOMAIN: "example.com" }, ""],
     ] as const) {
       const response = await request("PATCH", body);

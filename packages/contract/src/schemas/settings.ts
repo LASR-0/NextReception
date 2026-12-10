@@ -1,8 +1,10 @@
 import { z } from "zod";
 
 // The settings admins can change in the dashboard (brief 3, F1): the
-// retention periods (D64, D74), when an iPad counts as online (D77), and
-// whether the kiosk's host search shows job titles (D78, lead 6).
+// retention periods (D64, D74), when an iPad counts as online (D77),
+// whether the kiosk's host search shows job titles (D78, lead 6), and brief
+// 4's: who gets admin alerts (D92), when a quiet iPad is emailed about
+// (D95) and how long a claim link works (D99).
 // The rest of the Setting table (the email domain, the states' time zones)
 // is filled from the environment at first start, and the sync's last run
 // is the API's own.
@@ -13,6 +15,10 @@ export const SETTING_LIMITS = {
   visitRetentionDays: { min: 1, max: 3650 },
   photoRetentionDays: { min: 1, max: 3650 },
   deviceOnlineMinutes: { min: 2, max: 60 },
+  deviceOfflineAlertMinutes: { min: 5, max: 1440 },
+  claimLinkMinutes: { min: 15, max: 1440 },
+  // How many addresses may get admin alerts.
+  alertEmails: { max: 20 },
 } as const;
 
 const whole = (limits: { min: number; max: number }, description: string) =>
@@ -36,6 +42,20 @@ const fields = {
     .describe(
       "Whether the kiosk's host search shows each person's job title from HRT, under their name",
     ),
+  alertEmails: z
+    .array(z.email().max(254))
+    .max(SETTING_LIMITS.alertEmails.max)
+    .describe(
+      "Who gets admin alerts by email (a failed sync, a failed backup, emails failing, a visit that reached nobody, a quiet iPad). Empty: the admins",
+    ),
+  deviceOfflineAlertMinutes: whole(
+    SETTING_LIMITS.deviceOfflineAlertMinutes,
+    "After this many minutes without a check-in, the alert recipients are emailed about the iPad, once per outage",
+  ),
+  claimLinkMinutes: whole(
+    SETTING_LIMITS.claimLinkMinutes,
+    "How many minutes the Claim link in an arrival email works. A change applies to emails sent from then on",
+  ),
 };
 
 // GET /api/settings, and what PATCH answers with.

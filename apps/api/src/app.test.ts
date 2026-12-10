@@ -38,6 +38,7 @@ const config: Config = {
   hrtUrl: "http://127.0.0.1:1",
   hrtApiKey: "unused_in_these_tests_0123456789abcdef",
   backup: null,
+  mail: null,
 };
 
 // A logo as branding.ts would load it: the PNG signature is enough here.

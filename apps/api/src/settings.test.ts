@@ -4,6 +4,7 @@ import type { Database } from "./db.js";
 import { createLogger } from "./logger.js";
 import {
   readNumberSetting,
+  readAlertRecipients,
   readSetting,
   readStateTimeZones,
   seedSettings,
@@ -113,6 +114,40 @@ describe("seedSettings", () => {
       "EMAIL_DOMAIN must be a domain like example.org",
     ]);
     expect(await db.setting.count()).toBe(0);
+  });
+
+  test("fills brief 4's settings from their defaults, or the environment's alert addresses", async () => {
+    await seedSettings(db, { EMAIL_DOMAIN: "example.org" }, logger);
+    expect(await readSetting(db, "ALERT_EMAILS")).toBe("");
+    expect(await readSetting(db, "DEVICE_OFFLINE_ALERT_MINUTES")).toBe("15");
+    expect(await readSetting(db, "CLAIM_LINK_MINUTES")).toBe("180");
+    expect(
+      await readAlertRecipients(
+        db,
+        new Set(["b@example.org", "a@example.org"]),
+      ),
+    ).toEqual(["a@example.org", "b@example.org"]);
+  });
+
+  test("normalises ALERT_EMAILS, and refuses one that isn't a list of addresses", async () => {
+    await seedSettings(
+      db,
+      {
+        EMAIL_DOMAIN: "example.org",
+        ALERT_EMAILS: " Ops@Example.org, it@example.org,ops@example.org, ",
+      },
+      logger,
+    );
+    expect(await readSetting(db, "ALERT_EMAILS")).toBe(
+      "it@example.org,ops@example.org",
+    );
+    await db.setting.deleteMany();
+    expect(
+      await problemsSeeding({
+        EMAIL_DOMAIN: "example.org",
+        ALERT_EMAILS: "ops@example.org, nobody",
+      }),
+    ).toEqual(["ALERT_EMAILS item 2 isn't an email address"]);
   });
 
   test("refuses a bad value someone stored in the database", async () => {
