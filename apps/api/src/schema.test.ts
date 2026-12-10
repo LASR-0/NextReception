@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { Database } from "./db.js";
+import type { Prisma } from "./generated/prisma/client.js";
 import {
   type TestDatabase,
   PRISMA_CLI_TIMEOUT_MS,
@@ -10,7 +11,7 @@ import {
 } from "./test-support/database.js";
 
 // The tables (brief 1's HRT tables, work package D3; brief 2's kiosk
-// configuration; brief 3's devices, files and visits), on a database built from the committed migrations. Every
+// configuration; brief 3's devices, files and visits; brief 4's notifications), on a database built from the committed migrations. Every
 // name and place here is invented.
 
 let testDb: TestDatabase;
@@ -136,6 +137,7 @@ describe("the migrations", () => {
       "DepartmentManager",
       "Device",
       "Location",
+      "Notification",
       "Person",
       "PublishedSiteSetup",
       "Setting",
@@ -1050,6 +1052,141 @@ describe("visits", () => {
       await expect(
         db.site.delete({ where: { id: s.site.id } }),
       ).rejects.toThrow();
+    });
+  });
+
+  describe("notifications", () => {
+    const addNotification = (
+      data: Partial<Prisma.NotificationUncheckedCreateInput> = {},
+    ) =>
+      db.notification.create({
+        data: {
+          kind: "ADMIN_ALERT",
+          alertKind: "HRT_SYNC_FAILED",
+          toEmail: "admin@example.org",
+          ...data,
+        },
+      });
+
+    test("start queued, by email, with nothing tried", async () => {
+      const before = new Date();
+      const notification = await addNotification();
+      expect(notification).toMatchObject({
+        channel: "EMAIL",
+        status: "QUEUED",
+        attempts: 0,
+        visitId: null,
+        personId: null,
+        siteId: null,
+        deviceId: null,
+        details: null,
+        routeNote: null,
+        error: null,
+        sentAt: null,
+      });
+      expect(notification.createdAt.getTime()).toBeGreaterThanOrEqual(
+        before.getTime() - 1000,
+      );
+      expect(notification.nextAttemptAt.getTime()).toBeGreaterThanOrEqual(
+        before.getTime() - 1000,
+      );
+    });
+
+    test("name the visit and person an arrival is for", async () => {
+      const s = await setting();
+      const visit = await addVisit(s);
+      const notification = await addNotification({
+        kind: "ARRIVAL",
+        alertKind: null,
+        visitId: visit.id,
+        personId: s.person.id,
+        toEmail: "sam.example@example.org",
+        routeNote: "Picked by the visitor",
+      });
+      expect(
+        await db.visit.findUniqueOrThrow({
+          where: { id: visit.id },
+          include: { notifications: true },
+        }),
+      ).toMatchObject({ notifications: [{ id: notification.id }] });
+    });
+
+    test("keep a visit and person from being deleted before them (D102)", async () => {
+      const s = await setting();
+      const visit = await addVisit(s);
+      await addNotification({
+        kind: "ARRIVAL",
+        alertKind: null,
+        visitId: visit.id,
+        personId: s.person.id,
+      });
+      await db.visitAnswer.deleteMany({ where: { visitId: visit.id } });
+      await expect(
+        db.visit.delete({ where: { id: visit.id } }),
+      ).rejects.toThrow();
+      await db.notification.deleteMany({ where: { visitId: visit.id } });
+      await db.visit.delete({ where: { id: visit.id } });
+
+      await addNotification({
+        kind: "SIGN_OUT_REMINDER",
+        alertKind: null,
+        personId: s.person.id,
+      });
+      await expect(
+        db.person.delete({ where: { id: s.person.id } }),
+      ).rejects.toThrow();
+    });
+
+    test("go with the site or device they're about", async () => {
+      const s = await setting();
+      const offline = await addNotification({
+        kind: "DEVICE_OFFLINE",
+        alertKind: null,
+        deviceId: s.device.id,
+      });
+      const reminder = await addNotification({
+        kind: "SIGN_OUT_REMINDER",
+        alertKind: null,
+        siteId: s.site.id,
+        personId: s.person.id,
+      });
+      await db.device.delete({ where: { id: s.device.id } });
+      expect(
+        await db.notification.findUnique({ where: { id: offline.id } }),
+      ).toBeNull();
+      await db.deliveryCompany.deleteMany({ where: { buttonId: s.button.id } });
+      await db.buttonField.deleteMany({ where: { buttonId: s.button.id } });
+      await db.button.delete({ where: { id: s.button.id } });
+      await db.site.delete({ where: { id: s.site.id } });
+      expect(
+        await db.notification.findUnique({ where: { id: reminder.id } }),
+      ).toBeNull();
+    });
+
+    test("refuse a visit, person, site or device that doesn't exist", async () => {
+      for (const key of ["visitId", "personId", "siteId", "deviceId"]) {
+        await expect(addNotification({ [key]: 999_999 })).rejects.toMatchObject(
+          { code: "P2003" },
+        );
+      }
+    });
+
+    test("refuse a kind, channel, status or alert the schema doesn't list", async () => {
+      const notification = await addNotification();
+      for (const data of [
+        { kind: "PAGER" },
+        { channel: "SMS" },
+        { status: "LOST" },
+        { alertKind: "DISK_FULL" },
+      ]) {
+        await expect(
+          db.notification.update({
+            where: { id: notification.id },
+            // @ts-expect-error: values the enums don't list
+            data,
+          }),
+        ).rejects.toThrow();
+      }
     });
   });
 });

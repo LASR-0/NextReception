@@ -120,6 +120,7 @@ model Person {
   buttonRecipients ButtonRecipient[]
   hostFor          Visit[]             @relation("VisitHost")
   claimed          Visit[]             @relation("VisitClaimedBy")
+  notifications    Notification[]
 
   @@index([departmentId])
   @@index([locationId])
@@ -186,6 +187,7 @@ model Site {
   devices           Device[]
   visits            Visit[]
   visitors          Visitor[]
+  notifications     Notification[]
 }
 
 // What a visitor is here for, and so what the kiosk asks and who it tells.
@@ -416,7 +418,8 @@ model Device {
   offlineAlertSentAt DateTime?
   createdAt          DateTime  @default(now())
 
-  visits Visit[]
+  visits        Visit[]
+  notifications Notification[]
 
   @@index([siteId])
 }
@@ -563,7 +566,8 @@ model Visit {
   visitorId         Int?
   visitor           Visitor?         @relation(fields: [visitorId], references: [id], onDelete: SetNull)
 
-  answers VisitAnswer[]
+  answers       VisitAnswer[]
+  notifications Notification[]
 
   @@unique([signInDeviceId, signInKey])
   @@index([siteId, signedInAt])
@@ -587,6 +591,93 @@ model VisitAnswer {
   value     String
 
   @@index([visitId])
+}
+
+// What an email is for (brief 4).
+enum NotificationKind {
+  // A visitor, notify button or delivery has arrived (D89).
+  ARRIVAL
+  // Someone else claimed a visit this person was told about.
+  HANDLED_BY_OTHER
+  // The site's daily reminder of visitors still signed in (D100).
+  SIGN_OUT_REMINDER
+  // A kiosk has stopped checking in (D95).
+  DEVICE_OFFLINE
+  // Something on the server failed (D92).
+  ADMIN_ALERT
+}
+
+// How a notification reaches its person: email only, until Teams
+// (architecture decision 9).
+enum NotificationChannel {
+  EMAIL
+}
+
+// Where a notification is in the outbox (D98).
+enum NotificationStatus {
+  // Waiting for the worker, first time or after a failed attempt.
+  QUEUED
+  // The worker is sending it now. One still SENDING when the API starts was
+  // cut off by a stop, and is sent again.
+  SENDING
+  SENT
+  // Every attempt failed; an admin alert says so.
+  FAILED
+}
+
+// The admin alerts D92 emails. Each kind goes at most once a day.
+enum AdminAlertKind {
+  HRT_SYNC_FAILED
+  BACKUP_FAILED
+  EMAILS_FAILING
+  VISIT_REACHED_NOBODY
+}
+
+// One email to one person (or one admin), so every send can be traced
+// (brief 4). It's written in the same transaction as what caused it, and the
+// outbox worker sends it (D98): the email and its links are made when it's
+// sent, so no link's token is ever stored. A visit's notifications are
+// deleted with it by the retention job (D102); a site's or device's go with
+// it.
+model Notification {
+  id            Int                 @id @default(autoincrement())
+  kind          NotificationKind
+  channel       NotificationChannel @default(EMAIL)
+  // The visit it's about: ARRIVAL and HANDLED_BY_OTHER.
+  visitId       Int?
+  visit         Visit?              @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  // Who it's for; null for an admin alert, which goes to an address.
+  personId      Int?
+  person        Person?             @relation(fields: [personId], references: [id], onDelete: Restrict)
+  // The site a reminder is for, which lists that person's visitors there.
+  siteId        Int?
+  site          Site?               @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  // The kiosk a DEVICE_OFFLINE is about.
+  deviceId      Int?
+  device        Device?             @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  // Which of D92's alerts an ADMIN_ALERT is.
+  alertKind     AdminAlertKind?
+  // JSON with what an admin alert says, such as a sync's failure reason.
+  // Never a name, an address or anything a visitor typed.
+  details       String?
+  // The address used: the override, else the derived one; an alert's
+  // recipient. In development the transport redirects it (D93).
+  toEmail       String
+  // How the recipient was chosen, e.g. "Sam Example away, so their backup".
+  routeNote     String?
+  status        NotificationStatus  @default(QUEUED)
+  // Sending attempts so far (transport failures only, never a second email).
+  attempts      Int                 @default(0)
+  // When the worker may try it next.
+  nextAttemptAt DateTime            @default(now())
+  // The last attempt's error, from the relay.
+  error         String?
+  createdAt     DateTime            @default(now())
+  sentAt        DateTime?
+
+  @@index([status, nextAttemptAt])
+  @@index([visitId])
+  @@index([kind, createdAt])
 }
 
 // Settings an admin can change (in the dashboard, in a later brief), one row

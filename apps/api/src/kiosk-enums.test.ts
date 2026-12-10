@@ -10,6 +10,12 @@ const API_ONLY = new Set([
   // Which kind of file a StoredFile row is; files are served by route, so
   // the kind is never sent.
   "StoredFileKind",
+  // A notification's kind, channel, status and alert (brief 4) stay in the
+  // database until a route sends one.
+  "AdminAlertKind",
+  "NotificationChannel",
+  "NotificationKind",
+  "NotificationStatus",
 ]);
 
 // The generated module exports only the enums, each an object of its values.
