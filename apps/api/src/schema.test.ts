@@ -11,7 +11,7 @@ import {
 } from "./test-support/database.js";
 
 // The tables (brief 1's HRT tables, work package D3; brief 2's kiosk
-// configuration; brief 3's devices, files and visits; brief 4's notifications and links), on a database built from the committed migrations. Every
+// configuration; brief 3's devices, files and visits; brief 4's notifications, links and away periods), on a database built from the committed migrations. Every
 // name and place here is invented.
 
 let testDb: TestDatabase;
@@ -129,6 +129,7 @@ describe("the migrations", () => {
       ORDER BY name`;
     expect(tables.map((t) => t.name)).toEqual([
       "AuditEvent",
+      "AwayPeriod",
       "Button",
       "ButtonField",
       "ButtonRecipient",
@@ -232,6 +233,54 @@ describe("relations", () => {
       include: { backupFor: true },
     });
     expect(found.backupFor.map((p) => p.id)).toEqual([person.id]);
+  });
+});
+
+describe("away periods", () => {
+  const away = (personId: number, firstDay = "2026-12-14") =>
+    db.awayPeriod.create({
+      data: {
+        personId,
+        firstDay,
+        lastDay: "2026-12-18",
+        setVia: "DASHBOARD",
+        setBy: "sam.example@example.org",
+      },
+    });
+
+  test("are one per person", async () => {
+    const person = await addPerson();
+    expect(await away(person.id)).toMatchObject({
+      firstDay: "2026-12-14",
+      lastDay: "2026-12-18",
+    });
+    await expect(away(person.id, "2026-12-21")).rejects.toMatchObject({
+      code: "P2002",
+    });
+  });
+
+  test("keep their person from being deleted", async () => {
+    const person = await addPerson();
+    await away(person.id);
+    await expect(
+      db.person.delete({ where: { id: person.id } }),
+    ).rejects.toThrow();
+  });
+
+  test("refuse a way of setting it the schema doesn't list", async () => {
+    const person = await addPerson();
+    await expect(
+      db.awayPeriod.create({
+        data: {
+          personId: person.id,
+          firstDay: "2026-12-14",
+          lastDay: "2026-12-18",
+          // @ts-expect-error: not an AwaySetVia
+          setVia: "CARRIER_PIGEON",
+          setBy: "sam.example@example.org",
+        },
+      }),
+    ).rejects.toThrow();
   });
 });
 

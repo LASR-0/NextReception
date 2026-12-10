@@ -122,6 +122,7 @@ model Person {
   claimed          Visit[]             @relation("VisitClaimedBy")
   notifications    Notification[]
   hostLinks        HostLink[]
+  away             AwayPeriod?
 
   @@index([departmentId])
   @@index([locationId])
@@ -718,6 +719,29 @@ model HostLink {
   @@index([notificationId])
   @@index([visitId])
   @@index([expiresAt])
+}
+
+// Where an away period was set (D91).
+enum AwaySetVia {
+  DASHBOARD
+  EMAIL_LINK
+}
+
+// When someone is away, so routing passes them by for their backup (brief
+// 4, D91). Whole days in the person's site's time zone, first to last
+// inclusive, as "YYYY-MM-DD": stored as dates, not times, so they can't
+// shift if a zone changes. It ends on its own; nobody has to switch it off.
+// One per person: setting a new one replaces it.
+model AwayPeriod {
+  id        Int        @id @default(autoincrement())
+  personId  Int        @unique
+  person    Person     @relation(fields: [personId], references: [id], onDelete: Restrict)
+  firstDay  String
+  lastDay   String
+  setVia    AwaySetVia
+  // The email of whoever set it: the person, or an admin.
+  setBy     String
+  createdAt DateTime   @default(now())
 }
 
 // Settings an admin can change (in the dashboard, in a later brief), one row
