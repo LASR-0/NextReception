@@ -406,7 +406,7 @@ Drafted 11 Dec, for Luke's approval before any code. Small commits, each tested 
 | --- | --- | --- |
 | B1 | nodemailer 10.6.3 exact (lead 6: trust policy and audit at install); the channel interface, the SMTP transport (STARTTLS required, certificate checked against `SMTP_CA_FILE`), the in-memory transport, the redirect; tests can't build the SMTP one | |
 | B2 | The outbox worker (D98): claims due rows, sends, retries on Question 5's schedule, marks `FAILED`; a row left mid-send by a stop is retried at start; logs by id, kind and status only | |
-| B3 | The email layout: one Outlook-safe HTML template and its plain text, the organisation's name, the "replies aren't read" footer (D97), the escaping rules of section 4 | |
+| B3 | The email layout: one Outlook-safe HTML template (AssetCheckout's techniques: one table, inline styles, the VML button, light only; written fresh, not copied) and its plain text, taking plain text only and escaping it all, the organisation's name, the "replies aren't read" footer (D97), the escaping rules of section 4 | |
 
 Then with Luke: lead 1's test send through the redirect, and lead 2's look in Outlook on the desktop and a phone.
 
@@ -423,7 +423,7 @@ Then with Luke: lead 1's test send through the redirect, and lead 2's look in Ou
 | # | Commit | Status |
 | --- | --- | --- |
 | D1 | Links made with each arrival email (Claim, Sign out, Set when they'll leave, I'm away; a delivery's Claim and I'm away), 32 random bytes, hashed, expiring as D99 says | |
-| D2 | `/links/:token`: GET shows a page and changes nothing; the strict content security policy; used, expired, unknown and wrong-visit pages; the rate limit and the alert line for bursts of bad tokens | |
+| D2 | `/links/:token`: GET shows a page and changes nothing; the strict content security policy, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`; used, expired, unknown and wrong-visit pages; the rate limit and the alert line for bursts of bad tokens | |
 | D3 | Claiming, by link and `POST /api/visits/{id}/claim`: first claim wins in one transaction, a later one is told who has it, the "handled by" emails to everyone else told; the claim page shows the photo while it's kept | |
 | D4 | Sign out by link (`HOST_LINK`, who) | |
 | D5 | Caddy: `/links` and `/links/*` skip forward auth (lead 4), with `check.sh`'s new checks; the runbook | |
@@ -598,3 +598,4 @@ Folded into C2 (`toldFirstName`) and D3 (the claim). No separate commit.
 - 11 Dec 2026: Brief 1's lead 12 and brief 4's lead 8 done: Luke checked 10 derived addresses in Outlook's address book, the pilot's six fixed recipients among them, and all are correct. One is the preferred-name case (a preferred first name where HRT's login uses the legal one), so Outlook knows the person by both; the hyphen-or-apostrophe case has no live example (3 Dec). The other known mismatches (a longer surname, a contractor's `-ext`) still need an `emailOverride` before they're emailed.
 - 11 Dec 2026: Brief 4 lead 4 checked in a local Caddy 2.11.4: with `/links /links/*` added to the paths that skip forward auth, link requests reach the API with the proxy secret and never an identity (forged headers and a signed-in person alike), and look-alike paths (`/linksx`, `/links/../api/me`, encoded dots) still go to the sign-in; details in the local `handover/notes/brief-04-leads.md`. Brief 4's commit map drafted, with five questions for Luke.
 - 11 Dec 2026: D103 (Luke): the relay account is the shared one AssetCheckout uses, with NextReception's own sender address; lead 1 now needs only the test send. Lead 3 settled: a link in a received AssetCheckout email, copied from the message, is the app's own internal address, not rewritten by Safe Links or another scanner. The rule that opening a link changes nothing stays regardless, as a scanner may still open links without rewriting them.
+- 11 Dec 2026: Read AssetCheckout's mail code (transport, template, link builder, job runner) for brief 4. B and D follow its transport settings, template techniques and worker shape, but check the relay's certificate, log no addresses or subjects, take only plain text into the template, and keep branding in configuration; link pages add `no-referrer` and `no-store`. Notes in the local `handover/notes/brief-04-leads.md`.
