@@ -626,6 +626,9 @@ enum NotificationStatus {
   SENT
   // Every attempt failed; an admin alert says so.
   FAILED
+  // Nothing left to say when its turn came: a reminder whose visitors had
+  // all left. Never sent.
+  SKIPPED
 }
 
 // The admin alerts D92 emails. Each kind goes at most once a day.
