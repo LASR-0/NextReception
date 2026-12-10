@@ -4,12 +4,12 @@ The working state of the project, kept up to date between Claude sessions. Read 
 
 No deployment-specific details here (staff names, sites, addresses, secrets). Those stay in the local `handover/` folder.
 
-Last updated: 9 Dec 2026
+Last updated: 11 Dec 2026
 
 ## Now
 
 - **Brief:** 3, visitors and visits, device pairing and kiosk tokens, photos (`handover/briefs/03-visitors-visits-devices-photos.md`, local). Section 8 settled with Luke on 7 Dec (D63 to D80), the commit map agreed the same day.
-- **Step:** brief 3's commit map is done: packages A to G, D81, and D1 and D2 (host search, after lead 6). Every acceptance point has its test; the on-server ones wait for deployment. Work package H (D84, D85) is done too. Lead 4 under way: one site's setup file drafted from Luke's screenshots and dry-run imported locally (10 Dec log); Done for the pilot site (10 Dec log): its setup file applied, published and read back on Luke's local database. The second site waits for the pilot. Brief 4 (email notifications, claims, away status and backups, reminders, end-of-day sign-out) written with Luke on 10 Dec, its decisions settled (D88 to D102); next: its leads and commit map.
+- **Step:** brief 3's commit map is done: packages A to G, D81, and D1 and D2 (host search, after lead 6). Every acceptance point has its test; the on-server ones wait for deployment. Work package H (D84, D85) is done too. Lead 4 under way: one site's setup file drafted from Luke's screenshots and dry-run imported locally (10 Dec log); Done for the pilot site (10 Dec log): its setup file applied, published and read back on Luke's local database. The second site waits for the pilot. Brief 4 (email notifications, claims, away status and backups, reminders, end-of-day sign-out) written with Luke on 10 Dec, its decisions settled (D88 to D102); next: its leads and commit map. Leads 1 (in part), 6, 7 and 8 checked; 3 waits on Luke.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed). Lead 5 settled by D84: those departments stay hidden until HRT names a manager.
 
 ## Waiting on Luke
@@ -119,7 +119,7 @@ Last updated: 9 Dec 2026
 | D102 | Brief 4 decision 16: keeping the records of emails and links | Decided 10 Dec (Luke), as proposed: deleted with their visit (brief 7); a used or expired link's row after 30 days; an admin alert's after 90 | Decided 10 Dec |
 | D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
-Needs live access (Luke): lead 4 (state values; also whether HRT has a location -1, see the 1 Dec log), lead 5 (the live Caddy block: Luke gathering Caddy version, config, networks, TLS and hostname from the server), lead 12 (sample of real emails).
+Needs live access (Luke): lead 4 (state values; also whether HRT has a location -1, see the 1 Dec log), lead 5 (the live Caddy block: Luke gathering Caddy version, config, networks, TLS and hostname from the server), lead 12 (sample of real emails; done 11 Dec).
 
 Deploy prerequisites outside this repo (for the F runbook): NextReception's origin added to HRT's `trustedOrigins` (D22).
 
@@ -211,7 +211,7 @@ Drafted 1 Dec; D8, D11, D12, D29 and D30 decided the same day. E1 to E5 can be b
 | E6 | Dashboard: a menu (People, Your account; picked by the address's `#`, no router yet) and the People page's sync panel: when HRT was last synced, the last run's summary and who started it, a banner when it failed, and "Sync now" for admins, which follows the sync until it finishes | Works through the dev proxy against the stand-in HRT: the status, Sync now as the admin (202), and a press from another site refused (403); the production build holds no dev values | done `492f945` |
 | E7 | Found 3 Dec: HRT answers a key over its daily limit with an empty 500, not 429. A 500 keeps its reason (`http_error`), but its message adds that HRT also answers 500 when the key's limit is used up; the `people` script uses the same message; the runbook says so | A 500 names the limit; a 502 doesn't | done `63cb482` |
 
-Then with the real key (Luke): a first sync against HRT, lead 4 (states, location -1), and the 10-person email check (acceptance, lead 12).
+Then with the real key (Luke): a first sync against HRT, lead 4 (states, location -1), and the 10-person email check (acceptance, lead 12; done 11 Dec, see the log).
 
 ### F. Containers and deployment
 
@@ -511,3 +511,4 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 - 10 Dec 2026: D87 committed (`e1ed884`), decided by Luke: a delivery button needn't ask a name. The pilot site's delivery now asks courier, who it's for and the message, as the current kiosk does (courier first, per D66); applied and published locally. Luke keeps the question-mark icon for the department button (no signpost preset). Luke's local `apps/api/.env` gained `FILES_DIR`, a `files` folder beside the development database, as `.env.example` suggests. Full check set (1,065 tests) and the Swift check pass.
 - 10 Dec 2026: Brief 4 drafted with Luke (local, in `handover/briefs/`). Luke settled its decisions 3, 4, 8, 10 and 12 as D88 to D92, then 1, 7, 11, 14 and 15 as D93 to D97 (5 turned out to be the configuration, not a choice); 2, 6, 9, 13 and 16 wait on him. Found while drafting: AssetCheckout already sends through an internal relay on the same server, so D34's missing mail route may be settled (brief 4's lead 1), though it skips the relay's certificate check, which brief 4 doesn't.
 - 10 Dec 2026: Brief 4's last decisions settled: 2, 6, 9, 13 and 16 as D98 to D102. Brief 4 is complete in `handover/briefs/`.
+- 11 Dec 2026: Brief 1's lead 12 and brief 4's lead 8 done: Luke checked 10 derived addresses in Outlook's address book, the pilot's six fixed recipients among them, and all are correct. One is the preferred-name case (a preferred first name where HRT's login uses the legal one), so Outlook knows the person by both; the hyphen-or-apostrophe case has no live example (3 Dec). The other known mismatches (a longer surname, a contractor's `-ext`) still need an `emailOverride` before they're emailed.
