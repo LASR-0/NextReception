@@ -9,7 +9,7 @@ Last updated: 9 Dec 2026
 ## Now
 
 - **Brief:** 3, visitors and visits, device pairing and kiosk tokens, photos (`handover/briefs/03-visitors-visits-devices-photos.md`, local). Section 8 settled with Luke on 7 Dec (D63 to D80), the commit map agreed the same day.
-- **Step:** brief 3's commit map is done: packages A to G, D81, and D1 and D2 (host search, after lead 6). Every acceptance point has its test; the on-server ones wait for deployment. Work package H (D84, D85) is done too. Lead 4 under way: one site's setup file drafted from Luke's screenshots and dry-run imported locally (10 Dec log); Done for the pilot site (10 Dec log): its setup file applied, published and read back on Luke's local database. The second site waits for the pilot. Next: the next brief.
+- **Step:** brief 3's commit map is done: packages A to G, D81, and D1 and D2 (host search, after lead 6). Every acceptance point has its test; the on-server ones wait for deployment. Work package H (D84, D85) is done too. Lead 4 under way: one site's setup file drafted from Luke's screenshots and dry-run imported locally (10 Dec log); Done for the pilot site (10 Dec log): its setup file applied, published and read back on Luke's local database. The second site waits for the pilot. Brief 4 (email notifications, claims, away status and backups, reminders, end-of-day sign-out) drafted with Luke on 10 Dec; next: Luke settles its section 8, then the commit map.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed). Lead 5 settled by D84: those departments stay hidden until HRT names a manager.
 
 ## Waiting on Luke
