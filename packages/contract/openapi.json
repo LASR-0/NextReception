@@ -1885,7 +1885,8 @@
             "type": "integer"
           },
           "visitorName": {
-            "type": "string"
+            "type": "string",
+            "description": "Empty for a delivery whose button doesn't ask a name (D87)"
           },
           "visitorCompany": {
             "type": [
@@ -2008,7 +2009,8 @@
             "type": "integer"
           },
           "visitorName": {
-            "type": "string"
+            "type": "string",
+            "description": "Empty for a delivery whose button doesn't ask a name (D87)"
           },
           "visitorCompany": {
             "type": [

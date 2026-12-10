@@ -48,7 +48,9 @@ export type VisitsQuery = z.infer<typeof VisitsQuery>;
 const visitFields = {
   id: z.number().int(),
   siteId: z.number().int(),
-  visitorName: z.string(),
+  visitorName: z
+    .string()
+    .describe("Empty for a delivery whose button doesn't ask a name (D87)"),
   visitorCompany: z.string().nullable(),
   buttonName: z
     .string()

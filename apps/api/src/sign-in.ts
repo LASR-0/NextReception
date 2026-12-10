@@ -625,7 +625,8 @@ async function signIn(
     buttonName: setupButton.internalName,
     buttonLabel: setupButton.label,
     buttonType: button.type,
-    // Every button but sign-out asks for the full name, required.
+    // Sign-in and notify buttons ask for the full name, required; a
+    // delivery may not ask it (D87), and is saved without one.
     visitorName: name?.type === "FULL_NAME" ? name.value : "",
     visitorCompany: company?.type === "COMPANY" ? company.value : null,
     hostPersonId:

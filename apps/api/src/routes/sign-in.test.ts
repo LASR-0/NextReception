@@ -823,6 +823,44 @@ describe("POST /api/kiosk/sign-in", () => {
     ]);
   });
 
+  test("records a delivery that asks no name, with none (D87)", async () => {
+    const nameless = (
+      await addButton(siteId, {
+        type: "DELIVERY",
+        internalName: "Nameless deliveries",
+        label: "Parcels",
+        fields: [question("COURIER", "Which courier?")],
+        couriers: [
+          { name: "Quiet Freight", routing: "DISPATCH", isActive: true },
+        ],
+        recipients: [
+          { kind: "PERSON", personId: people.dana, role: "RECIPIENT" },
+        ],
+      })
+    ).id;
+    await publish();
+    kiosk = await readConfig();
+    const courier = await db.deliveryCompany.findFirstOrThrow({
+      where: { name: "Quiet Freight" },
+    });
+    const { visit } = await signedIn({
+      buttonId: nameless,
+      answers: [
+        {
+          type: "COURIER",
+          fieldId: fieldId(nameless, "COURIER"),
+          courierId: courier.id,
+        },
+      ],
+    });
+    expect(visit).toMatchObject({
+      buttonType: "DELIVERY",
+      visitorName: "",
+      courierName: "Quiet Freight",
+      status: "DELIVERED",
+    });
+  });
+
   test("records the person or department picked for a courier going to them (D66)", async () => {
     const deliverTo = (host: Record<string, unknown>) =>
       signedIn({

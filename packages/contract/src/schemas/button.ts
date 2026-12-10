@@ -371,7 +371,8 @@ export function buttonProblems(button: ButtonInput): ButtonProblem[] {
       }
     });
   } else {
-    // Every other button: a description (D60), and the visitor's name.
+    // Every other button: a description (D60), and the visitor's name, but
+    // a delivery: nothing is needed from a driver (D87).
     if (button.description === null || button.description === "") {
       add(
         ["description"],
@@ -380,11 +381,11 @@ export function buttonProblems(button: ButtonInput): ButtonProblem[] {
       );
     }
     const fullNames = fieldsOfType("FULL_NAME");
-    if (fullNames.length === 0) {
+    if (fullNames.length === 0 && type !== "DELIVERY") {
       add(
         ["fields"],
         "needs_full_name_question",
-        "Every button but sign-out asks for the visitor's full name.",
+        "Every sign-in and notify button asks for the visitor's full name.",
       );
     }
     for (const i of fullNames) {

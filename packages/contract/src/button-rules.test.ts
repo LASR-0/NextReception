@@ -88,6 +88,18 @@ test.each(Object.values(good))("a good $type button breaks no rule", (b) => {
   expect(buttonProblems(b)).toEqual([]);
 });
 
+test("a delivery needn't ask the driver's name, but one it asks is required (D87)", () => {
+  expect(rulesOf({ ...good.DELIVERY, fields: [question("COURIER")] })).toEqual(
+    [],
+  );
+  expect(
+    rulesOf({
+      ...good.DELIVERY,
+      fields: [question("FULL_NAME", { required: false }), question("COURIER")],
+    }),
+  ).toEqual([{ path: ["fields", 0, "required"], rule: "full_name_required" }]);
+});
+
 // [the rule, a button breaking only it, where it's broken]
 const cases: [string, ButtonInput, (string | number)[]][] = [
   // CHECK_IN
