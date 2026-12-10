@@ -121,6 +121,7 @@ model Person {
   hostFor          Visit[]             @relation("VisitHost")
   claimed          Visit[]             @relation("VisitClaimedBy")
   notifications    Notification[]
+  hostLinks        HostLink[]
 
   @@index([departmentId])
   @@index([locationId])
@@ -568,6 +569,7 @@ model Visit {
 
   answers       VisitAnswer[]
   notifications Notification[]
+  hostLinks     HostLink[]
 
   @@unique([signInDeviceId, signInKey])
   @@index([siteId, signedInAt])
@@ -675,9 +677,47 @@ model Notification {
   createdAt     DateTime            @default(now())
   sentAt        DateTime?
 
+  links HostLink[]
+
   @@index([status, nextAttemptAt])
   @@index([visitId])
   @@index([kind, createdAt])
+}
+
+// What a host link does when its button is pressed (D89, D99).
+enum HostLinkAction {
+  CLAIM
+  SIGN_OUT
+  // Set when the visitor will leave (the visit window, D90).
+  SET_WINDOW
+  MARK_AWAY
+}
+
+// A button in an email, made when the email is sent (brief 4, D1). The
+// token is in the email; only its hash is stored. It works for one person,
+// one action and one visit (none for MARK_AWAY), until it expires (D99) or
+// its visit ends, and CLAIM, SIGN_OUT and MARK_AWAY work once. A link goes
+// with the email that carried it.
+model HostLink {
+  id             Int            @id @default(autoincrement())
+  // SHA-256 of the token, as hex: the token is 32 random bytes.
+  tokenHash      String         @unique
+  notificationId Int
+  notification   Notification   @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  personId       Int
+  person         Person         @relation(fields: [personId], references: [id], onDelete: Restrict)
+  visitId        Int?
+  visit          Visit?         @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  action         HostLinkAction
+  expiresAt      DateTime
+  // When its button was pressed; null until then, and always for
+  // SET_WINDOW, which can be used again.
+  usedAt         DateTime?
+  createdAt      DateTime       @default(now())
+
+  @@index([notificationId])
+  @@index([visitId])
+  @@index([expiresAt])
 }
 
 // Settings an admin can change (in the dashboard, in a later brief), one row

@@ -11,7 +11,7 @@ import {
 } from "./test-support/database.js";
 
 // The tables (brief 1's HRT tables, work package D3; brief 2's kiosk
-// configuration; brief 3's devices, files and visits; brief 4's notifications), on a database built from the committed migrations. Every
+// configuration; brief 3's devices, files and visits; brief 4's notifications and links), on a database built from the committed migrations. Every
 // name and place here is invented.
 
 let testDb: TestDatabase;
@@ -136,6 +136,7 @@ describe("the migrations", () => {
       "Department",
       "DepartmentManager",
       "Device",
+      "HostLink",
       "Location",
       "Notification",
       "Person",
@@ -1186,6 +1187,103 @@ describe("visits", () => {
             data,
           }),
         ).rejects.toThrow();
+      }
+    });
+  });
+
+  describe("host links", () => {
+    const expiresAt = new Date("2026-12-08T13:59:00Z");
+    let nextToken = 0;
+
+    async function linked() {
+      const s = await setting();
+      const visit = await addVisit(s);
+      const notification = await db.notification.create({
+        data: {
+          kind: "ARRIVAL",
+          visitId: visit.id,
+          personId: s.person.id,
+          toEmail: "sam.example@example.org",
+        },
+      });
+      return { ...s, visit, notification };
+    }
+
+    const addLink = (
+      l: Awaited<ReturnType<typeof linked>>,
+      data: Partial<Prisma.HostLinkUncheckedCreateInput> = {},
+    ) =>
+      db.hostLink.create({
+        data: {
+          tokenHash: `hash-${String((nextToken += 1))}`,
+          notificationId: l.notification.id,
+          personId: l.person.id,
+          visitId: l.visit.id,
+          action: "CLAIM",
+          expiresAt,
+          ...data,
+        },
+      });
+
+    test("start unused, and may have no visit (MARK_AWAY)", async () => {
+      const l = await linked();
+      expect(await addLink(l)).toMatchObject({ usedAt: null });
+      expect(
+        await addLink(l, { action: "MARK_AWAY", visitId: null }),
+      ).toMatchObject({ visitId: null, action: "MARK_AWAY" });
+    });
+
+    test("keep each token to one link", async () => {
+      const l = await linked();
+      await addLink(l, { tokenHash: "same" });
+      await expect(addLink(l, { tokenHash: "same" })).rejects.toMatchObject({
+        code: "P2002",
+      });
+    });
+
+    test("go with the email that carried them", async () => {
+      const l = await linked();
+      const link = await addLink(l);
+      await db.notification.delete({ where: { id: l.notification.id } });
+      expect(
+        await db.hostLink.findUnique({ where: { id: link.id } }),
+      ).toBeNull();
+    });
+
+    test("keep their visit and person from being deleted", async () => {
+      const l = await linked();
+      const other = await db.notification.create({
+        data: {
+          kind: "SIGN_OUT_REMINDER",
+          personId: l.person.id,
+          toEmail: "sam.example@example.org",
+        },
+      });
+      await addLink(l, { notificationId: other.id });
+      await db.visitAnswer.deleteMany({ where: { visitId: l.visit.id } });
+      await db.notification.delete({ where: { id: l.notification.id } });
+      await expect(
+        db.visit.delete({ where: { id: l.visit.id } }),
+      ).rejects.toThrow();
+      await expect(
+        db.person.delete({ where: { id: l.person.id } }),
+      ).rejects.toThrow();
+    });
+
+    test("refuse an action the schema doesn't list", async () => {
+      const l = await linked();
+      await expect(
+        // @ts-expect-error: not a HostLinkAction
+        addLink(l, { action: "DELETE_VISIT" }),
+      ).rejects.toThrow();
+    });
+
+    test("refuse a notification, person or visit that doesn't exist", async () => {
+      const l = await linked();
+      for (const key of ["notificationId", "personId", "visitId"]) {
+        await expect(addLink(l, { [key]: 999_999 })).rejects.toMatchObject({
+          code: "P2003",
+        });
       }
     });
   });
