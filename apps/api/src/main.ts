@@ -16,10 +16,13 @@ import {
   openDatabase,
 } from "./db.js";
 import { checkDashboardDir } from "./dashboard.js";
+import { createEmailChannel, createSmtpTransport } from "./email.js";
 import { createErrorAlert } from "./error-alert.js";
 import { createHrtClient } from "./hrt/client.js";
 import { createSyncRunner } from "./hrt/runner.js";
 import { createLogger, errorFields } from "./logger.js";
+import { createComposer } from "./notification-emails.js";
+import { createOutbox } from "./outbox.js";
 import { createPairingGuard } from "./pairing-guard.js";
 import { checkFilesDir } from "./photos.js";
 import { RateLimiter } from "./rate-limit.js";
@@ -88,6 +91,27 @@ const backups =
 
 const serverErrors = createErrorAlert({ logger });
 
+// The outbox (brief 4, D98), when there's a relay to send through. Without
+// SMTP_HOST (development only: production requires it) emails stay queued.
+const outbox =
+  config.mail === null
+    ? null
+    : createOutbox({
+        db,
+        channels: {
+          EMAIL: createEmailChannel({
+            transport: createSmtpTransport(config.mail),
+            from: config.mail.from,
+            redirectTo: config.mail.redirectTo,
+          }),
+        },
+        compose: createComposer(db, {
+          organisationName: config.organisationName,
+          publicOrigin: config.publicOrigin,
+        }),
+        logger,
+      });
+
 const server = createApp(config, {
   logger,
   api: apiRoutes({ branding, db, filesDir: config.filesDir, hrtSync }),
@@ -97,6 +121,17 @@ const server = createApp(config, {
     filesDir: config.filesDir,
     limiter: new RateLimiter(logger),
     pairingGuard: createPairingGuard({ logger }),
+    onSignedIn: (outcome) => {
+      if (outcome.repeated) return;
+      outbox?.wake();
+      // D92's alert: emailed from brief 4's H2; the log line until then.
+      if (outcome.reachedNobody) {
+        logger.warn("A visit reached nobody", {
+          alert: "visit_reached_nobody",
+          visitId: outcome.answer.visitId,
+        });
+      }
+    },
   }),
   isHealthy: () => databaseAnswers(db),
   onServerError: serverErrors.record,
@@ -107,6 +142,13 @@ const server = createApp(config, {
   }
   logger.info("API listening", { port: config.port });
   hrtSync.startSchedule();
+  if (outbox === null) {
+    logger.warn("Email is off: SMTP_HOST isn't set, so emails stay queued");
+  } else {
+    outbox.start().catch((error: unknown) => {
+      logger.error("Couldn't start the outbox", errorFields(error));
+    });
+  }
   if (backups === null) {
     logger.info("Backups are off: BACKUP_DIR isn't set");
   } else {
@@ -115,8 +157,8 @@ const server = createApp(config, {
 });
 
 // Docker stops the container with SIGTERM: finish the requests in flight,
-// any running sync (which commits or rolls back) and any running backup,
-// close the database, then exit.
+// any running sync (which commits or rolls back), any running backup and
+// the email being sent, close the database, then exit.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
     logger.info("Stopping", { signal });
@@ -125,7 +167,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
         resolve();
       });
     });
-    Promise.all([requestsDone, hrtSync.stop(), backups?.stop()])
+    Promise.all([requestsDone, hrtSync.stop(), backups?.stop(), outbox?.stop()])
       .then(() => db.$disconnect())
       .then(
         () => process.exit(0),

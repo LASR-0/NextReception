@@ -1,0 +1,191 @@
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import type { Database } from "./db.js";
+import { createComposer, siteTime } from "./notification-emails.js";
+import { NEW_SITE_DEFAULTS } from "./sites.js";
+import {
+  type TestDatabase,
+  migratedDatabase,
+} from "./test-support/database.js";
+
+// Each notification's email, as the outbox builds it (brief 4). Every
+// person, place and visit is invented.
+
+let testDb: TestDatabase;
+let db: Database;
+let siteId = 0;
+let deviceId = 0;
+let personId = 0;
+let nextKey = 0;
+
+const BRANDING = {
+  organisationName: "Example Org",
+  publicOrigin: "https://reception.example.org",
+};
+// 9:05 am in Brisbane.
+const signedInAt = new Date("2026-12-10T23:05:00Z");
+
+beforeAll(async () => {
+  testDb = await migratedDatabase();
+  db = testDb.db;
+  const syncedAt = new Date("2026-12-01T00:00:00Z");
+  const location = await db.location.create({
+    data: {
+      hrtId: 1,
+      name: "Example North",
+      state: "QLD",
+      timezone: "Australia/Brisbane",
+      isActive: true,
+      syncedAt,
+    },
+  });
+  siteId = (
+    await db.site.create({
+      data: {
+        ...NEW_SITE_DEFAULTS,
+        locationId: location.id,
+        displayName: "Example North",
+        timezone: "Australia/Brisbane",
+      },
+    })
+  ).id;
+  deviceId = (await db.device.create({ data: { siteId, name: "Front desk" } }))
+    .id;
+  const department = await db.department.create({
+    data: { hrtId: 10, name: "Workshop", level: 1, isActive: true, syncedAt },
+  });
+  personId = (
+    await db.person.create({
+      data: {
+        hrtId: 100,
+        firstName: "Sam",
+        lastName: "Example",
+        legalFirstName: "Sam",
+        legalLastName: "Example",
+        title: "Staff",
+        departmentId: department.id,
+        locationId: location.id,
+        isActive: true,
+        derivedEmail: "sam.example@example.org",
+        syncedAt,
+      },
+    })
+  ).id;
+});
+afterAll(async () => {
+  await testDb.close();
+});
+
+async function arrivalFor(visit: {
+  buttonType: "CHECK_IN" | "NOTIFY" | "DELIVERY";
+  visitorName: string;
+  visitorCompany?: string;
+  courierName?: string;
+  answers?: { fieldType: "TEXT" | "COMPANY"; title: string; value: string }[];
+}) {
+  nextKey += 1;
+  const { id } = await db.visit.create({
+    data: {
+      siteId,
+      buttonName: "A button",
+      buttonLabel: "A button",
+      buttonType: visit.buttonType,
+      visitorName: visit.visitorName,
+      visitorCompany: visit.visitorCompany ?? null,
+      courierName: visit.courierName ?? null,
+      status: visit.buttonType === "DELIVERY" ? "DELIVERED" : "SIGNED_IN",
+      signedInAt,
+      signInDeviceId: deviceId,
+      signInKey: `key-${String(nextKey)}`,
+      deleteAfter: new Date("2027-12-11T00:00:00Z"),
+      answers: {
+        create: (visit.answers ?? []).map((a, position) => ({
+          ...a,
+          position,
+        })),
+      },
+    },
+  });
+  const notification = await db.notification.create({
+    data: {
+      kind: "ARRIVAL",
+      visitId: id,
+      personId,
+      toEmail: "sam.example@example.org",
+    },
+  });
+  const message = await createComposer(db, BRANDING)(notification);
+  if (message === null) throw new Error("expected an email");
+  return message;
+}
+
+describe("the arrival email (D89)", () => {
+  test("says who has arrived and where, and when in the site's zone, to the address chosen", async () => {
+    const email = await arrivalFor({
+      buttonType: "CHECK_IN",
+      visitorName: "Alex Sample",
+      visitorCompany: "Secret Company Pty Ltd",
+      answers: [
+        {
+          fieldType: "COMPANY",
+          title: "Company",
+          value: "Secret Company Pty Ltd",
+        },
+        { fieldType: "TEXT", title: "Anything else?", value: "A private note" },
+      ],
+    });
+    expect(email.to).toBe("sam.example@example.org");
+    expect(email.subject).toBe("Alex Sample has arrived at Example North");
+    expect(email.text).toContain("They signed in at 9:05 am AEST.");
+    // Nothing else the visitor typed.
+    for (const part of [email.text, email.html]) {
+      expect(part).not.toContain("Secret Company");
+      expect(part).not.toContain("A private note");
+    }
+  });
+
+  test("names a delivery by its courier, with the driver's message", async () => {
+    const email = await arrivalFor({
+      buttonType: "DELIVERY",
+      visitorName: "",
+      courierName: "Example Freight",
+      answers: [
+        {
+          fieldType: "TEXT",
+          title: "Any message?",
+          value: "Needs a signature",
+        },
+      ],
+    });
+    expect(email.subject).toBe(
+      "A delivery from Example Freight has arrived at Example North",
+    );
+    expect(email.text).toContain("It came at 9:05 am AEST.");
+    expect(email.text).toContain("The driver's message: Needs a signature");
+  });
+
+  test("leaves the message out when the driver gave none", async () => {
+    const email = await arrivalFor({
+      buttonType: "DELIVERY",
+      visitorName: "",
+      courierName: "Example Freight",
+    });
+    expect(email.text).not.toContain("driver's message");
+  });
+
+  test("keeps a name that looks like a link as plain text", async () => {
+    const email = await arrivalFor({
+      buttonType: "NOTIFY",
+      visitorName: "www.evil.example",
+    });
+    expect(email.subject).not.toContain("www.evil");
+    expect(email.html).not.toContain("evil.example");
+  });
+});
+
+describe("siteTime", () => {
+  test("names the zone, including daylight saving", () => {
+    expect(siteTime(signedInAt, "Australia/Brisbane")).toBe("9:05 am AEST");
+    expect(siteTime(signedInAt, "Australia/Sydney")).toBe("10:05 am AEDT");
+    expect(siteTime(signedInAt, "Australia/Perth")).toBe("7:05 am AWST");
+  });
+});

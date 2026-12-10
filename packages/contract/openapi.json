@@ -2577,12 +2577,26 @@
           },
           "hostName": {
             "type": "string",
-            "description": "Who has been told: the person or department picked, or the button's label when its own people are told"
+            "description": "The person or department picked, or the button's label when its own people are told"
+          },
+          "toldCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many people were emailed. 0: nobody could be told, so the Thanks screen says nobody has been"
+          },
+          "toldFirstName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first name of the one person told, for \"Sam has been told you're here\"; null when several were (\"Someone has been told you're here\") or nobody"
           }
         },
         "required": [
           "visitId",
-          "hostName"
+          "hostName",
+          "toldCount",
+          "toldFirstName"
         ]
       },
       "KioskSignInRequest": {

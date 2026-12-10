@@ -45,10 +45,13 @@ public enum Examples {
         body: .json(signInRequest)
     )
 
-    // What the Thanks screen is given.
+    // What the Thanks screen is given: "Alex has been told you're here"
+    // (D94).
     public static let signIn = Components.Schemas.KioskSignIn(
         visitId: 42,
-        hostName: "Alex Example"
+        hostName: "Alex Example",
+        toldCount: 1,
+        toldFirstName: "Alex"
     )
 
     // The API writes dates in UTC with milliseconds, so the app reads them

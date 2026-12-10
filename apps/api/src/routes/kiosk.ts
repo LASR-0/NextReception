@@ -37,7 +37,7 @@ import { parseBody } from "../parse-body.js";
 import { KIOSK_LIMITS, type RateLimiter, rateLimit } from "../rate-limit.js";
 import { sendValid } from "../respond.js";
 import { confirmVisitor, lookUpVisitor } from "../returning-visitors.js";
-import { signInVisitor } from "../sign-in.js";
+import { type SignInOutcome, signInVisitor } from "../sign-in.js";
 import { kioskLogoUrl, sendLogo } from "./organisation.js";
 
 // Whether the request's If-None-Match names this ETag (or any, as "*").
@@ -72,6 +72,9 @@ export interface KioskDependencies {
   filesDir: string;
   limiter: RateLimiter;
   pairingGuard: PairingGuard;
+  // Told of each sign-in once it's committed, to send its emails now
+  // rather than at the outbox's next tick (brief 4, C2).
+  onSignedIn?: (outcome: SignInOutcome) => void;
 }
 
 // The kiosk API under /api/kiosk (brief 3), for paired iPads. Pairing is
@@ -85,6 +88,7 @@ export function kioskRoutes({
   filesDir,
   limiter,
   pairingGuard,
+  onSignedIn = () => undefined,
 }: KioskDependencies): Router {
   const router = Router();
 
@@ -172,14 +176,15 @@ export function kioskRoutes({
     async (req, res) => {
       const version = configVersionOf(req);
       const request = parseBody(KioskSignInRequest, req.body);
-      const answer = await signInVisitor(
+      const outcome = await signInVisitor(
         db,
         filesDir,
         deviceOf(res),
         request,
         version,
       );
-      sendValid(res, KioskSignIn, answer, 201);
+      onSignedIn(outcome);
+      sendValid(res, KioskSignIn, outcome.answer, 201);
     },
   );
 

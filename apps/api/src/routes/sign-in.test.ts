@@ -290,6 +290,8 @@ async function signedIn(body: Record<string, unknown>) {
 const counts = async () => ({
   visits: await db.visit.count(),
   answers: await db.visitAnswer.count(),
+  // A refused or repeated sign-in queues no email (brief 4, C2).
+  notifications: await db.notification.count(),
   storedFiles: await db.storedFile.count(),
   files: readdirSync(config.filesDir).length,
 });
@@ -604,7 +606,12 @@ describe("POST /api/kiosk/sign-in", () => {
         },
       ],
     });
-    expect(answer).toEqual({ visitId: visit.id, hostName: "Alex Example" });
+    expect(answer).toEqual({
+      visitId: visit.id,
+      hostName: "Alex Example",
+      toldCount: 1,
+      toldFirstName: "Alex",
+    });
     expect(visit).toMatchObject({
       siteId,
       buttonId: buttons.visitor,
@@ -1134,6 +1141,121 @@ describe("POST /api/kiosk/sign-in", () => {
       "test-sign-in-key",
     ]) {
       expect(logs).not.toContain(typed);
+    }
+  });
+});
+
+describe("the arrival emails a sign-in queues (brief 4, C2)", () => {
+  const arrivals = (visitId: number) =>
+    db.notification.findMany({
+      where: { visitId },
+      orderBy: { id: "asc" },
+      select: {
+        kind: true,
+        status: true,
+        personId: true,
+        toEmail: true,
+        routeNote: true,
+      },
+    });
+
+  test("queues one for the host picked, in the sign-in's transaction, and names them to the kiosk (D94)", async () => {
+    const { answer, visit } = await signedIn({
+      buttonId: buttons.visitor,
+      answers: visitorAnswers(),
+    });
+    expect(await arrivals(visit.id)).toEqual([
+      {
+        kind: "ARRIVAL",
+        status: "QUEUED",
+        personId: people.alex,
+        toEmail: "alex@example.org",
+        routeNote: "The host picked",
+      },
+    ]);
+    expect(answer).toMatchObject({ toldCount: 1, toldFirstName: "Alex" });
+  });
+
+  test("tells a dispatch courier's list", async () => {
+    const { answer, visit } = await signedIn({
+      buttonId: buttons.delivery,
+      answers: [
+        {
+          type: "FULL_NAME",
+          fieldId: fieldId(buttons.delivery, "FULL_NAME"),
+          value: "Drew Driver",
+        },
+        {
+          type: "COURIER",
+          fieldId: fieldId(buttons.delivery, "COURIER"),
+          courierId: courierId("Parcel Co"),
+        },
+      ],
+    });
+    expect((await arrivals(visit.id)).map((n) => n.toEmail)).toEqual([
+      "dana@example.org",
+    ]);
+    expect(answer).toMatchObject({ toldCount: 1, toldFirstName: "Dana" });
+  });
+
+  test("names nobody when several were told", async () => {
+    await db.departmentManager.create({
+      data: {
+        departmentId: departments.engineering,
+        personId: people.dana,
+        syncedAt: new Date("2026-12-01T00:00:00Z"),
+      },
+    });
+    try {
+      const { answer, visit } = await signedIn({
+        buttonId: buttons.visitor,
+        answers: [
+          visitorAnswers()[0],
+          {
+            type: "HOST",
+            fieldId: fieldId(buttons.visitor, "HOST"),
+            host: {
+              kind: "DEPARTMENT",
+              departmentId: departments.engineering,
+            },
+          },
+        ],
+      });
+      expect((await arrivals(visit.id)).map((n) => n.toEmail).sort()).toEqual([
+        "alex@example.org",
+        "dana@example.org",
+      ]);
+      expect(answer).toMatchObject({ toldCount: 2, toldFirstName: null });
+    } finally {
+      await db.departmentManager.deleteMany({
+        where: {
+          departmentId: departments.engineering,
+          personId: people.dana,
+        },
+      });
+    }
+  });
+
+  test("says nobody was told when the host is away with no backup or fallback, still signing them in", async () => {
+    await db.awayPeriod.create({
+      data: {
+        personId: people.alex,
+        firstDay: "2000-01-01",
+        lastDay: "2999-12-31",
+        setVia: "DASHBOARD",
+        setBy: "alex@example.org",
+      },
+    });
+    try {
+      const { answer, visit } = await signedIn({
+        buttonId: buttons.visitor,
+        answers: visitorAnswers(),
+      });
+      expect(visit.status).toBe("SIGNED_IN");
+      expect(await arrivals(visit.id)).toEqual([]);
+      expect(answer).toMatchObject({ toldCount: 0, toldFirstName: null });
+    } finally {
+      await db.awayPeriod.deleteMany({ where: { personId: people.alex } });
     }
   });
 });

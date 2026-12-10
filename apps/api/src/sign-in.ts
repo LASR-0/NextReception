@@ -26,6 +26,7 @@ import {
   publishedKioskSetup,
   publishedSetup,
 } from "./publish.js";
+import { routeVisit } from "./routing.js";
 import { readNumberSetting } from "./settings.js";
 
 // Signing in at the kiosk (brief 3, E2). The kiosk app is trusted to
@@ -469,13 +470,47 @@ async function keptPhotoId(
   return photo.id;
 }
 
+// What the Thanks screen is told, from the visit and the arrival emails
+// queued for it (D94): the one person's first name, or none when several
+// were told or nobody.
+const ANSWER_SELECT = {
+  id: true,
+  hostName: true,
+  buttonLabel: true,
+  notifications: {
+    where: { kind: "ARRIVAL" },
+    select: { person: { select: { firstName: true } } },
+  },
+} as const;
+
 const toAnswer = (visit: {
   id: number;
   hostName: string | null;
   buttonLabel: string;
+  notifications: { person: { firstName: string } | null }[];
 }): KioskSignIn => ({
   visitId: visit.id,
   hostName: visit.hostName ?? visit.buttonLabel,
+  toldCount: visit.notifications.length,
+  toldFirstName:
+    visit.notifications.length === 1
+      ? (visit.notifications[0]?.person?.firstName ?? null)
+      : null,
+});
+
+// What a sign-in did: the kiosk's answer, and for whoever sends the emails,
+// whether it made a visit (a repeat makes none) and whether that visit
+// reached nobody.
+export interface SignInOutcome {
+  answer: KioskSignIn;
+  repeated: boolean;
+  reachedNobody: boolean;
+}
+
+const repeatOf = (answer: KioskSignIn): SignInOutcome => ({
+  answer,
+  repeated: true,
+  reachedNobody: false,
 });
 
 // The visit an earlier request with this sign-in key made, if any (D76).
@@ -488,7 +523,7 @@ async function earlierSignIn(
     where: {
       signInDeviceId_signInKey: { signInDeviceId: deviceId, signInKey },
     },
-    select: { id: true, hostName: true, buttonLabel: true },
+    select: ANSWER_SELECT,
   });
   return earlier === null ? null : toAnswer(earlier);
 }
@@ -507,8 +542,10 @@ interface Device {
 }
 
 // Signs a visitor in at a device's site (E2, E3, E4): checks the sign-in
-// against the published setup, then writes the visit, its answers and the
-// returning-visitor record in one transaction. A photo is re-encoded first and stored in the same
+// against the published setup, then writes the visit, its answers, the
+// returning-visitor record and its arrival emails (brief 4, C2) in one
+// transaction, so a sign-in that commits is never left untold and one that's
+// refused tells nobody. A photo is re-encoded first and stored in the same
 // transaction (withStoredPhoto), so a sign-in refused for any reason
 // leaves no file. A delivery is DELIVERED, never signed in (D82). A sign-in key the
 // device has used before gives that visit's answer and changes nothing
@@ -520,26 +557,17 @@ export async function signInVisitor(
   request: KioskSignInRequest,
   version: number,
   now = new Date(),
-): Promise<KioskSignIn> {
+): Promise<SignInOutcome> {
   const photoAt = request.answers.findIndex((a) => a.type === "PHOTO");
   const photo = request.answers[photoAt];
   if (photo?.type !== "PHOTO" || photo.photo.kind === "KEPT") {
-    return db.$transaction(async (tx) => {
-      const { answer } = await signIn(
-        tx,
-        filesDir,
-        device,
-        request,
-        version,
-        null,
-        now,
-      );
-      return answer;
-    });
+    return db.$transaction((tx) =>
+      signIn(tx, filesDir, device, request, version, null, now),
+    );
   }
 
   const earlier = await earlierSignIn(db, device.id, request.signInKey);
-  if (earlier !== null) return earlier;
+  if (earlier !== null) return repeatOf(earlier);
   const path = `answers[${String(photoAt)}].photo.jpeg`;
   const jpeg = await reencodePhoto(decodePhoto(photo.photo.jpeg, path), path);
   try {
@@ -559,12 +587,12 @@ export async function signInVisitor(
         );
         // Another request with the key got in first.
         if (result.repeated) throw new RepeatedSignIn(result.answer);
-        return result.answer;
+        return result;
       },
       now,
     );
   } catch (error) {
-    if (error instanceof RepeatedSignIn) return error.answer;
+    if (error instanceof RepeatedSignIn) return repeatOf(error.answer);
     throw error;
   }
 }
@@ -580,9 +608,9 @@ async function signIn(
   version: number,
   takenPhotoId: number | null,
   now: Date,
-): Promise<{ answer: KioskSignIn; repeated: boolean }> {
+): Promise<SignInOutcome> {
   const earlier = await earlierSignIn(tx, device.id, request.signInKey);
-  if (earlier !== null) return { answer: earlier, repeated: true };
+  if (earlier !== null) return repeatOf(earlier);
 
   const published = await publishedSetup(tx, device.siteId);
   if (published === null) throw new HttpError("not_found", NOT_PUBLISHED);
@@ -672,9 +700,41 @@ async function signIn(
       }),
     },
   };
-  const visit = await tx.visit.create({
-    data,
-    select: { id: true, hostName: true, buttonLabel: true },
+  const { id } = await tx.visit.create({ data, select: { id: true } });
+
+  // Who to tell, from the setup as published and who is away now (D88),
+  // each an email for the outbox (D98).
+  const route = await routeVisit(
+    tx,
+    {
+      siteId: device.siteId,
+      buttonId: links.buttonId,
+      buttonType: button.type,
+      hostPersonId: data.hostPersonId ?? null,
+      hostDepartmentId: data.hostDepartmentId ?? null,
+      deliveryCompanyId: links.courierId,
+    },
+    now,
+  );
+  await tx.notification.createMany({
+    data: route.recipients.map((recipient) => ({
+      kind: "ARRIVAL" as const,
+      visitId: id,
+      personId: recipient.personId,
+      toEmail: recipient.email,
+      routeNote: recipient.routeNote,
+      createdAt: now,
+      nextAttemptAt: now,
+    })),
   });
-  return { answer: toAnswer(visit), repeated: false };
+
+  const visit = await tx.visit.findUniqueOrThrow({
+    where: { id },
+    select: ANSWER_SELECT,
+  });
+  return {
+    answer: toAnswer(visit),
+    repeated: false,
+    reachedNobody: route.recipients.length === 0,
+  };
 }

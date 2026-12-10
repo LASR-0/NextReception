@@ -293,14 +293,27 @@ export const KioskSignInRequest = z
   .meta({ id: "KioskSignInRequest" });
 export type KioskSignInRequest = z.infer<typeof KioskSignInRequest>;
 
-// What the Thanks screen needs (brief 3, E2).
+// What the Thanks screen needs (brief 3, E2; brief 4, D94).
 export const KioskSignIn = z
   .object({
     visitId: z.number().int(),
     hostName: z
       .string()
       .describe(
-        "Who has been told: the person or department picked, or the button's label when its own people are told",
+        "The person or department picked, or the button's label when its own people are told",
+      ),
+    toldCount: z
+      .number()
+      .int()
+      .min(0)
+      .describe(
+        "How many people were emailed. 0: nobody could be told, so the Thanks screen says nobody has been",
+      ),
+    toldFirstName: z
+      .string()
+      .nullable()
+      .describe(
+        'The first name of the one person told, for "Sam has been told you\'re here"; null when several were ("Someone has been told you\'re here") or nobody',
       ),
   })
   .meta({ id: "KioskSignIn" });
