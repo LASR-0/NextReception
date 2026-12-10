@@ -9,7 +9,7 @@ Last updated: 11 Dec 2026
 ## Now
 
 - **Brief:** 3, visitors and visits, device pairing and kiosk tokens, photos (`handover/briefs/03-visitors-visits-devices-photos.md`, local). Section 8 settled with Luke on 7 Dec (D63 to D80), the commit map agreed the same day.
-- **Step:** brief 3's commit map is done: packages A to G, D81, and D1 and D2 (host search, after lead 6). Every acceptance point has its test; the on-server ones wait for deployment. Work package H (D84, D85) is done too. Lead 4 under way: one site's setup file drafted from Luke's screenshots and dry-run imported locally (10 Dec log); Done for the pilot site (10 Dec log): its setup file applied, published and read back on Luke's local database. The second site waits for the pilot. Brief 4 (email notifications, claims, away status and backups, reminders, end-of-day sign-out) written with Luke on 10 Dec, its decisions settled (D88 to D102); next: its leads and commit map. Leads 1 (in part), 6, 7 and 8 checked; 3 waits on Luke.
+- **Step:** brief 3's commit map is done: packages A to G, D81, and D1 and D2 (host search, after lead 6). Every acceptance point has its test; the on-server ones wait for deployment. Work package H (D84, D85) is done too. Lead 4 under way: one site's setup file drafted from Luke's screenshots and dry-run imported locally (10 Dec log); Done for the pilot site (10 Dec log): its setup file applied, published and read back on Luke's local database. The second site waits for the pilot. Brief 4 (email notifications, claims, away status and backups, reminders, end-of-day sign-out) written with Luke on 10 Dec, its decisions settled (D88 to D102). Leads 4, 6, 7 and 8 checked, 1 in part; 3 waits on Luke. Commit map drafted 11 Dec (below), waiting on Luke's approval and its five questions.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed). Lead 5 settled by D84: those departments stay hidden until HRT names a manager.
 
 ## Waiting on Luke
@@ -378,6 +378,89 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 | H1 | Departments with no active HRT manager hidden from the kiosk, with the reason in the department list (D84); custom contacts removed | done `d71ac89` |
 | H2 | Button recipients of three kinds, a person, a department's managers or an HRT job title (D85): schema, button API and rules, copies, setup files, who sees which visits | done `95f9901` |
 
+## Brief 4 commit map
+
+Drafted 11 Dec, for Luke's approval before any code. Small commits, each tested before it's pushed; each schema change is one migration written with `db:new-migration`; each commit carries its own contract schemas and the regenerated `openapi.json`. Letters follow the brief's work packages; D comes before E because the claim page needs the claim. Leads 4, 6, 7 and 8 are checked; lead 1's test send and lead 2's Outlook check come after B3 (they need the relay account); lead 3 waits on Luke.
+
+**Questions for Luke:**
+
+1. **Emails and link pages are hand-written HTML** in TypeScript, built by small functions with one escaping helper and a test that feeds every field HTML, a URL, an email address and a phone number. No template library (one fewer dependency; the pages are four short forms). AssetCheckout's `emailTemplate.ts` shows the Outlook-safe table layout to follow.
+2. **One scheduler**, a check every minute inside the API, as the sync and backup already run: window ends, the end of day, reminders and quiet devices. The outbox worker is separate (every 5 seconds and on each new row, D98).
+3. **Away periods are stored as days**, `firstDay` and `lastDay` (`YYYY-MM-DD`), read in the person's site's zone when routing, instead of the data model's `startsAt` and `endsAt` timestamps: D91 made them whole days, and dates can't drift if the zone map changes.
+4. **D92's limits count alerts, not emails.** An alert to three admins is one alert (three Notification rows, one per address); a new `alertKind` on Notification records which of D92's kinds it was, so "once a day" and "3 a day" are counted from the table, and survive a restart.
+5. **The retry schedule** for D98's 5 attempts: at once, then after 1, 2, 4 and 8 minutes (15 in all).
+
+### A. Schema and settings
+
+| # | Commit | Status |
+| --- | --- | --- |
+| A1 | Notification (`kind`, `channel` EMAIL only for now, `toEmail`, `routeNote`, `status`, `attempts`, `nextAttemptAt`, `error`, `alertKind`), deleted with its visit (D102); its indexes for the worker and the alert counts | |
+| A2 | HostLink (`tokenHash` unique, person, visit, `action`, `expiresAt`, `usedAt`), deleted with its visit | |
+| A3 | AwayPeriod (`firstDay`, `lastDay`, `setVia`, `setBy`), one per person (D91) | |
+| A4 | Settings `ALERT_EMAILS` (default `ADMIN_EMAILS`), `DEVICE_OFFLINE_ALERT_MINUTES` (15), `CLAIM_LINK_MINUTES` (180) in the Setting list and `GET`/`PATCH /api/settings`; environment `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_CA_FILE`, `MAIL_FROM`, `MAIL_FROM_NAME`, `MAIL_REDIRECT_TO` (development refuses to start sending without it, D93); `.env.example` and the runbook | |
+
+### B. Sending
+
+| # | Commit | Status |
+| --- | --- | --- |
+| B1 | nodemailer 10.6.3 exact (lead 6: trust policy and audit at install); the channel interface, the SMTP transport (STARTTLS required, certificate checked against `SMTP_CA_FILE`), the in-memory transport, the redirect; tests can't build the SMTP one | |
+| B2 | The outbox worker (D98): claims due rows, sends, retries on Question 5's schedule, marks `FAILED`; a row left mid-send by a stop is retried at start; logs by id, kind and status only | |
+| B3 | The email layout: one Outlook-safe HTML template and its plain text, the organisation's name, the "replies aren't read" footer (D97), the escaping rules of section 4 | |
+
+Then with Luke: lead 1's test send through the redirect, and lead 2's look in Outlook on the desktop and a phone.
+
+### C. Routing and the arrival emails
+
+| # | Commit | Status |
+| --- | --- | --- |
+| C1 | `routing.ts`, no database writes: who is told for a visit from its published button (D88), each through their chain (away, inactive, no address skipped), the fallback group on a loop or dead end, one per person, with a route note | |
+| C2 | The arrival emails in the sign-in's transaction (D89): visitor, notify button, delivery; a visit that reaches nobody raises D92's alert (H2 sends it; until then its log line). The sign-in's answer gains `toldFirstName` (D94); the Swift check reads it | |
+| C3 | `GET /api/routing-warnings` (admins): backup loops, chains that end with nobody, buttons and departments that reach nobody now | |
+
+### D. Host links and their pages
+
+| # | Commit | Status |
+| --- | --- | --- |
+| D1 | Links made with each arrival email (Claim, Sign out, Set when they'll leave, I'm away; a delivery's Claim and I'm away), 32 random bytes, hashed, expiring as D99 says | |
+| D2 | `/links/:token`: GET shows a page and changes nothing; the strict content security policy; used, expired, unknown and wrong-visit pages; the rate limit and the alert line for bursts of bad tokens | |
+| D3 | Claiming, by link and `POST /api/visits/{id}/claim`: first claim wins in one transaction, a later one is told who has it, the "handled by" emails to everyone else told; the claim page shows the photo while it's kept | |
+| D4 | Sign out by link (`HOST_LINK`, who) | |
+| D5 | Caddy: `/links` and `/links/*` skip forward auth (lead 4), with `check.sh`'s new checks; the runbook | |
+
+### E. The Thanks screen
+
+Folded into C2 (`toldFirstName`) and D3 (the claim). No separate commit.
+
+### F. Windows, the end of day and reminders
+
+| # | Commit | Status |
+| --- | --- | --- |
+| F1 | Setting the window, by link and `PATCH /api/visits/{id}/window`: not before now, not past the site's end of day; `expectedOutAt` moves | |
+| F2 | The minute scheduler (Question 2): visits signed out at their window's end (`VISIT_WINDOW`) and at each site's end-of-day sign-out (`END_OF_DAY`), in the site's zone (D90) | |
+| F3 | The reminder at each site's `signOutReminderAt` (D100): one email per responsible person, listing their visitors with sign-out and set-window links; once a day | |
+
+### G. Away, backups and overrides
+
+| # | Commit | Status |
+| --- | --- | --- |
+| G1 | Away periods: `PUT` and `DELETE /api/people/{id}/away` (yourself, or admins for anyone), and the I'm-away link page (last day, up to 90 days, shows who gets the emails instead) (D91) | |
+| G2 | A person's backup: set by themselves or an admin, refused when it would make a loop | |
+| G3 | Email overrides: admins only, audited | |
+
+### H. Devices and alerts
+
+| # | Commit | Status |
+| --- | --- | --- |
+| H1 | The offline-device email (D95): after `DEVICE_OFFLINE_ALERT_MINUTES`, once per outage via `offlineAlertSentAt`, cleared by the next check-in; outside D92's limit | |
+| H2 | Admin alerts by email (D92): a failed sync, a failed backup, emails failing (sent once the relay answers again), a visit that reached nobody; each kind once a day, 3 a day in all; the rest stay log lines | |
+
+### I. Who is responsible
+
+| # | Commit | Status |
+| --- | --- | --- |
+| I1 | `visit-access.ts` follows D96 for visits with arrival notifications: the claimer once claimed, else the people they went to; older visits keep brief 3's derived rule | |
+| I2 | `whole-visit.test.ts` extended: a sign-in, its emails in the in-memory transport, a claim by link, a window, the end of day; and the runbook's curl steps | |
+
 ## Later briefs
 
 1. Sites, kiosk buttons, questions and department contacts
@@ -512,3 +595,4 @@ Drafted and agreed with Luke on 7 Dec, with every proposal below. Small commits,
 - 10 Dec 2026: Brief 4 drafted with Luke (local, in `handover/briefs/`). Luke settled its decisions 3, 4, 8, 10 and 12 as D88 to D92, then 1, 7, 11, 14 and 15 as D93 to D97 (5 turned out to be the configuration, not a choice); 2, 6, 9, 13 and 16 wait on him. Found while drafting: AssetCheckout already sends through an internal relay on the same server, so D34's missing mail route may be settled (brief 4's lead 1), though it skips the relay's certificate check, which brief 4 doesn't.
 - 10 Dec 2026: Brief 4's last decisions settled: 2, 6, 9, 13 and 16 as D98 to D102. Brief 4 is complete in `handover/briefs/`.
 - 11 Dec 2026: Brief 1's lead 12 and brief 4's lead 8 done: Luke checked 10 derived addresses in Outlook's address book, the pilot's six fixed recipients among them, and all are correct. One is the preferred-name case (a preferred first name where HRT's login uses the legal one), so Outlook knows the person by both; the hyphen-or-apostrophe case has no live example (3 Dec). The other known mismatches (a longer surname, a contractor's `-ext`) still need an `emailOverride` before they're emailed.
+- 11 Dec 2026: Brief 4 lead 4 checked in a local Caddy 2.11.4: with `/links /links/*` added to the paths that skip forward auth, link requests reach the API with the proxy secret and never an identity (forged headers and a signed-in person alike), and look-alike paths (`/linksx`, `/links/../api/me`, encoded dots) still go to the sign-in; details in the local `handover/notes/brief-04-leads.md`. Brief 4's commit map drafted, with five questions for Luke.
