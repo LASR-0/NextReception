@@ -83,8 +83,9 @@ export const CourierInput = z
   .meta({ id: "CourierInput" });
 export type CourierInput = z.infer<typeof CourierInput>;
 
-// Who a button tells (D85): a person, a department's HRT managers, or
-// everyone active at the button's site with an HRT job title.
+// Who a button tells (D85): a person, a department's HRT managers based at
+// the button's site (D86), or everyone active at the button's site with an
+// HRT job title.
 export const PersonRecipientInput = z
   .strictObject({
     kind: z.literal("PERSON"),
@@ -96,7 +97,9 @@ export const PersonRecipientInput = z
 export const DepartmentRecipientInput = z
   .strictObject({
     kind: z.literal("DEPARTMENT_MANAGERS"),
-    departmentId: id.describe("Its HRT managers are told, all of them"),
+    departmentId: id.describe(
+      "Its HRT managers based at the button's site are told, all of them (D86)",
+    ),
     role: RecipientRole,
   })
   .meta({ id: "DepartmentRecipientInput" });
@@ -545,7 +548,7 @@ export const DepartmentButtonRecipient = z
     managers: z
       .array(PersonSummary)
       .describe(
-        "Its HRT managers now, by name. With none active, nobody is told: the dashboard warns, and HRT is where it's fixed",
+        "Its HRT managers based at the button's site now, by name: only they are told (D86). With none active, nobody is told: the dashboard warns, and HRT is where it's fixed",
       ),
   })
   .meta({ id: "DepartmentButtonRecipient" });

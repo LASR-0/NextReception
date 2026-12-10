@@ -166,16 +166,31 @@ export async function discardChanges(
   });
 }
 
-// The departments a kiosk can offer, as HRT has them now: active, with an
-// active manager to tell (D84). The setup hides some of these by name.
-export const kioskDepartments = (client: DatabaseClient) =>
+// The departments a site's kiosk can offer, as HRT has them now: active,
+// with an active manager based at the site's location to tell (D84, D86: a
+// manager at another site is never told). The setup hides some of these by
+// name.
+export const kioskDepartments = (client: DatabaseClient, locationId: number) =>
   client.department.findMany({
     where: {
       isActive: true,
-      managers: { some: { person: { isActive: true } } },
+      managers: { some: { person: { isActive: true, locationId } } },
     },
     select: { id: true, name: true },
   });
+
+// The location a site is for, which decides who answers for its
+// departments (D86).
+export const siteLocationId = async (
+  client: DatabaseClient,
+  siteId: number,
+): Promise<number> =>
+  (
+    await client.site.findUniqueOrThrow({
+      where: { id: siteId },
+      select: { locationId: true },
+    })
+  ).locationId;
 
 // A published setup as the KioskConfig builder takes it, with HRT's
 // departments as kioskDepartments gives them (the setup hides some by
@@ -230,7 +245,10 @@ export async function publishedKioskConfig(
 ): Promise<KioskConfig | null> {
   const published = await publishedSetup(client, siteId);
   if (published === null) return null;
-  const departments = await kioskDepartments(client);
+  const departments = await kioskDepartments(
+    client,
+    await siteLocationId(client, siteId),
+  );
   return buildKioskConfig(
     publishedKioskSetup(published.setup, departments, logoUrl),
     version,

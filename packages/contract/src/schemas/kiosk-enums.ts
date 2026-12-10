@@ -58,8 +58,9 @@ export const RecipientRole = z
 export type RecipientRole = z.infer<typeof RecipientRole>;
 
 // What a recipient on a button's list is (D85): PERSON, one person picked by
-// name; DEPARTMENT_MANAGERS, a department's HRT managers, all of them;
-// JOB_TITLE, everyone active at the button's site with that HRT job title.
+// name; DEPARTMENT_MANAGERS, a department's HRT managers based at the
+// button's site, all of them (D86); JOB_TITLE, everyone active at the
+// button's site with that HRT job title.
 export const RecipientKind = z
   .enum(["PERSON", "DEPARTMENT_MANAGERS", "JOB_TITLE"])
   .meta({ id: "RecipientKind" });

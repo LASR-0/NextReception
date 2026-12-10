@@ -29,6 +29,7 @@ import {
 type Tx = Prisma.TransactionClient;
 
 const include = {
+  site: { select: { locationId: true } },
   fields: { orderBy: { position: "asc" } },
   couriers: { orderBy: { position: "asc" } },
   recipients: {
@@ -39,7 +40,11 @@ const include = {
           id: true,
           name: true,
           isActive: true,
-          managers: { select: { person: { select: personSummarySelect } } },
+          managers: {
+            select: {
+              person: { select: { ...personSummarySelect, locationId: true } },
+            },
+          },
         },
       },
     },
@@ -115,16 +120,18 @@ async function titleHoldersFor(
 
 function toRecipient(
   row: RecipientRow,
-  siteId: number,
+  site: { id: number; locationId: number },
   holders: TitleHolders,
 ): ButtonRecipient {
   if (row.kind === "DEPARTMENT_MANAGERS" && row.department !== null) {
+    // Only its managers based at the button's site are told (D86).
     const { managers, ...department } = row.department;
     return {
       kind: "DEPARTMENT_MANAGERS",
       role: row.role,
       department,
       managers: managers
+        .filter(({ person }) => person.locationId === site.locationId)
         .map(({ person }) => toPersonSummary(person))
         .sort(byName),
     };
@@ -134,7 +141,7 @@ function toRecipient(
       kind: "JOB_TITLE",
       role: row.role,
       jobTitle: row.jobTitle,
-      people: holders(siteId, row.jobTitle),
+      people: holders(site.id, row.jobTitle),
     };
   }
   if (row.person === null) {
@@ -157,7 +164,13 @@ const recipientName = (recipient: ButtonRecipient) =>
 
 function toButton(button: ButtonRow, holders: TitleHolders): Button {
   const recipients = button.recipients
-    .map((row) => toRecipient(row, button.siteId, holders))
+    .map((row) =>
+      toRecipient(
+        row,
+        { id: button.siteId, locationId: button.site.locationId },
+        holders,
+      ),
+    )
     .sort(
       (a, b) =>
         ROLE_ORDER[a.role] - ROLE_ORDER[b.role] ||
@@ -426,8 +439,8 @@ async function checkAgainstDatabase(
     }
   });
 
-  // Recipients are people and departments HRT has, and job titles held at
-  // the site (D85). One HRT has since made inactive, or a title no one at
+  // Recipients are people HRT has, departments with a manager based at the
+  // site (D86), and job titles held at the site (D85). One HRT has since made inactive, or a title no one at
   // the site holds any more, stays where it is until an admin removes it,
   // but can't be added.
   for (const { index, field, rule, sentence } of await recipientProblems(
@@ -517,16 +530,19 @@ export async function recipientProblems(
     select: {
       id: true,
       isActive: true,
-      managers: { where: { person: { isActive: true } }, select: { id: true } },
+      managers: {
+        where: { person: { isActive: true } },
+        select: { person: { select: { locationId: true } } },
+      },
     },
   });
   const departmentById = new Map(departments.map((d) => [d.id, d]));
+  const site = await client.site.findUniqueOrThrow({
+    where: { id: siteId },
+    select: { locationId: true },
+  });
   const heldTitles = new Set<string>();
   if (idsOf("JOB_TITLE").length > 0) {
-    const site = await client.site.findUniqueOrThrow({
-      where: { id: siteId },
-      select: { locationId: true },
-    });
     for (const { title } of await client.person.findMany({
       where: { isActive: true, locationId: site.locationId },
       select: { title: true },
@@ -576,6 +592,18 @@ export async function recipientProblems(
             ["recipients", i, "departmentId"],
             "department_has_no_manager",
             "This department has no manager in HRT, so there's no one to tell. Update the data in HRT, then add it.",
+          );
+        } else if (
+          !already &&
+          !department.managers.some(
+            ({ person }) => person.locationId === site.locationId,
+          )
+        ) {
+          // Only managers based at the site are told (D86).
+          add(
+            ["recipients", i, "departmentId"],
+            "department_has_no_manager_at_site",
+            "This department's managers in HRT are all based at other sites, so no one here would be told. Update the data in HRT, then add it.",
           );
         }
         break;
@@ -739,7 +767,8 @@ async function keepAWayToSignOut(tx: Tx, button: ButtonRow): Promise<void> {
 // same but for its ids, active or not as the button is, recipients HRT has
 // since made inactive included (still flagged). A job title is copied as it
 // is, and means those holding it at the copy's site: perhaps no one, which
-// the dashboard shows (D85). To the same site, it's a duplicate. A site
+// the dashboard shows (D85); so does a department, whose managers at the
+// copy's site are told (D86). To the same site, it's a duplicate. A site
 // still has one sign-out button at most.
 export async function copyButton(
   db: Database,

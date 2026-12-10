@@ -496,10 +496,12 @@ describe("anyone a visit is addressed to or who is responsible for it", () => {
     );
   });
 
-  test("a department's HRT managers based elsewhere, for a visit to it", async () => {
+  test("not a department's HRT managers based at another site (D86)", async () => {
     expect(await permissions("max@example.org")).toEqual({
       hostPerson: "none",
-      payroll: "act",
+      // Max manages Payroll from the south site, so a visit to Payroll at
+      // the north site isn't Max's.
+      payroll: "none",
       engineering: "none",
       contractor: "none",
       // Payroll is on the south site's kiosk too, where Max is based, so
@@ -535,7 +537,7 @@ describe("nobody else", () => {
 });
 
 describe("recipients of each kind (D85)", () => {
-  test("a department's HRT managers, wherever based, and those with a job title at the site", async () => {
+  test("a department's HRT managers based at the site (D86), and those with a job title there", async () => {
     const syncedAt = new Date("2026-12-01T00:00:00Z");
     const location = async (hrtId: number, name: string) =>
       (
@@ -551,8 +553,8 @@ describe("recipients of each kind (D85)", () => {
         })
       ).id;
     const west = await location(3, "Example West");
-    // A location with no site, so Gus receives nowhere as a manager of a
-    // department on a kiosk.
+    // A location with no site, so Gus, a Stores manager based there,
+    // receives nowhere.
     const depot = await location(4, "Example Depot");
     const westSite = (
       await db.site.create({
@@ -593,14 +595,17 @@ describe("recipients of each kind (D85)", () => {
         })
       ).id;
     const gus = await person(201, "Gus", depot, "Stores Manager");
+    const hal = await person(204, "Hal", west, "Stores Supervisor");
     await person(202, "Wren", west, "Gatehouse Officer");
     const { locationId: north } = await db.site.findUniqueOrThrow({
       where: { id: sites.north },
     });
     await person(203, "Nell", north, "Gatehouse Officer");
-    await db.departmentManager.create({
-      data: { departmentId: stores, personId: gus, syncedAt },
-    });
+    for (const personId of [gus, hal]) {
+      await db.departmentManager.create({
+        data: { departmentId: stores, personId, syncedAt },
+      });
+    }
     await setUp(westSite, [
       button({
         type: "NOTIFY",
@@ -627,7 +632,7 @@ describe("recipients of each kind (D85)", () => {
       hostDepartmentId: null,
     };
 
-    for (const email of ["gus@example.org", "wren@example.org"]) {
+    for (const email of ["hal@example.org", "wren@example.org"]) {
       const access = await accessFor(email);
       expect(access.seesAllAt(westSite)).toBe(true);
       expect(access.permissionsFor(visit)).toEqual({
@@ -635,12 +640,15 @@ describe("recipients of each kind (D85)", () => {
         canAct: true,
       });
     }
-    // The same title at another site doesn't reach here.
-    const nell = await accessFor("nell@example.org");
-    expect(nell.seesAllAt(westSite)).toBe(false);
-    expect(nell.permissionsFor(visit)).toEqual({
-      canSee: false,
-      canAct: false,
-    });
+    // A manager of the same department based elsewhere, and the same
+    // title at another site, don't reach here.
+    for (const email of ["gus@example.org", "nell@example.org"]) {
+      const access = await accessFor(email);
+      expect(access.seesAllAt(westSite)).toBe(false);
+      expect(access.permissionsFor(visit)).toEqual({
+        canSee: false,
+        canAct: false,
+      });
+    }
   });
 });

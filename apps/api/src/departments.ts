@@ -9,13 +9,14 @@ import type { Prisma } from "./generated/prisma/client.js";
 import { byName, personSummarySelect, toPersonSummary } from "./people.js";
 
 // A site's departments and who answers for each (brief 2, E). Departments
-// come from HRT, and so do the people who answer for them: their managers,
-// all of them (D84). A department with no active manager is left off every
-// kiosk until HRT names one; someone HRT has made inactive stays listed,
-// flagged.
+// come from HRT, and so do the people who answer for them: their managers
+// based at the site, all of them (D84, D86). A department with no active
+// manager at the site is left off its kiosk until HRT names one; someone
+// HRT has made inactive stays listed, flagged.
 
 // Every active department, in tree order, with its HRT managers and whether
-// it's on this site's kiosk: hidden there (D48), or with no active manager.
+// it's on this site's kiosk: hidden there (D48), or with no active manager
+// based at the site.
 // A department whose parent isn't active is listed at the top.
 export async function listSiteDepartments(
   db: Database,
@@ -23,7 +24,7 @@ export async function listSiteDepartments(
 ): Promise<SiteDepartmentList> {
   const site = await db.site.findUnique({
     where: { id: siteId },
-    select: { id: true },
+    select: { id: true, locationId: true },
   });
   if (site === null) throw noSite();
 
@@ -33,7 +34,11 @@ export async function listSiteDepartments(
       id: true,
       name: true,
       parentId: true,
-      managers: { select: { person: { select: personSummarySelect } } },
+      managers: {
+        select: {
+          person: { select: { ...personSummarySelect, locationId: true } },
+        },
+      },
       hiddenAt: { where: { siteId }, select: { id: true } },
     },
   });
@@ -64,6 +69,9 @@ export async function listSiteDepartments(
       .sort(byName);
     const hidden = row.hiddenAt.length > 0;
     const hasHrtManager = managers.some((manager) => manager.isActive);
+    const hasManagerAtSite = row.managers.some(
+      ({ person }) => person.isActive && person.locationId === site.locationId,
+    );
     departments.push({
       id: row.id,
       name: row.name,
@@ -72,7 +80,8 @@ export async function listSiteDepartments(
       hidden,
       managers,
       hasHrtManager,
-      onKiosk: hasHrtManager && !hidden,
+      hasManagerAtSite,
+      onKiosk: hasManagerAtSite && !hidden,
     });
     for (const child of [...(under.get(row.id) ?? [])].sort(byDepartmentName)) {
       visit(child, row.id, depth + 1);

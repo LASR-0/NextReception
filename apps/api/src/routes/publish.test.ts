@@ -382,6 +382,34 @@ describe("POST /api/sites/:id/publish", () => {
       (await preview(fixture, "published")).departments.map((d) => d.id),
     ).not.toContain(fixture.workshop.id);
   });
+
+  test("leaves a department off the kiosk, published and as it is now, once its HRT managers are all based at another site (D86)", async () => {
+    const fixture = await setUpSite();
+    await publish(fixture);
+    const elsewhere = await db.location.create({
+      data: {
+        hrtId: hrtId(),
+        name: "Example Elsewhere",
+        state: "QLD",
+        timezone: "Australia/Brisbane",
+        isActive: true,
+        syncedAt,
+      },
+    });
+    const managers = await db.departmentManager.findMany({
+      where: { departmentId: fixture.workshop.id },
+    });
+    expect(managers.length).toBeGreaterThan(0);
+    await db.person.updateMany({
+      where: { id: { in: managers.map((m) => m.personId) } },
+      data: { locationId: elsewhere.id },
+    });
+    for (const source of ["published", "current"]) {
+      expect(
+        (await preview(fixture, source)).departments.map((d) => d.id),
+      ).not.toContain(fixture.workshop.id);
+    }
+  });
 });
 
 describe("POST /api/sites/:id/discard", () => {
@@ -427,6 +455,7 @@ describe("POST /api/sites/:id/discard", () => {
         ...d,
         managers: d.managers.map((m) => ({ ...m, isActive: false })),
         hasHrtManager: false,
+        hasManagerAtSite: false,
         onKiosk: false,
       })),
     });

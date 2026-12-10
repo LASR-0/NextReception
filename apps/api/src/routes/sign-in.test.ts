@@ -88,13 +88,14 @@ const people: Record<"alex" | "jo" | "pat" | "dana", number> = {
   dana: 0,
 };
 const departments: Record<
-  "engineering" | "payroll" | "archive" | "unmanaged",
+  "engineering" | "payroll" | "archive" | "unmanaged" | "faraway",
   number
 > = {
   engineering: 0,
   payroll: 0,
   archive: 0,
   unmanaged: 0,
+  faraway: 0,
 };
 // The buttons, by what they're for.
 const buttons: Record<
@@ -359,6 +360,7 @@ beforeAll(async () => {
   departments.payroll = await department(11, "Payroll");
   departments.archive = await department(12, "Archive", false);
   departments.unmanaged = await department(13, "Unmanaged");
+  departments.faraway = await department(14, "Faraway");
   await db.siteHiddenDepartment.create({
     data: { siteId, departmentId: departments.payroll },
   });
@@ -397,6 +399,14 @@ beforeAll(async () => {
       data: { departmentId, personId: people.alex, syncedAt },
     });
   }
+  // Managed only from the other site, so not offered here (D86).
+  await db.departmentManager.create({
+    data: {
+      departmentId: departments.faraway,
+      personId: people.jo,
+      syncedAt,
+    },
+  });
 
   const api = apiRoutes({
     filesDir: config.filesDir,
@@ -1230,13 +1240,14 @@ describe("a sign-in that breaks a rule is refused, naming it, with nothing saved
     );
   });
 
-  test("a host the kiosk doesn't offer: someone inactive or unknown, a department hidden here, inactive or with no HRT manager (D84)", async () => {
+  test("a host the kiosk doesn't offer: someone inactive or unknown, a department hidden here, inactive, with no HRT manager (D84) or managed only from another site (D86)", async () => {
     for (const pick of [
       { kind: "PERSON", personId: people.pat },
       { kind: "PERSON", personId: 999_999 },
       { kind: "DEPARTMENT", departmentId: departments.payroll },
       { kind: "DEPARTMENT", departmentId: departments.archive },
       { kind: "DEPARTMENT", departmentId: departments.unmanaged },
+      { kind: "DEPARTMENT", departmentId: departments.faraway },
     ]) {
       await refused(
         { buttonId: buttons.visitor, answers: [name(), host(pick)] },

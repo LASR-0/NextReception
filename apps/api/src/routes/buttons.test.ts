@@ -1324,6 +1324,62 @@ describe("recipients of each kind (D85)", () => {
     );
   });
 
+  test("reaches only a department's HRT managers based at the button's site, and refuses one whose managers are all elsewhere (D86)", async () => {
+    const site = await addSite();
+    const other = await addSite();
+    const ola = await holder("Ola", "Planner", site.locationId);
+    const ned = await holder("Ned", "Planner", other.locationId);
+    const planning = await managedBy("Planning", [ola, ned]);
+    const button = await created(
+      site.id,
+      tell({
+        kind: "DEPARTMENT_MANAGERS",
+        departmentId: planning.id,
+        role: "RECIPIENT",
+      }),
+    );
+    expect(button.recipients).toEqual([
+      expect.objectContaining({
+        managers: [expect.objectContaining({ id: ola.id })],
+      }),
+    ]);
+
+    const away = await managedBy("Away", [
+      await holder("Viv", "Planner", other.locationId),
+    ]);
+    const response = await nothingSaved(() =>
+      create(
+        site.id,
+        tell({
+          kind: "DEPARTMENT_MANAGERS",
+          departmentId: away.id,
+          role: "RECIPIENT",
+        }),
+      ),
+    );
+    expect(response.status).toBe(400);
+    const error = await errorOf(response);
+    expect(error.details).toEqual([
+      {
+        path: "recipients[0].departmentId",
+        rule: "department_has_no_manager_at_site",
+      },
+    ]);
+    expect(error.message).toBe(
+      "This department's managers in HRT are all based at other sites, so no one here would be told. Update the data in HRT, then add it.",
+    );
+    // At the site where its manager is based, it's added.
+    const there = await create(
+      other.id,
+      tell({
+        kind: "DEPARTMENT_MANAGERS",
+        departmentId: away.id,
+        role: "RECIPIENT",
+      }),
+    );
+    expect(there.status).toBe(201);
+  });
+
   test("keeps a department and a job title already listed when HRT changes under them, flagged by who they reach", async () => {
     const site = await addSite();
     const lee = await holder("Lee", "Store Keeper", site.locationId);

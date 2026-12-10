@@ -119,12 +119,15 @@ async function addDepartment(
   });
 }
 
+// Someone in a department, based at the location given, or else at a site
+// of their own.
 async function addPerson(
   firstName: string,
   departmentId: number,
   isActive = true,
+  locationId?: number,
 ) {
-  const site = await addSite();
+  const site = locationId === undefined ? await addSite() : { locationId };
   return db.person.create({
     data: {
       hrtId: hrtId(),
@@ -198,7 +201,7 @@ describe("GET /api/sites/:id/departments", () => {
     const site = await addSite();
     const department = await addDepartment("Managed");
     const unmanaged = await addDepartment("Unmanaged");
-    const pat = await addPerson("Pat", department.id);
+    const pat = await addPerson("Pat", department.id, true, site.locationId);
     const lee = await addPerson("Lee", department.id, false);
     for (const person of [pat, lee]) {
       await db.departmentManager.create({
@@ -233,13 +236,43 @@ describe("GET /api/sites/:id/departments", () => {
         },
       ],
       hasHrtManager: true,
+      hasManagerAtSite: true,
       onKiosk: true,
     });
     expect(none).toMatchObject({
       managers: [],
       hasHrtManager: false,
+      hasManagerAtSite: false,
       onKiosk: false,
     });
+  });
+
+  test("leaves a department off a site's kiosk when its active HRT managers are all based at other sites (D86)", async () => {
+    const here = await addSite();
+    const there = await addSite();
+    const department = await addDepartment("Elsewhere");
+    const pat = await addPerson("Pat", department.id, true, there.locationId);
+    // Someone HRT has made inactive doesn't count, even based here.
+    const lee = await addPerson("Lee", department.id, false, here.locationId);
+    for (const person of [pat, lee]) {
+      await db.departmentManager.create({
+        data: { departmentId: department.id, personId: person.id, syncedAt },
+      });
+    }
+    expect(await departmentsAt(here.id, [department.id])).toMatchObject([
+      {
+        managers: [
+          { id: lee.id, isActive: false },
+          { id: pat.id, locationName: there.displayName },
+        ],
+        hasHrtManager: true,
+        hasManagerAtSite: false,
+        onKiosk: false,
+      },
+    ]);
+    expect(await departmentsAt(there.id, [department.id])).toMatchObject([
+      { hasHrtManager: true, hasManagerAtSite: true, onKiosk: true },
+    ]);
   });
 
   test("leaves a department off the kiosk when its only HRT managers are inactive", async () => {
@@ -253,6 +286,7 @@ describe("GET /api/sites/:id/departments", () => {
       {
         managers: [{ id: lee.id, isActive: false }],
         hasHrtManager: false,
+        hasManagerAtSite: false,
         onKiosk: false,
       },
     ]);
@@ -290,12 +324,17 @@ describe("GET /api/sites/:id/departments", () => {
 
 const lastEvent = () => db.auditEvent.findFirst({ orderBy: { id: "desc" } });
 
-// Two sites and a department with one HRT manager.
+// Two sites and a department with one HRT manager, based at the first.
 async function managedDepartment(name: string) {
   const here = await addSite();
   const there = await addSite();
   const department = await addDepartment(name);
-  const manager = await addPerson("Manager", department.id);
+  const manager = await addPerson(
+    "Manager",
+    department.id,
+    true,
+    here.locationId,
+  );
   await db.departmentManager.create({
     data: { departmentId: department.id, personId: manager.id, syncedAt },
   });

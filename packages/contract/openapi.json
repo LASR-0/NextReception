@@ -1350,7 +1350,7 @@
             "items": {
               "$ref": "#/components/schemas/PersonSummary"
             },
-            "description": "Its HRT managers now, by name. With none active, nobody is told: the dashboard warns, and HRT is where it's fixed"
+            "description": "Its HRT managers based at the button's site now, by name: only they are told (D86). With none active, nobody is told: the dashboard warns, and HRT is where it's fixed"
           }
         },
         "required": [
@@ -1673,7 +1673,7 @@
           "departmentId": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "description": "Its HRT managers are told, all of them"
+            "description": "Its HRT managers based at the button's site are told, all of them (D86)"
           },
           "role": {
             "$ref": "#/components/schemas/RecipientRole"
@@ -1756,15 +1756,19 @@
             "items": {
               "$ref": "#/components/schemas/PersonSummary"
             },
-            "description": "Its managers in HRT, by name, inactive ones flagged: who is told when a visitor picks it"
+            "description": "Its managers in HRT, by name, inactive ones flagged, each with where they're based: those active and based at this site are told when a visitor picks it here (D86)"
           },
           "hasHrtManager": {
             "type": "boolean",
-            "description": "Whether HRT names an active manager. When it doesn't, the department is off the kiosk, and the page warns: there's no department manager assigned in HRT, so this department is hidden; to fix it, update the department in HRT"
+            "description": "Whether HRT names an active manager anywhere. When it doesn't, the department is off the kiosk, and the page warns: there's no department manager assigned in HRT, so this department is hidden; to fix it, update the department in HRT"
+          },
+          "hasManagerAtSite": {
+            "type": "boolean",
+            "description": "Whether one of its active HRT managers is based at this site (D86). When none is, the department is off this site's kiosk; if it has managers elsewhere, the page warns: its managers in HRT are all based at other sites, so this department is hidden here; to fix it, update the department in HRT"
           },
           "onKiosk": {
             "type": "boolean",
-            "description": "Whether a visitor can pick it here: it has an active HRT manager and isn't hidden"
+            "description": "Whether a visitor can pick it here: it has an active HRT manager based at this site and isn't hidden"
           }
         },
         "required": [
@@ -1775,6 +1779,7 @@
           "hidden",
           "managers",
           "hasHrtManager",
+          "hasManagerAtSite",
           "onKiosk"
         ]
       },

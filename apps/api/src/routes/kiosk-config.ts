@@ -47,10 +47,10 @@ export function kioskConfigRoutes(db: Database, branding: Branding): Router {
     }
 
     const { buttons } = await listButtons(db, siteId);
-    // A department with no active HRT manager is off the kiosk (D84), as
-    // one the site hides is.
+    // A department with no active HRT manager based at the site is off its
+    // kiosk (D84, D86), as one the site hides is.
     const departments = (await listSiteDepartments(db, siteId)).departments
-      .filter((department) => department.hasHrtManager)
+      .filter((department) => department.hasManagerAtSite)
       .map(({ id, name, hidden }) => ({ id, name, hidden }));
     const config = buildKioskConfig(
       { site, logoUrl: logo, buttons, departments },

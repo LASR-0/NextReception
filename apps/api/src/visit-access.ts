@@ -18,16 +18,16 @@ import { publishedSetup } from "./publish.js";
 // Nobody else sees any visit. Someone is on the receiving end of a site's
 // notifications when the site's published setup (D59) names them (an
 // active button's recipients and fallback group, each a person, a
-// department's HRT managers or everyone at the site with a job title,
-// D85), or when they manage, in HRT, a department shown on its kiosk and
-// are based at its location; and anyone down their backup chains.
+// department's HRT managers based at the site or everyone at the site with
+// a job title, D85, D86), or when they manage, in HRT, a department shown
+// on its kiosk and are based at its location; and anyone down their backup
+// chains.
 //
 // Until brief 4 records who was actually notified, someone is responsible
 // for a visit when the visit and its site's published setup name them: the
 // host picked (or a parcel's recipient), the department picked's HRT
-// managers (D84), wherever they're based, the
-// button's recipients and fallback group, and anyone down their backup
-// chains. Staff are matched to HRT's people by email: the dashboard's
+// managers based at the visit's site (D84, D86), the button's recipients
+// and fallback group, and anyone down their backup chains. Staff are matched to HRT's people by email: the dashboard's
 // override, else HRT's rule, as everywhere else. Anyone who can see a visit
 // sees its photo (D69).
 
@@ -129,8 +129,8 @@ function withBackups(directory: Directory, ids: Iterable<number>): Set<number> {
 }
 
 // The people a published button's recipients stand for (D85): a person by
-// email, a department's HRT managers by its name, and everyone active at
-// the site's location with a job title.
+// email, a department's HRT managers based at the site's location by its
+// name (D86), and everyone active at the site's location with a job title.
 function peopleFor(
   directory: Directory,
   site: { locationId: number },
@@ -143,7 +143,8 @@ function peopleFor(
       case "DEPARTMENT_MANAGERS":
         return [...directory.departments.values()]
           .filter((d) => nameKey(d.name) === nameKey(recipient.department))
-          .flatMap((d) => d.managers);
+          .flatMap((d) => d.managers)
+          .filter((id) => directory.locationOf.get(id) === site.locationId);
       case "JOB_TITLE":
         return (
           directory.byTitle.get(jobTitleKey(recipient.jobTitle)) ?? []
@@ -191,8 +192,13 @@ function responsibleFor(
   const named: number[] = [];
   if (visit.hostPersonId !== null) named.push(visit.hostPersonId);
   if (visit.hostDepartmentId !== null) {
+    // Only its managers based at the visit's site (D86).
     const department = directory.departments.get(visit.hostDepartmentId);
-    if (department !== undefined) named.push(...department.managers);
+    named.push(
+      ...(department?.managers ?? []).filter(
+        (id) => directory.locationOf.get(id) === site.locationId,
+      ),
+    );
   }
   const button =
     visit.buttonId === null

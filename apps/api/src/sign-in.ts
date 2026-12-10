@@ -22,6 +22,7 @@ import {
 import {
   NOT_PUBLISHED,
   kioskDepartments,
+  siteLocationId,
   publishedKioskSetup,
   publishedSetup,
 } from "./publish.js";
@@ -585,7 +586,10 @@ async function signIn(
 
   const published = await publishedSetup(tx, device.siteId);
   if (published === null) throw new HttpError("not_found", NOT_PUBLISHED);
-  const departments = await kioskDepartments(tx);
+  const departments = await kioskDepartments(
+    tx,
+    await siteLocationId(tx, device.siteId),
+  );
   const config = buildKioskConfig(
     publishedKioskSetup(published.setup, departments, null),
     version,
