@@ -8,7 +8,7 @@ Last updated: 11 Dec 2026
 
 ## Now
 
-- **Brief:** 5, dashboard pages from the screen designs, with the live updates stream (D101): drafted 11 Dec (`handover/briefs/05-dashboard-pages-live-updates.md`, local): nine work packages, eight leads; section 8 settled by Luke (D105 to D116). Next: the leads that can be checked from here (1, 3, 5, 7, 8; 2 done), then the commit map for Luke.
+- **Brief:** 5, dashboard pages from the screen designs, with the live updates stream (D101): drafted 11 Dec (`handover/briefs/05-dashboard-pages-live-updates.md`, local): nine work packages, eight leads; section 8 settled by Luke (D105 to D116); leads 1, 2, 3, 5, 7 and 8 checked, 4 and 6 with Luke. Commit map drafted (below), with two questions, for Luke's approval.
 - **Step:** brief 4 is done locally: its commit map (A to I), all its leads (1 to 8; 5 dropped by D94) and every acceptance point's test. Its work went straight to `main`, as every brief's has, so it has no pull request (Luke, 11 Dec). Left for the server: brief 4's on-server checks once deployed, and the earlier "Chosen, for Luke to confirm" points in the 11 Dec log (A1 to G3). Brief 3's: every acceptance point has its test; the on-server ones wait for deployment; lead 4 done for the pilot site, the second site waits for the pilot.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed). Lead 5 settled by D84: those departments stay hidden until HRT names a manager.
 
@@ -474,6 +474,72 @@ Folded into C2 (`toldFirstName`) and D3 (the claim). No separate commit.
 | --- | --- | --- |
 | I1 | `visit-access.ts` follows D96 for visits with arrival notifications: the claimer once claimed, else the people they went to; older visits keep brief 3's derived rule | done `49dadcc` |
 | I2 | `whole-visit.test.ts` extended: a sign-in, its emails in the in-memory transport, a claim by link, a window, the end of day; and the runbook's curl steps | done `574bb17`, `9904755` |
+
+## Brief 5 commit map
+
+Drafted 11 Dec, for Luke's approval. Small commits, each tested before it's pushed; each carries its own contract schemas and the regenerated `openapi.json`. Leads 1, 2, 3, 5, 7 and 8 are checked (the brief's section 7); leads 4 (browsers) and 6 (screen sizes) are with Luke and don't block the start.
+
+**Questions for Luke:**
+
+1. **The organisation's theme from configuration** (D108, lead 3). Proposed: an optional `ORGANISATION_THEME_FILE`, a small JSON file of the six colours the theme changes, for light and dark, checked at startup (known names, colours only) and served to the dashboard as a stylesheet; without it, Primer's own colours. KSB's file lives on the server beside the logo (`ORGANISATION_LOGO_FILE`), so the repo holds no KSB colours. The kiosk (brief 6) can read the same file.
+2. **Who was told, on a visit's details.** Proposed: the people told and how each was chosen (its route note, such as "Sam Example away, so their backup"), shown to anyone who can see the visit, so reception can see who should be coming down. The alternative is to show it only to those who can act on the visit.
+
+### A. The frame
+
+| # | Commit | Status |
+| --- | --- | --- |
+| A1 | React Router 8.5.3 exact (lead 8); page addresses (D106) for every page, with brief 1's `#account` and `#people` addresses still opening their pages; the People page moved under it | |
+| A2 | Testing Library and happy-dom (D111) and the first component tests, of the frame | |
+| A3 | `/api/me` gains the person's site role, their own HRT location's site and their person id; the navigation by role (D112); the site picker (starts at their own site, remembered in the browser); signed-out, not-allowed and not-found states | |
+| A4 | The organisation's theme from configuration (question 1), light and dark from the system (D108) | |
+| A5 | Shared pieces: times in a site's zone, the API's `{ path, rule }` shown against its field, loading and empty states | |
+
+### B. The live stream
+
+| # | Commit | Status |
+| --- | --- | --- |
+| B1 | The in-process event bus, and `visit` events after every change commits: kiosk sign-in and sign-out, claims, windows, sign-outs by link, dashboard and scheduler (D107) | |
+| B2 | `GET /api/events`: one stream per signed-in person, ids and what happened only, only visits they may see (D69, D96), a heartbeat every 25 seconds; `check.sh` checks it through Caddy (lead 1) | |
+
+### C. Visits
+
+| # | Commit | Status |
+| --- | --- | --- |
+| C1 | The Visits page: counts, On site and Signed out, type and date filters, a search of the day shown (D115), the table with status labels, times in the site's zone | |
+| C2 | A visit's details: the photo, answers, window, who was told (question 2); claim, sign out and set when they'll leave, for those who may | |
+| C3 | Live: the page follows the stream, catches up after a reconnect, and polls every 30 seconds while the stream is down, saying so | |
+
+### D. People and You
+
+| # | Commit | Status |
+| --- | --- | --- |
+| D1 | API: a site's people (current and derived email, override, away, backup, active), and who gets one person's email right now (routing's chain, with a loop or dead end named) | |
+| D2 | The People page (admins): filter, table, the side panel for override, away and backup, who gets the email now; Sync now and its status | |
+| D3 | The You page (D109): your away period and backup, who gets your email now | |
+
+### E. Devices
+
+| # | Commit | Status |
+| --- | --- | --- |
+| E1 | The Devices page: status, last check-in in the site's zone, battery, version, the offline alert; add (with the code and its expiry), pair again, rename, unpair, delete | |
+
+### F to H. Kiosk setup, Departments, Site settings
+
+| # | Commit | Status |
+| --- | --- | --- |
+| F1 | Kiosk setup's frame: unpublished changes, Publish and Discard (confirmed); the home screen's settings with the preview, from the draft's kiosk configuration | |
+| G1 | Buttons: the list in kiosk order (move up and down, D110), add, copy to another site, deactivate and reactivate; the button screen's preview | |
+| G2 | The button editor: label, description, icon, host scope, visit length, returning visitors, Thanks text; questions in order (add, remove, move, required, active, choices) | |
+| G3 | Recipients and fallback group of three kinds with what each reaches now (D85, D86); couriers and their routing; delivery directions | |
+| H1 | Departments: the site's departments with their managers here, On kiosk, and why one can't be (D84, D86) | |
+| H2 | Site settings: name, time zone, reception phone, returning-visitor days, working day end, end-of-day sign-out, reminder; a link to the buttons (D116) | |
+
+### I. Warnings and the whole path
+
+| # | Commit | Status |
+| --- | --- | --- |
+| I1 | Routing warnings (C3 of brief 4) on the button editor and Departments, and a banner for admins | |
+| I2 | The whole path through the real API: a kiosk sign-in reaches an open stream, the visit is claimed and signed out; the runbook | |
 
 ## Later briefs
 
