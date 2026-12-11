@@ -47,6 +47,13 @@ Thumbs.db
 # Claude Code personal settings
 .claude/settings.local.json
 
+# Agent skills installed locally (Prisma's, for Claude Code, Windsurf and
+# others), with their lock file
+apps/api/.agents/
+apps/api/.claude/
+apps/api/.windsurf/
+apps/api/skills-lock.json
+
 # The Swift contract check's build and generated client (brief 2, F4).
 apps/kiosk-ios/ContractCheck/.build/
 apps/kiosk-ios/ContractCheck/Sources/KioskAPI/Generated/
