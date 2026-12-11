@@ -262,4 +262,33 @@ describe("the backup runner", () => {
     });
     expect(readdirSync(dir)).toEqual([]);
   });
+
+  test("raises the admin alert (D92) after each failure, and logs one it can't raise", async () => {
+    const broken = join(emptyFolder(), "broken.db");
+    writeFileSync(broken, "x".repeat(4096));
+    const { logger, lines } = recordingLogger();
+    let raised = 0;
+    const runner = createBackupRunner({
+      databaseFile: broken,
+      backup: { dir: emptyFolder(), ...BRISBANE },
+      logger,
+      onFailed: () => {
+        raised += 1;
+        return raised === 1
+          ? Promise.resolve()
+          : Promise.reject(new Error("no database"));
+      },
+      now: () => at("2026-12-02T03:00:00Z"),
+    });
+
+    await runner.checkSchedule();
+    await runner.checkSchedule();
+
+    expect(raised).toBe(2);
+    expect(lines.map((line) => line.msg)).toEqual([
+      "Backup failed",
+      "Backup failed",
+      "Couldn't raise the alert for a failed backup",
+    ]);
+  });
 });

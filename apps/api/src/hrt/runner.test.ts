@@ -131,6 +131,58 @@ describe("status", () => {
   });
 });
 
+describe("a failed sync's alert (D92)", () => {
+  test("is raised with the reason and message after a failure, never after a success", async () => {
+    const raised: { reason: string; message: string }[] = [];
+    const sync = createSyncRunner({
+      db,
+      client: createHrtClient({ baseUrl: hrt.url, apiKey: STAND_IN_KEY }),
+      logger,
+      onFailed: (failure) => {
+        raised.push(failure);
+        return Promise.resolve();
+      },
+      now: () => clock,
+    });
+    sync.runNow();
+    await sync.idle();
+    expect(raised).toEqual([]);
+    hrt.answer("/api/users", { status: 429, body: {} });
+    sync.runNow();
+    await sync.idle();
+    expect(raised).toEqual([
+      {
+        reason: "rate_limited",
+        message: expect.stringContaining(
+          "HRT's daily limit for this key is used up.",
+        ) as unknown,
+      },
+    ]);
+  });
+
+  test("one that can't be raised is logged, and the runner carries on", async () => {
+    const lines: string[] = [];
+    const sync = createSyncRunner({
+      db,
+      client: createHrtClient({ baseUrl: hrt.url, apiKey: STAND_IN_KEY }),
+      logger: createLogger({
+        level: "error",
+        write: (line) => lines.push(line),
+      }),
+      onFailed: () => Promise.reject(new Error("no database")),
+      now: () => clock,
+    });
+    hrt.answer("/api/users", { status: 429, body: {} });
+    sync.runNow();
+    await sync.idle();
+    expect(
+      lines.map((line) => (JSON.parse(line) as { msg: string }).msg),
+    ).toContain("Couldn't raise the alert for a failed HRT sync");
+    expect(sync.runNow()).toBe(true);
+    await sync.idle();
+  });
+});
+
 describe("the schedule (D29)", () => {
   test("syncs at startup when there has never been a sync", async () => {
     const sync = runner();

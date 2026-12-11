@@ -1,5 +1,6 @@
 // The API's entry point: check the settings, open the database, check the
 // settings stored there, then serve.
+import { createAdminAlerts } from "./admin-alerts.js";
 import { createApp } from "./app.js";
 import { autoSignOutTask } from "./auto-sign-out.js";
 import { checkBackupDir, createBackupRunner } from "./backup.js";
@@ -79,10 +80,21 @@ try {
   process.exit(1);
 }
 
+// D92's admin alerts by email (H2), queued for the outbox.
+const adminAlerts = createAdminAlerts({
+  db,
+  adminEmails: config.adminEmails,
+  logger,
+  onQueued: () => outbox?.wake(),
+});
+
 const hrtSync = createSyncRunner({
   db,
   client: createHrtClient({ baseUrl: config.hrtUrl, apiKey: config.hrtApiKey }),
   logger,
+  onFailed: async ({ reason, message }) => {
+    await adminAlerts.raise({ kind: "HRT_SYNC_FAILED", reason, message });
+  },
 });
 
 // The daily backup (backup.ts), when BACKUP_DIR is set.
@@ -93,6 +105,9 @@ const backups =
         databaseFile: config.databaseFile,
         backup: config.backup,
         logger,
+        onFailed: async () => {
+          await adminAlerts.raise({ kind: "BACKUP_FAILED" });
+        },
       });
 
 const serverErrors = createErrorAlert({ logger });
@@ -116,6 +131,15 @@ const outbox =
           publicOrigin: config.publicOrigin,
         }),
         logger,
+        // Emails failing for good (D92), but not an alert's own, which
+        // would raise another.
+        onFailed: async (failed) => {
+          if (failed.kind === "ADMIN_ALERT") return;
+          await adminAlerts.raise({
+            kind: "EMAILS_FAILING",
+            failedKind: failed.kind,
+          });
+        },
       });
 
 // The minute scheduler (brief 4): visits whose window or day has ended,
@@ -147,10 +171,14 @@ const server = createApp(config, {
     onSignedIn: (outcome) => {
       if (outcome.repeated) return;
       outbox?.wake();
-      // D92's alert: emailed from brief 4's H2; the log line until then.
+      // D92's alert: the log line, and the email within its limits.
       if (outcome.reachedNobody) {
         logger.warn("A visit reached nobody", {
           alert: "visit_reached_nobody",
+          visitId: outcome.answer.visitId,
+        });
+        void adminAlerts.raise({
+          kind: "VISIT_REACHED_NOBODY",
           visitId: outcome.answer.visitId,
         });
       }

@@ -168,7 +168,8 @@ async function checkCopy(file: string): Promise<void> {
 // Runs the backup on a schedule: a check every hour (and once at startup)
 // makes one when the newest backup is older than the last time one was due.
 // So a backup missed while the API was down is made at the next check. A
-// failure is logged as an alert (D34) and tried again at the next check.
+// failure is logged as an alert (D34), emailed to the admins within D92's
+// limits (onFailed), and tried again at the next check.
 // What's on disk is the only state, so it survives a restart.
 
 export const CHECK_EVERY_MS = 60 * 60 * 1000;
@@ -177,6 +178,8 @@ export interface BackupRunnerOptions {
   databaseFile: string;
   backup: BackupConfig;
   logger: Logger;
+  // After a backup fails and is logged: the admin alert (D92).
+  onFailed?: () => Promise<void>;
   now?: () => Date;
 }
 
@@ -184,10 +187,22 @@ export function createBackupRunner({
   databaseFile,
   backup,
   logger,
+  onFailed = () => Promise.resolve(),
   now = () => new Date(),
 }: BackupRunnerOptions) {
   let running: Promise<void> | null = null;
   let timer: NodeJS.Timeout | null = null;
+
+  async function raiseAlert(): Promise<void> {
+    try {
+      await onFailed();
+    } catch (error) {
+      logger.error(
+        "Couldn't raise the alert for a failed backup",
+        errorFields(error),
+      );
+    }
+  }
 
   async function run(): Promise<void> {
     const started = now();
@@ -208,6 +223,7 @@ export function createBackupRunner({
         alert: "backup_failed",
         ...errorFields(error),
       });
+      await raiseAlert();
     }
   }
 
@@ -222,6 +238,7 @@ export function createBackupRunner({
         alert: "backup_failed",
         ...errorFields(error),
       });
+      await raiseAlert();
       return;
     }
     running = run().finally(() => {

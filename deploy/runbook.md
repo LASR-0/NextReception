@@ -384,7 +384,7 @@ sudo docker compose logs -f api
 
 One warning is worth knowing too: `HRT locations skipped: their states aren't in the map`. A location whose state isn't in `STATE_TIME_ZONES` is left out of the sync, with its people (states outside Australia, for example). If the states it names should be there, the map has a mistake. The People page's last-run summary says the same.
 
-Problems that need someone's attention are logged at level `error` or `warn` with an `alert` field. Until NextReception emails admins about them, check for them every day:
+Problems that need someone's attention are logged at level `error` or `warn` with an `alert` field. Four of them are also emailed to the alert recipients (`ALERT_EMAILS`, else `ADMIN_EMAILS`): `hrt_sync_failed`, `backup_failed`, `notification_failed` and `visit_reached_nobody` (D92). Each of those is emailed at most once in 24 hours, and no more than 3 of them in 24 hours in all, first come first sent; past that they're only in the log, as `Admin alert not emailed` with `why`. The email that emails are failing keeps trying every 8 minutes for a day, so it arrives once the relay answers again. `device_offline` is emailed outside those limits. The rest are only in the log, so check for them every day:
 
 ```sh
 sudo docker compose logs --since 24h api | grep '"alert":'

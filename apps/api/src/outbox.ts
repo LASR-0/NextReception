@@ -16,6 +16,10 @@ import { type LogFields, type Logger, errorFields } from "./logger.js";
 // a stop and is sent again: the relay may then see it twice, the only case
 // a duplicate can happen.
 //
+// The admin alert that emails are failing (D92) is about the relay itself,
+// so it would fail too while the relay is down: it keeps trying every 8
+// minutes for up to a day, so it goes once the relay answers again.
+//
 // The message itself, and any links in it, are made when it's sent
 // (compose), so no link's token is ever stored.
 
@@ -23,6 +27,8 @@ export const POLL_EVERY_MS = 5_000;
 export const MAX_ATTEMPTS = 5;
 // The wait after each failed attempt, by how many attempts have been made.
 export const RETRY_AFTER_MS = [60_000, 120_000, 240_000, 480_000] as const;
+// How long the emails-failing alert keeps trying.
+export const RELAY_ALERT_TRIES_FOR_MS = 24 * 60 * 60 * 1000;
 // How many due notifications one run takes on.
 const BATCH = 20;
 // The relay's error, kept on the row for tracing. Never logged: an SMTP
@@ -140,7 +146,10 @@ export function createOutbox({
     try {
       await channels[n.channel].send(message);
     } catch (error) {
-      const finalAttempt = n.attempts >= MAX_ATTEMPTS;
+      const keepTrying =
+        n.alertKind === "EMAILS_FAILING" &&
+        now().getTime() - n.createdAt.getTime() < RELAY_ALERT_TRIES_FOR_MS;
+      const finalAttempt = n.attempts >= MAX_ATTEMPTS && !keepTrying;
       logger.warn(
         finalAttempt ? "Notification failed" : "Notification not sent yet",
         {

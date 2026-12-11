@@ -10,7 +10,12 @@ import type { Database } from "./db.js";
 import { MemoryTransport, createEmailChannel } from "./email.js";
 import type { Notification } from "./generated/prisma/client.js";
 import { createLogger } from "./logger.js";
-import { type Compose, MAX_ATTEMPTS, createOutbox } from "./outbox.js";
+import {
+  type Compose,
+  MAX_ATTEMPTS,
+  RELAY_ALERT_TRIES_FOR_MS,
+  createOutbox,
+} from "./outbox.js";
 import {
   type TestDatabase,
   migratedDatabase,
@@ -192,6 +197,55 @@ describe("the outbox", () => {
       attempts: 3,
       error: null,
     });
+  });
+
+  test("keeps trying the emails-failing alert every 8 minutes for a day, so it goes once the relay is back", async () => {
+    const { outbox, transport, failed, advance } = setup();
+    const n = await db.notification.create({
+      data: {
+        kind: "ADMIN_ALERT",
+        alertKind: "EMAILS_FAILING",
+        toEmail: "admin@example.org",
+        nextAttemptAt: start,
+        createdAt: start,
+      },
+    });
+    transport.failNext(MAX_ATTEMPTS + 2);
+    await outbox.runOnce();
+    for (const minutes of [1, 2, 4, 8, 8, 8, 8]) {
+      advance(minutes * MINUTE);
+      await outbox.runOnce();
+    }
+    expect(await reload(n.id)).toMatchObject({
+      status: "SENT",
+      attempts: MAX_ATTEMPTS + 3,
+    });
+    expect(failed).toEqual([]);
+  });
+
+  test("gives up on the emails-failing alert after a day", async () => {
+    const { outbox, transport, failed, advance } = setup();
+    const n = await db.notification.create({
+      data: {
+        kind: "ADMIN_ALERT",
+        alertKind: "EMAILS_FAILING",
+        toEmail: "admin@example.org",
+        nextAttemptAt: start,
+        createdAt: start,
+        attempts: 40,
+      },
+    });
+    advance(RELAY_ALERT_TRIES_FOR_MS - 1);
+    transport.failNext(2);
+    await outbox.runOnce();
+    expect((await reload(n.id)).status).toBe("QUEUED");
+    advance(8 * MINUTE);
+    await outbox.runOnce();
+    expect(await reload(n.id)).toMatchObject({
+      status: "FAILED",
+      attempts: 42,
+    });
+    expect(failed.map((f) => f.id)).toEqual([n.id]);
   });
 
   test("sends again one a stop cut off mid-send, at startup", async () => {

@@ -418,6 +418,161 @@ async function deviceOffline(
   );
 }
 
+// What an admin alert email says, as facts (H2; D92). Nothing in them is a
+// name, an address or anything a visitor typed.
+export type AdminAlertFacts =
+  | { kind: "HRT_SYNC_FAILED"; message: string }
+  | { kind: "BACKUP_FAILED" }
+  // How many other emails failed for good in the day before the alert.
+  | { kind: "EMAILS_FAILING"; failedCount: number }
+  | {
+      kind: "VISIT_REACHED_NOBODY";
+      siteName: string;
+      buttonLabel: string;
+      delivery: boolean;
+      // As siteTime gives it.
+      signedIn: string;
+    };
+
+const ONCE_A_DAY =
+  "Each kind of alert is emailed at most once a day, and no more than three alerts a day in all; the rest are only in the API's log.";
+
+function alertWords(facts: AdminAlertFacts): {
+  headline: string;
+  paragraphs: string[];
+} {
+  switch (facts.kind) {
+    case "HRT_SYNC_FAILED":
+      return {
+        headline: "The HRT sync failed",
+        paragraphs: [
+          facts.message,
+          "Until a sync succeeds, people who join, leave or move in HRT aren't changed here, so a visitor's host may not be found or told. The sync tries again after 6 hours, or an admin can sync now in the dashboard.",
+        ],
+      };
+    case "BACKUP_FAILED":
+      return {
+        headline: "The daily backup failed",
+        paragraphs: [
+          "The database couldn't be copied to the backups folder. The API tries again within the hour. Its log says why: look for backup_failed.",
+        ],
+      };
+    case "EMAILS_FAILING": {
+      const count = facts.failedCount;
+      const emails = `${String(count)} ${count === 1 ? "email" : "emails"}`;
+      return {
+        headline: "Emails have been failing to send",
+        paragraphs: [
+          `In the day before this alert, ${emails} couldn't be sent, even after 5 tries. They won't be sent again, so hosts may have missed their visitors.`,
+          "This email got through, so the mail relay is answering again. The API's log says what went wrong: look for notification_failed.",
+        ],
+      };
+    }
+    case "VISIT_REACHED_NOBODY":
+      return {
+        headline: `A ${facts.delivery ? "delivery" : "visitor"} at ${facts.siteName} reached nobody`,
+        paragraphs: [
+          facts.delivery
+            ? `A delivery was signed in with ${facts.buttonLabel} at ${facts.signedIn}, and nobody could be told.`
+            : `Someone signed in with ${facts.buttonLabel} at ${facts.signedIn}, and nobody could be told. They may still be waiting at reception.`,
+          "Everyone it would have gone to was away or missing, the fallback group too. The dashboard's routing warnings show which buttons and departments reach nobody now.",
+        ],
+      };
+  }
+}
+
+// An admin alert email (H2; D92), to the alert recipients.
+export function adminAlertContent(
+  to: string,
+  facts: AdminAlertFacts,
+  publicOrigin: string,
+): EmailContent {
+  const { headline, paragraphs } = alertWords(facts);
+  return {
+    to,
+    subject: headline,
+    heading: headline,
+    blocks: [
+      ...paragraphs.map((text): EmailBlock => ({ kind: "paragraph", text })),
+      {
+        kind: "actions",
+        actions: [{ label: "Open the dashboard", url: `${publicOrigin}/` }],
+      },
+      { kind: "paragraph", text: ONCE_A_DAY },
+    ],
+  };
+}
+
+// The sync's message, from the alert's details.
+function hrtMessage(details: string | null): string {
+  const parsed: unknown = JSON.parse(details ?? "{}");
+  return typeof parsed === "object" &&
+    parsed !== null &&
+    "message" in parsed &&
+    typeof parsed.message === "string"
+    ? parsed.message
+    : "The sync didn't say why.";
+}
+
+async function adminAlert(
+  client: DatabaseClient,
+  n: Notification,
+  branding: EmailBranding,
+): Promise<OutgoingMessage> {
+  const facts = await alertFacts(client, n);
+  return renderEmail(
+    adminAlertContent(n.toEmail, facts, branding.publicOrigin),
+    branding,
+  );
+}
+
+async function alertFacts(
+  client: DatabaseClient,
+  n: Notification,
+): Promise<AdminAlertFacts> {
+  switch (n.alertKind) {
+    case "HRT_SYNC_FAILED":
+      return { kind: n.alertKind, message: hrtMessage(n.details) };
+    case "BACKUP_FAILED":
+      return { kind: n.alertKind };
+    case "EMAILS_FAILING":
+      return {
+        kind: n.alertKind,
+        failedCount: await client.notification.count({
+          where: {
+            status: "FAILED",
+            kind: { not: "ADMIN_ALERT" },
+            createdAt: {
+              gt: new Date(n.createdAt.getTime() - 24 * 60 * 60 * 1000),
+              lte: n.createdAt,
+            },
+          },
+        }),
+      };
+    case "VISIT_REACHED_NOBODY": {
+      if (n.visitId === null) throw new Error("This alert needs its visit");
+      const visit = await client.visit.findUniqueOrThrow({
+        where: { id: n.visitId },
+        select: {
+          buttonLabel: true,
+          buttonType: true,
+          signedInAt: true,
+          site: { select: { displayName: true, timezone: true } },
+        },
+      });
+      return {
+        kind: n.alertKind,
+        siteName: visit.site.displayName,
+        buttonLabel: visit.buttonLabel,
+        delivery: visit.buttonType === "DELIVERY",
+        signedIn: siteTime(visit.signedInAt, visit.site.timezone),
+      };
+    }
+    case null:
+      throw new Error("An admin alert needs its kind");
+  }
+}
+
 export function createComposer(
   client: DatabaseClient,
   branding: EmailBranding,
@@ -433,8 +588,8 @@ export function createComposer(
         return reminder(client, n, branding, now());
       case "DEVICE_OFFLINE":
         return deviceOffline(client, n, branding);
-      default:
-        throw new Error(`No email is built for ${n.kind} yet`);
+      case "ADMIN_ALERT":
+        return adminAlert(client, n, branding);
     }
   };
 }

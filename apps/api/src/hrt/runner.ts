@@ -27,6 +27,9 @@ export interface SyncRunnerOptions {
   db: Database;
   client: HrtClient;
   logger: Logger;
+  // After a sync fails (its own line and audit event already written): the
+  // admin alert (D92).
+  onFailed?: (failure: { reason: string; message: string }) => Promise<void>;
   now?: () => Date;
 }
 
@@ -34,6 +37,7 @@ export function createSyncRunner({
   db,
   client,
   logger,
+  onFailed = () => Promise.resolve(),
   now = () => new Date(),
 }: SyncRunnerOptions) {
   let running: { since: Date; done: Promise<void> } | null = null;
@@ -48,11 +52,20 @@ export function createSyncRunner({
     const done = runHrtSync({ db, client, logger, now, actor })
       // runHrtSync records its own failures; this only catches a bug.
       .then(
-        () => undefined,
+        (outcome) =>
+          outcome.ok
+            ? undefined
+            : onFailed({ reason: outcome.reason, message: outcome.message }),
         (error: unknown) => {
           logger.error("HRT sync stopped unexpectedly", errorFields(error));
         },
       )
+      .catch((error: unknown) => {
+        logger.error(
+          "Couldn't raise the alert for a failed HRT sync",
+          errorFields(error),
+        );
+      })
       .finally(() => {
         running = null;
       });
