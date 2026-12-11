@@ -117,6 +117,7 @@ describe("the OpenAPI document", () => {
       "UpdateSettingsRequest",
       "UpdateSiteRequest",
       "VisitAnswerSummary",
+      "VisitClaim",
       "VisitDetail",
       "VisitList",
       "VisitSignOut",

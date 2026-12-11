@@ -1,4 +1,5 @@
 import type {
+  VisitClaim,
   VisitDetail,
   VisitList,
   VisitSignOut,
@@ -6,6 +7,7 @@ import type {
   VisitsQuery,
 } from "@nextreception/contract";
 import { recordAudit } from "./audit.js";
+import { VISIT_SIGNED_OUT, claimVisit, personForEmail } from "./claims.js";
 import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
@@ -36,6 +38,8 @@ const summaryFields = {
   signedOutAt: true,
   signOutMethod: true,
   signedOutBy: true,
+  claimedAt: true,
+  claimedByPerson: { select: { firstName: true, lastName: true } },
   photo: { select: { deleteAfter: true } },
 } as const satisfies Prisma.VisitSelect;
 
@@ -61,6 +65,11 @@ function toSummary(visit: VisitRow, canAct: boolean, now: Date): VisitSummary {
     signedOutAt: iso(visit.signedOutAt),
     signOutMethod: visit.signOutMethod,
     signedOutBy: visit.signedOutBy,
+    claimedByName:
+      visit.claimedByPerson === null
+        ? null
+        : `${visit.claimedByPerson.firstName} ${visit.claimedByPerson.lastName}`,
+    claimedAt: iso(visit.claimedAt),
     // Kept while its row is short of deleteAfter; the photo route also
     // finds out if the file has gone.
     hasPhoto:
@@ -242,6 +251,65 @@ export async function signOutVisit(
     }
     return {
       alreadySignedOut: count === 0,
+      visit: await getVisit(tx, access, id, now),
+    };
+  });
+}
+
+// Claims a visit from the dashboard (brief 4, D3), for someone who may act
+// on it (D69) and is one of HRT's people: the first claim wins (claims.ts).
+// A visit already claimed changes nothing and says so, with who has it.
+export async function claimVisitFromDashboard(
+  db: Database,
+  access: VisitAccess,
+  id: number,
+  actor: string,
+  now = new Date(),
+): Promise<VisitClaim> {
+  return db.$transaction(async (tx) => {
+    const visit = await tx.visit.findUnique({
+      where: { id },
+      select: {
+        siteId: true,
+        buttonId: true,
+        hostPersonId: true,
+        hostDepartmentId: true,
+      },
+    });
+    const permissions = visit === null ? null : access.permissionsFor(visit);
+    if (visit === null || permissions?.canSee !== true) {
+      throw new HttpError("not_found", NO_VISIT);
+    }
+    if (!permissions.canAct) {
+      throw new HttpError(
+        "forbidden",
+        "You can see this visit, but only its host, the people responsible for it, the site's wardens and admins can claim it.",
+      );
+    }
+    const personId = await personForEmail(tx, actor);
+    if (personId === null) {
+      throw new HttpError(
+        "forbidden",
+        "Only people in HRT can claim a visit, and your email doesn't match anyone active there.",
+      );
+    }
+    const result = await claimVisit(tx, {
+      visitId: id,
+      personId,
+      actor,
+      via: "DASHBOARD",
+      now,
+    });
+    if (result.outcome === "noVisit") {
+      throw new HttpError("not_found", NO_VISIT);
+    }
+    if (result.outcome === "signedOut") {
+      throw new HttpError("conflict", VISIT_SIGNED_OUT, [
+        { path: "id", rule: "visit_signed_out" },
+      ]);
+    }
+    return {
+      alreadyClaimed: result.outcome === "already",
       visit: await getVisit(tx, access, id, now),
     };
   });

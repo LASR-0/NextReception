@@ -297,6 +297,65 @@ describe("the arrival email's links (D1, D99)", () => {
   });
 });
 
+describe("the handled-by email (D3)", () => {
+  test("says who is looking after the visitor, from when, with no links", async () => {
+    const { visitId } = await arrivalFor({
+      buttonType: "CHECK_IN",
+      visitorName: "Alex Sample",
+    });
+    await db.visit.update({
+      where: { id: visitId },
+      data: {
+        claimedByPersonId: personId,
+        claimedAt: new Date("2026-12-10T23:12:00Z"),
+      },
+    });
+    const notification = await db.notification.create({
+      data: {
+        kind: "HANDLED_BY_OTHER",
+        visitId,
+        personId,
+        toEmail: "bea.example@example.org",
+      },
+    });
+    const email = await createComposer(db, BRANDING, () => NOW)(notification);
+    expect(email?.to).toBe("bea.example@example.org");
+    expect(email?.subject).toBe("Sam Example is looking after Alex Sample");
+    expect(email?.text).toContain(
+      "Sam Example claimed them at 9:12 am AEST, at Example North, so you don't need to.",
+    );
+    expect(email?.text).not.toContain("/links/");
+    expect(
+      await db.hostLink.count({ where: { notificationId: notification.id } }),
+    ).toBe(0);
+  });
+
+  test("names a delivery by its courier", async () => {
+    const { visitId } = await arrivalFor({
+      buttonType: "DELIVERY",
+      visitorName: "",
+      courierName: "Example Freight",
+    });
+    await db.visit.update({
+      where: { id: visitId },
+      data: { claimedByPersonId: personId, claimedAt: NOW },
+    });
+    const notification = await db.notification.create({
+      data: {
+        kind: "HANDLED_BY_OTHER",
+        visitId,
+        personId,
+        toEmail: "bea.example@example.org",
+      },
+    });
+    const email = await createComposer(db, BRANDING, () => NOW)(notification);
+    expect(email?.subject).toBe(
+      "Sam Example is looking after the delivery from Example Freight",
+    );
+    expect(email?.text).toContain("Sam Example claimed it at 9:06 am AEST");
+  });
+});
+
 describe("siteTime", () => {
   test("names the zone, including daylight saving", () => {
     expect(siteTime(signedInAt, "Australia/Brisbane")).toBe("9:05 am AEST");

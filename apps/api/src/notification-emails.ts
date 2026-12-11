@@ -126,6 +126,57 @@ async function arrival(
   );
 }
 
+// The "handled by" email (D3): to everyone else told of an arrival, once
+// someone claims it. No links: there's nothing left for them to do.
+async function handledByOther(
+  client: DatabaseClient,
+  n: Notification,
+  branding: EmailBranding,
+): Promise<OutgoingMessage> {
+  if (n.visitId === null) throw new Error("A handled email needs its visit");
+  const visit = await client.visit.findUniqueOrThrow({
+    where: { id: n.visitId },
+    select: {
+      buttonType: true,
+      visitorName: true,
+      courierName: true,
+      claimedAt: true,
+      claimedByPerson: { select: { firstName: true, lastName: true } },
+      site: { select: { displayName: true, timezone: true } },
+    },
+  });
+  const claimer =
+    visit.claimedByPerson === null
+      ? "Someone"
+      : `${visit.claimedByPerson.firstName} ${visit.claimedByPerson.lastName}`;
+  const site = visit.site.displayName;
+  const delivery = visit.buttonType === "DELIVERY";
+  const who: Line = delivery
+    ? `the delivery from ${visit.courierName ?? "a courier"}`
+    : visit.visitorName.trim() === ""
+      ? "the visitor"
+      : { typed: visit.visitorName };
+  const headline: Line = [`${claimer} is looking after `, who];
+  const at =
+    visit.claimedAt === null
+      ? ""
+      : ` at ${siteTime(visit.claimedAt, visit.site.timezone)}`;
+  return renderEmail(
+    {
+      to: n.toEmail,
+      subject: headline,
+      heading: headline,
+      blocks: [
+        {
+          kind: "paragraph",
+          text: `${claimer} claimed ${delivery ? "it" : "them"}${at}, at ${site}, so you don't need to.`,
+        },
+      ],
+    },
+    branding,
+  );
+}
+
 export function createComposer(
   client: DatabaseClient,
   branding: EmailBranding,
@@ -135,6 +186,8 @@ export function createComposer(
     switch (n.kind) {
       case "ARRIVAL":
         return arrival(client, n, branding, now());
+      case "HANDLED_BY_OTHER":
+        return handledByOther(client, n, branding);
       default:
         throw new Error(`No email is built for ${n.kind} yet`);
     }

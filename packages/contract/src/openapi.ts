@@ -56,6 +56,7 @@ import { Settings, UpdateSettingsRequest } from "./schemas/settings.js";
 import {
   VisitDetail,
   VisitList,
+  VisitClaim,
   VisitSignOut,
   VisitsQuery,
 } from "./schemas/visit.js";
@@ -710,6 +711,33 @@ export function buildOpenApiDocument(): OpenApiDocument {
       409: {
         description:
           "The visit is a delivery, never signed in (rule delivery_not_signed_in)",
+        content: json(ErrorResponse),
+      },
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/visits/{id}/claim",
+    operationId: "claimVisit",
+    summary: "Claim a visit: say you're looking after the visitor",
+    description:
+      "For anyone who may act on the visit (D69) and is one of HRT's people, matched by email. The first claim wins; the others told about the visit are emailed that it's handled. Once claimed, the claimer alone is responsible for it (D96). A visit already claimed, by the caller or anyone else, changes nothing and says so, with who has it. A visitor who has signed out can't be claimed (brief 4, D3).",
+    request: { params: visitId },
+    responses: {
+      200: {
+        description: "Claimed, now or before",
+        content: json(VisitClaim),
+      },
+      403: {
+        description:
+          "The caller may see the visit but not act on it, isn't one of HRT's people, or the request isn't from the dashboard's own pages",
+        content: json(ErrorResponse),
+      },
+      ...noVisit,
+      409: {
+        description: "The visitor has signed out (rule visit_signed_out)",
         content: json(ErrorResponse),
       },
       ...errorResponses,

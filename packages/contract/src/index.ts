@@ -172,6 +172,7 @@ export {
   VisitAnswerSummary,
   VisitDetail,
   VisitList,
+  VisitClaim,
   VisitSignOut,
   VisitStatus,
   VisitSummary,

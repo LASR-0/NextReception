@@ -21,6 +21,8 @@ export interface RouteDependencies {
   // Where visitors' photos are kept (FILES_DIR).
   filesDir: string;
   hrtSync: Pick<SyncRunner, "runNow" | "status">;
+  // Told when a request queues emails, so the outbox sends them at once.
+  onNotificationsQueued?: () => void;
 }
 
 // Every dashboard route under /api. Each work package adds its routes here.
@@ -29,6 +31,7 @@ export function apiRoutes({
   db,
   filesDir,
   hrtSync,
+  onNotificationsQueued,
 }: RouteDependencies): Router {
   const router = Router();
   router.use(meRoutes());
@@ -42,6 +45,6 @@ export function apiRoutes({
   router.use(deviceRoutes(db));
   router.use(settingsRoutes(db));
   router.use(routingWarningRoutes(db));
-  router.use(visitRoutes(db, filesDir));
+  router.use(visitRoutes(db, filesDir, onNotificationsQueued));
   return router;
 }

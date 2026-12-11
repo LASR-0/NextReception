@@ -423,6 +423,8 @@ describe("GET /api/visits", () => {
       signedOutAt: null,
       signOutMethod: null,
       signedOutBy: null,
+      claimedByName: null,
+      claimedAt: null,
       hasPhoto: true,
       canAct: true,
     });

@@ -1,0 +1,168 @@
+import { claimVisit } from "./claims.js";
+import type { Database, DatabaseClient } from "./db.js";
+import { type LinkPage, UNKNOWN_LINK, VISIT_ENDED } from "./link-pages.js";
+import { siteTime } from "./notification-emails.js";
+import { PHOTO_MIME_TYPE, keptPhoto } from "./photos.js";
+import type { LinkActions, OpenLink } from "./routes/links.js";
+
+// What each host link's page shows and its button does (brief 4): Claim
+// here (D3); Sign out, Set when they'll leave and I'm away join it (D4, F1,
+// G1). Pages read the visit as it is now; names are HRT's, and what the
+// visitor typed is only their name (D89), escaped by the page.
+
+export interface LinkActionDependencies {
+  db: Database;
+  filesDir: string;
+  // Told when an action queues emails, so the outbox sends them at once.
+  onNotificationsQueued?: () => void;
+}
+
+async function linkVisit(client: DatabaseClient, visitId: number) {
+  return client.visit.findUnique({
+    where: { id: visitId },
+    select: {
+      buttonType: true,
+      visitorName: true,
+      courierName: true,
+      signedInAt: true,
+      photoFileId: true,
+      claimedByPersonId: true,
+      claimedByPerson: { select: { firstName: true, lastName: true } },
+      site: { select: { displayName: true, timezone: true } },
+    },
+  });
+}
+type LinkVisit = NonNullable<Awaited<ReturnType<typeof linkVisit>>>;
+
+const isDelivery = (visit: LinkVisit) => visit.buttonType === "DELIVERY";
+const thisOne = (visit: LinkVisit) =>
+  isDelivery(visit) ? "this delivery" : "this visitor";
+const them = (visit: LinkVisit) => (isDelivery(visit) ? "it" : "them");
+
+// Who has arrived, as the arrival email said it.
+function arrivedTitle(visit: LinkVisit): string {
+  const site = visit.site.displayName;
+  if (isDelivery(visit)) {
+    return `A delivery from ${visit.courierName ?? "a courier"} has arrived at ${site}`;
+  }
+  const name = visit.visitorName.trim();
+  return `${name === "" ? "A visitor" : name} has arrived at ${site}`;
+}
+
+function arrivedAt(visit: LinkVisit): string {
+  const at = siteTime(visit.signedInAt, visit.site.timezone);
+  return isDelivery(visit) ? `It came at ${at}.` : `They signed in at ${at}.`;
+}
+
+const claimerName = (visit: LinkVisit) =>
+  visit.claimedByPerson === null
+    ? "Someone"
+    : `${visit.claimedByPerson.firstName} ${visit.claimedByPerson.lastName}`;
+
+function claimAction({
+  db,
+  filesDir,
+  onNotificationsQueued = () => undefined,
+}: LinkActionDependencies) {
+  const photoOf = async (visit: LinkVisit, now: Date) => {
+    const kept = await keptPhoto(db, filesDir, visit.photoFileId, now);
+    return kept === null
+      ? undefined
+      : {
+          dataUrl: `data:${PHOTO_MIME_TYPE};base64,${kept.jpeg.toString("base64")}`,
+          alt: "The visitor's photo, taken as they signed in",
+        };
+  };
+
+  const claimedPage = async (
+    link: OpenLink,
+    visit: LinkVisit,
+    now: Date,
+    justNow: boolean,
+  ): Promise<LinkPage> => {
+    if (visit.claimedByPersonId !== link.personId) {
+      return {
+        title: `${claimerName(visit)} has claimed ${thisOne(visit)}`,
+        paragraphs: [
+          arrivedTitle(visit) + ".",
+          `They're looking after ${them(visit)}, so you don't need to.`,
+        ],
+      };
+    }
+    const photo = await photoOf(visit, now);
+    return {
+      title: justNow
+        ? `You've claimed ${thisOne(visit)}`
+        : `You've already claimed ${thisOne(visit)}`,
+      paragraphs: [
+        arrivedTitle(visit) + ".",
+        arrivedAt(visit),
+        ...(justNow
+          ? ["Anyone else who was told is being emailed that it's handled."]
+          : []),
+      ],
+      ...(photo === undefined ? {} : { photo }),
+    };
+  };
+
+  return {
+    page: async (link: OpenLink, now: Date): Promise<LinkPage> => {
+      if (link.visitId === null) return UNKNOWN_LINK;
+      const visit = await linkVisit(db, link.visitId);
+      if (visit === null) return UNKNOWN_LINK;
+      if (visit.claimedByPersonId !== null) {
+        return claimedPage(link, visit, now, false);
+      }
+      const photo = await photoOf(visit, now);
+      return {
+        title: arrivedTitle(visit),
+        paragraphs: [
+          arrivedAt(visit),
+          `Claim ${thisOne(visit)} to let anyone else who was told know you're looking after ${them(visit)}.`,
+        ],
+        ...(photo === undefined ? {} : { photo }),
+        form: { submit: `Claim ${thisOne(visit)}` },
+      };
+    },
+
+    act: async (
+      link: OpenLink,
+      _form: unknown,
+      now: Date,
+    ): Promise<LinkPage> => {
+      const { visitId } = link;
+      if (visitId === null) return UNKNOWN_LINK;
+      const result = await db.$transaction(async (tx) => {
+        const { toEmail } = await tx.notification.findUniqueOrThrow({
+          where: { id: link.notificationId },
+          select: { toEmail: true },
+        });
+        const claim = await claimVisit(tx, {
+          visitId,
+          personId: link.personId,
+          actor: toEmail,
+          via: "HOST_LINK",
+          now,
+        });
+        // Claim works once (D99).
+        if (claim.outcome === "claimed") {
+          await tx.hostLink.updateMany({
+            where: { id: link.id, usedAt: null },
+            data: { usedAt: now },
+          });
+        }
+        return claim;
+      });
+      if (result.outcome === "noVisit") return UNKNOWN_LINK;
+      if (result.outcome === "signedOut") return VISIT_ENDED;
+      if (result.outcome === "claimed") onNotificationsQueued();
+      const visit = await linkVisit(db, visitId);
+      if (visit === null) return UNKNOWN_LINK;
+      return claimedPage(link, visit, now, result.outcome === "claimed");
+    },
+  };
+}
+
+export function hostLinkActions(deps: LinkActionDependencies): LinkActions {
+  return { CLAIM: claimAction(deps) };
+}

@@ -1,4 +1,5 @@
 import {
+  VisitClaim,
   VisitDetail,
   VisitList,
   VisitSignOut,
@@ -11,13 +12,23 @@ import { staffOf } from "../identity.js";
 import { parseBody } from "../parse-body.js";
 import { sendValid } from "../respond.js";
 import { visitAccess } from "../visit-access.js";
-import { getVisit, listVisits, signOutVisit, visitPhoto } from "../visits.js";
+import {
+  claimVisitFromDashboard,
+  getVisit,
+  listVisits,
+  signOutVisit,
+  visitPhoto,
+} from "../visits.js";
 import { NO_VISIT, pathId } from "./path-id.js";
 
 // Visits (brief 3, F3), for any staff member, each limited to what they
 // may see (D69). The query string is read through its schema as a body
 // would be. Every response, the photo included, is no-store.
-export function visitRoutes(db: Database, filesDir: string): Router {
+export function visitRoutes(
+  db: Database,
+  filesDir: string,
+  onNotificationsQueued: () => void = () => undefined,
+): Router {
   const router = Router();
 
   router.get("/visits", async (req, res) => {
@@ -52,6 +63,17 @@ export function visitRoutes(db: Database, filesDir: string): Router {
       VisitSignOut,
       await signOutVisit(db, access, id, staff.email),
     );
+  });
+
+  // Claiming a visit (brief 4, D3). The CSRF check in front of /api covers
+  // it.
+  router.post("/visits/:id/claim", async (req, res) => {
+    const id = pathId(req, NO_VISIT);
+    const staff = staffOf(res);
+    const access = await visitAccess(db, staff);
+    const claim = await claimVisitFromDashboard(db, access, id, staff.email);
+    if (!claim.alreadyClaimed) onNotificationsQueued();
+    sendValid(res, VisitClaim, claim);
   });
 
   return router;

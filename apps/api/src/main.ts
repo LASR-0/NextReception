@@ -29,6 +29,7 @@ import { RateLimiter } from "./rate-limit.js";
 import { apiRoutes } from "./routes/index.js";
 import { kioskRoutes } from "./routes/kiosk.js";
 import { linkRoutes } from "./routes/links.js";
+import { hostLinkActions } from "./link-actions.js";
 import { seedSettings } from "./settings.js";
 
 // Before the logger exists, so problems go to stderr as plain text.
@@ -115,7 +116,13 @@ const outbox =
 
 const server = createApp(config, {
   logger,
-  api: apiRoutes({ branding, db, filesDir: config.filesDir, hrtSync }),
+  api: apiRoutes({
+    branding,
+    db,
+    filesDir: config.filesDir,
+    hrtSync,
+    onNotificationsQueued: () => outbox?.wake(),
+  }),
   kiosk: kioskRoutes({
     branding,
     db,
@@ -138,6 +145,11 @@ const server = createApp(config, {
     db,
     organisationName: config.organisationName,
     logger,
+    actions: hostLinkActions({
+      db,
+      filesDir: config.filesDir,
+      onNotificationsQueued: () => outbox?.wake(),
+    }),
   }),
   isHealthy: () => databaseAnswers(db),
   onServerError: serverErrors.record,

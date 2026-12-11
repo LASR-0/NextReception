@@ -46,6 +46,8 @@ export const AUDIT_ACTIONS = [
   // Visits (brief 3, F4): a sign-out from the dashboard, by a staff member.
   // Never the visitor's name or anything they typed.
   "visit.signed_out",
+  // Brief 4, D3: a claim, by link or from the dashboard, by the person.
+  "visit.claimed",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

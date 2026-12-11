@@ -76,6 +76,13 @@ const visitFields = {
     .string()
     .nullable()
     .describe("A staff member's email, or the kiosk iPad's name"),
+  claimedByName: z
+    .string()
+    .nullable()
+    .describe(
+      "Who claimed the visit, as HRT names them; null until someone does (brief 4, D96)",
+    ),
+  claimedAt: z.iso.datetime().nullable(),
   hasPhoto: z
     .boolean()
     .describe("Whether GET /api/visits/{id}/photo has a photo to give"),
@@ -139,3 +146,14 @@ export const VisitSignOut = z
   })
   .meta({ id: "VisitSignOut" });
 export type VisitSignOut = z.infer<typeof VisitSignOut>;
+
+// POST /api/visits/{id}/claim (brief 4, D3): the visit as it is after, and
+// whether it was already claimed, by the caller or someone else
+// (visit.claimedByName says who), when nothing changed.
+export const VisitClaim = z
+  .object({
+    alreadyClaimed: z.boolean(),
+    visit: VisitDetail,
+  })
+  .meta({ id: "VisitClaim" });
+export type VisitClaim = z.infer<typeof VisitClaim>;
