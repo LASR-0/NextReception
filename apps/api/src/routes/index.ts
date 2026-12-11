@@ -10,6 +10,7 @@ import { kioskConfigRoutes } from "./kiosk-config.js";
 import { meRoutes } from "./me.js";
 import { organisationRoutes } from "./organisation.js";
 import { peopleRoutes } from "./people.js";
+import { routingWarningRoutes } from "./routing-warnings.js";
 import { settingsRoutes } from "./settings.js";
 import { siteRoutes } from "./sites.js";
 import { visitRoutes } from "./visits.js";
@@ -40,6 +41,7 @@ export function apiRoutes({
   router.use(kioskConfigRoutes(db, branding));
   router.use(deviceRoutes(db));
   router.use(settingsRoutes(db));
+  router.use(routingWarningRoutes(db));
   router.use(visitRoutes(db, filesDir));
   return router;
 }

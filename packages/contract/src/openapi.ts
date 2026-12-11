@@ -51,6 +51,7 @@ import {
   KioskSignOutRequest,
   KioskSignedInList,
 } from "./schemas/sign-out.js";
+import { RoutingWarnings } from "./schemas/routing-warnings.js";
 import { Settings, UpdateSettingsRequest } from "./schemas/settings.js";
 import {
   VisitDetail,
@@ -744,6 +745,20 @@ export function buildOpenApiDocument(): OpenApiDocument {
         description: "The body isn't valid (see details)",
         content: json(ErrorResponse),
       },
+      ...adminOnly,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/routing-warnings",
+    operationId: "getRoutingWarnings",
+    summary: "Where emails would reach nobody now",
+    description:
+      "Backup loops, people who can't be told with nobody down their chain, and the published buttons and kiosk departments that could reach nobody, from HRT's people, today's away periods and each site's published setup (brief 4, D88).",
+    responses: {
+      200: { description: "The warnings", content: json(RoutingWarnings) },
       ...adminOnly,
       ...errorResponses,
     },

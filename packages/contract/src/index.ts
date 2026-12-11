@@ -87,6 +87,13 @@ export {
   PersonSummary,
 } from "./schemas/person.js";
 export {
+  BackupLoop,
+  ButtonRoutingWarning,
+  DepartmentRoutingWarning,
+  RoutingDeadEnd,
+  RoutingWarnings,
+} from "./schemas/routing-warnings.js";
+export {
   CreateSiteRequest,
   Site,
   SITE_TEXT_LIMITS,

@@ -2277,6 +2277,131 @@
         },
         "additionalProperties": false
       },
+      "RoutingWarnings": {
+        "type": "object",
+        "properties": {
+          "loops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupLoop"
+            },
+            "description": "Backup chains that come back round to where they started"
+          },
+          "deadEnds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutingDeadEnd"
+            },
+            "description": "People who can't be told now and whose backup chain reaches nobody"
+          },
+          "buttons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ButtonRoutingWarning"
+            },
+            "description": "Published buttons that could reach nobody now"
+          },
+          "departments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DepartmentRoutingWarning"
+            },
+            "description": "Departments on a kiosk whose managers at the site can't be told now, even down their chains; a visitor who picks one goes to the button's fallback group"
+          }
+        },
+        "required": [
+          "loops",
+          "deadEnds",
+          "buttons",
+          "departments"
+        ]
+      },
+      "BackupLoop": {
+        "type": "object",
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonSummary"
+            },
+            "description": "Each person's backup is the next one's, and the last one's is the first"
+          }
+        },
+        "required": [
+          "people"
+        ]
+      },
+      "RoutingDeadEnd": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why they can't be told now: away, no longer active in HRT, or no email address"
+          }
+        },
+        "required": [
+          "person",
+          "reason"
+        ]
+      },
+      "ButtonRoutingWarning": {
+        "type": "object",
+        "properties": {
+          "siteId": {
+            "type": "integer"
+          },
+          "siteName": {
+            "type": "string"
+          },
+          "buttonId": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string",
+            "enum": [
+              "REACHES_NOBODY",
+              "FALLBACK_REACHES_NOBODY"
+            ],
+            "description": "REACHES_NOBODY: the button's own people (a notify button, or a delivery to dispatch) can't be told now, nor its fallback group. FALLBACK_REACHES_NOBODY: nobody in its fallback group can be told now (it may have none), so a host who can't be reached means nobody is told"
+          }
+        },
+        "required": [
+          "siteId",
+          "siteName",
+          "buttonId",
+          "label",
+          "problem"
+        ]
+      },
+      "DepartmentRoutingWarning": {
+        "type": "object",
+        "properties": {
+          "siteId": {
+            "type": "integer"
+          },
+          "siteName": {
+            "type": "string"
+          },
+          "departmentId": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "siteId",
+          "siteName",
+          "departmentId",
+          "name"
+        ]
+      },
       "DeviceList": {
         "type": "object",
         "properties": {
@@ -5720,6 +5845,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routing-warnings": {
+      "get": {
+        "operationId": "getRoutingWarnings",
+        "summary": "Where emails would reach nobody now",
+        "description": "Backup loops, people who can't be told with nobody down their chain, and the published buttons and kiosk departments that could reach nobody, from HRT's people, today's away periods and each site's published setup (brief 4, D88).",
+        "responses": {
+          "200": {
+            "description": "The warnings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingWarnings"
                 }
               }
             }
