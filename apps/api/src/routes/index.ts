@@ -3,6 +3,7 @@ import type { Branding } from "../branding.js";
 import type { Database } from "../db.js";
 import type { SyncRunner } from "../hrt/runner.js";
 import { awayRoutes } from "./away.js";
+import { backupRoutes } from "./backup.js";
 import { buttonRoutes } from "./buttons.js";
 import { departmentRoutes } from "./departments.js";
 import { deviceRoutes } from "./devices.js";
@@ -40,6 +41,7 @@ export function apiRoutes({
   const router = Router();
   router.use(meRoutes());
   router.use(awayRoutes(db, now));
+  router.use(backupRoutes(db));
   router.use(organisationRoutes(branding));
   router.use(hrtSyncRoutes(hrtSync));
   router.use(siteRoutes(db));

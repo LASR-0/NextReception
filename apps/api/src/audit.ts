@@ -53,6 +53,9 @@ export const AUDIT_ACTIONS = [
   // Brief 4, G1: away periods, set or ended, by the person or an admin.
   "person.away_set",
   "person.away_ended",
+  // Brief 4, G2: backups, set or removed, by the person or an admin.
+  "person.backup_set",
+  "person.backup_removed",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

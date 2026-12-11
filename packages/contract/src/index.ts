@@ -7,6 +7,7 @@ export {
   AwayStatus,
   SetAwayRequest,
 } from "./schemas/away.js";
+export { BackupStatus, SetBackupRequest } from "./schemas/backup.js";
 export {
   Button,
   BUTTON_LIST_LIMITS,

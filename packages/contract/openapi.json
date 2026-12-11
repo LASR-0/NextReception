@@ -2408,6 +2408,47 @@
         ],
         "additionalProperties": false
       },
+      "BackupStatus": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "integer"
+          },
+          "backupPersonId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Their backup; null for none"
+          },
+          "backupName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The backup's name, as HRT has it"
+          }
+        },
+        "required": [
+          "personId",
+          "backupPersonId",
+          "backupName"
+        ]
+      },
+      "SetBackupRequest": {
+        "type": "object",
+        "properties": {
+          "backupPersonId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "An active person, not themselves, whose chain doesn't lead back"
+          }
+        },
+        "required": [
+          "backupPersonId"
+        ],
+        "additionalProperties": false
+      },
       "RoutingWarnings": {
         "type": "object",
         "properties": {
@@ -6545,6 +6586,401 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AwayStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active person has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/backup": {
+      "get": {
+        "operationId": "getMyBackup",
+        "summary": "A backup: your own",
+        "description": "Who is told in the person's place when they can't be (away, inactive in HRT, no address), and so on down the chain (brief 4, G2; D88).",
+        "responses": {
+          "200": {
+            "description": "The backup, if any",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your email doesn't match anyone active in HRT, or a change isn't from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setMyBackup",
+        "summary": "Set a backup: your own",
+        "description": "An active person, not themselves, whose own chain doesn't lead back to them. Recorded with an audit event.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBackupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No active person has the backup's id (rule backup_not_found), it's themselves (backup_is_self), or it would make a loop (backup_loop)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your email doesn't match anyone active in HRT, or a change isn't from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeMyBackup",
+        "summary": "Remove a backup: your own",
+        "description": "With none, nothing changes. Recorded with an audit event when there was one.",
+        "responses": {
+          "200": {
+            "description": "Removed, or there was none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your email doesn't match anyone active in HRT, or a change isn't from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/{id}/backup": {
+      "get": {
+        "operationId": "getPersonBackup",
+        "summary": "A backup: anyone's, for admins",
+        "description": "Who is told in the person's place when they can't be (away, inactive in HRT, no address), and so on down the chain (brief 4, G2; D88).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The person's id"
+            },
+            "required": true,
+            "description": "The person's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The backup, if any",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active person has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setPersonBackup",
+        "summary": "Set a backup: anyone's, for admins",
+        "description": "An active person, not themselves, whose own chain doesn't lead back to them. Recorded with an audit event.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The person's id"
+            },
+            "required": true,
+            "description": "The person's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBackupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No active person has the backup's id (rule backup_not_found), it's themselves (backup_is_self), or it would make a loop (backup_loop)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active person has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removePersonBackup",
+        "summary": "Remove a backup: anyone's, for admins",
+        "description": "With none, nothing changes. Recorded with an audit event when there was one.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The person's id"
+            },
+            "required": true,
+            "description": "The person's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed, or there was none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
                 }
               }
             }

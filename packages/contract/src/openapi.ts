@@ -52,6 +52,7 @@ import {
   KioskSignedInList,
 } from "./schemas/sign-out.js";
 import { AwayStatus, SetAwayRequest } from "./schemas/away.js";
+import { BackupStatus, SetBackupRequest } from "./schemas/backup.js";
 import { RoutingWarnings } from "./schemas/routing-warnings.js";
 import { Settings, UpdateSettingsRequest } from "./schemas/settings.js";
 import {
@@ -902,6 +903,91 @@ export function buildOpenApiDocument(): OpenApiDocument {
         200: {
           description: "Ended, or there was none",
           content: json(AwayStatus),
+        },
+        ...forbidden,
+        ...errorResponses,
+      },
+    });
+  }
+
+  const backupPaths = [
+    { path: "/api/me/backup", who: "your own", id: "My", params: undefined },
+    {
+      path: "/api/people/{id}/backup",
+      who: "anyone's, for admins",
+      id: "Person",
+      params: z.object({
+        id: z.number().int().positive().describe("The person's id"),
+      }),
+    },
+  ] as const;
+  for (const { path, who, id, params } of backupPaths) {
+    const request = params === undefined ? {} : { params };
+    const forbidden = {
+      403: {
+        description:
+          params === undefined
+            ? "Your email doesn't match anyone active in HRT, or a change isn't from the dashboard's own pages"
+            : "Not an admin, or not from the dashboard's own pages",
+        content: json(ErrorResponse),
+      },
+      ...(params === undefined
+        ? {}
+        : {
+            404: {
+              description: "No active person has that id",
+              content: json(ErrorResponse),
+            },
+          }),
+    };
+    registry.registerPath({
+      method: "get",
+      path,
+      operationId: `get${id}Backup`,
+      summary: `A backup: ${who}`,
+      description:
+        "Who is told in the person's place when they can't be (away, inactive in HRT, no address), and so on down the chain (brief 4, G2; D88).",
+      request,
+      responses: {
+        200: { description: "The backup, if any", content: json(BackupStatus) },
+        ...forbidden,
+        ...errorResponses,
+      },
+    });
+    registry.registerPath({
+      method: "put",
+      path,
+      operationId: `set${id}Backup`,
+      summary: `Set a backup: ${who}`,
+      description:
+        "An active person, not themselves, whose own chain doesn't lead back to them. Recorded with an audit event.",
+      request: {
+        ...request,
+        body: { content: json(SetBackupRequest), required: true },
+      },
+      responses: {
+        200: { description: "Set", content: json(BackupStatus) },
+        400: {
+          description:
+            "No active person has the backup's id (rule backup_not_found), it's themselves (backup_is_self), or it would make a loop (backup_loop)",
+          content: json(ErrorResponse),
+        },
+        ...forbidden,
+        ...errorResponses,
+      },
+    });
+    registry.registerPath({
+      method: "delete",
+      path,
+      operationId: `remove${id}Backup`,
+      summary: `Remove a backup: ${who}`,
+      description:
+        "With none, nothing changes. Recorded with an audit event when there was one.",
+      request,
+      responses: {
+        200: {
+          description: "Removed, or there was none",
+          content: json(BackupStatus),
         },
         ...forbidden,
         ...errorResponses,
