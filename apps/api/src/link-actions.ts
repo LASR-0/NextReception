@@ -1,9 +1,12 @@
+import { AWAY_DAYS_AHEAD, isCalendarDate } from "@nextreception/contract";
 import { recordAudit } from "./audit.js";
+import { addDays, awayStatus, setAway, todayFor } from "./away.js";
 import { claimVisit } from "./claims.js";
 import type { Database, DatabaseClient } from "./db.js";
 import { type LinkPage, UNKNOWN_LINK, VISIT_ENDED } from "./link-pages.js";
 import { siteTime } from "./notification-emails.js";
 import { PHOTO_MIME_TYPE, keptPhoto } from "./photos.js";
+import { followChain, loadRoutingDirectory } from "./routing.js";
 import { setVisitWindow } from "./visit-window.js";
 import type { LinkActions, OpenLink } from "./routes/links.js";
 
@@ -337,10 +340,133 @@ function setWindowAction({ db }: LinkActionDependencies) {
   };
 }
 
+// A day as people read it: "Friday 12 December".
+const dayName = (day: string) =>
+  new Intl.DateTimeFormat("en-AU", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${day}T00:00:00Z`));
+
+// Who gets someone's emails while they're away: the first person down
+// their backup chain who can be told today (D88), or nobody.
+async function coverFor(
+  client: DatabaseClient,
+  personId: number,
+  now: Date,
+): Promise<string> {
+  const directory = await loadRoutingDirectory(client, now);
+  const backupId = directory.people.get(personId)?.backupPersonId ?? null;
+  const reached = backupId === null ? null : followChain(directory, backupId);
+  if (reached === null || reached.person.id === personId) {
+    return "You have no backup who can take them, so each button's fallback group is told instead.";
+  }
+  return reached.passed.length === 0
+    ? `They go to your backup, ${reached.person.name}.`
+    : `They go to ${reached.person.name}, down your backup chain.`;
+}
+
+// I'm away (G1; D91): from today to the last day picked, up to 90 days
+// ahead, replacing any other. The page says who gets their emails
+// meanwhile. It works once.
+function markAwayAction({ db }: LinkActionDependencies) {
+  const formPage = async (
+    link: OpenLink,
+    today: string,
+    now: Date,
+    entered: string | null,
+    error?: string,
+  ): Promise<LinkPage> => {
+    const { away } = await awayStatus(db, link.personId, today);
+    return {
+      ...(error === undefined ? {} : { status: 400, error }),
+      title:
+        away === null
+          ? "Are you away?"
+          : `You're away until ${dayName(away.lastDay)}`,
+      paragraphs: [
+        "While you're away, emails about your visitors go to someone else.",
+        await coverFor(db, link.personId, now),
+        "Pick your last day away. It starts today and ends on its own.",
+      ],
+      form: {
+        fields: [
+          {
+            kind: "date",
+            name: "lastDay",
+            label: "Last day away",
+            value: entered ?? away?.lastDay ?? today,
+            min: today,
+            max: addDays(today, AWAY_DAYS_AHEAD),
+          },
+        ],
+        submit: "I'm away",
+      },
+    };
+  };
+
+  return {
+    page: async (link: OpenLink, now: Date): Promise<LinkPage> => {
+      const today = await todayFor(db, link.personId, now);
+      if (today === null) return UNKNOWN_LINK;
+      return formPage(link, today, now, null);
+    },
+
+    act: async (
+      link: OpenLink,
+      form: Record<string, string>,
+      now: Date,
+    ): Promise<LinkPage> => {
+      const today = await todayFor(db, link.personId, now);
+      if (today === null) return UNKNOWN_LINK;
+      const lastDay = (form.lastDay ?? "").trim();
+      if (!isCalendarDate(lastDay)) {
+        return formPage(
+          link,
+          today,
+          now,
+          lastDay,
+          "Pick a date, like 2026-12-14.",
+        );
+      }
+      const result = await db.$transaction(async (tx) => {
+        const set = await setAway(tx, {
+          personId: link.personId,
+          firstDay: today,
+          lastDay,
+          setVia: "EMAIL_LINK",
+          setBy: await linkHolder(tx, link),
+          now,
+        });
+        if (set.ok) {
+          await tx.hostLink.updateMany({
+            where: { id: link.id, usedAt: null },
+            data: { usedAt: now },
+          });
+        }
+        return set;
+      });
+      if (!result.ok) {
+        if (result.problem === null) return UNKNOWN_LINK;
+        return formPage(link, today, now, lastDay, result.problem.message);
+      }
+      return {
+        title: `You're away until ${dayName(lastDay)}`,
+        paragraphs: [
+          await coverFor(db, link.personId, now),
+          "It ends on its own. To come back sooner, end it in the dashboard.",
+        ],
+      };
+    },
+  };
+}
+
 export function hostLinkActions(deps: LinkActionDependencies): LinkActions {
   return {
     CLAIM: claimAction(deps),
     SIGN_OUT: signOutAction(deps),
     SET_WINDOW: setWindowAction(deps),
+    MARK_AWAY: markAwayAction(deps),
   };
 }

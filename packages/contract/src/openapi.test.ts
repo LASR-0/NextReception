@@ -13,6 +13,7 @@ describe("the OpenAPI document", () => {
   test("names each schema as a component", () => {
     expect(Object.keys(doc.components?.schemas ?? {}).sort()).toEqual([
       "AddDeviceRequest",
+      "AwayStatus",
       "BackupLoop",
       "Button",
       "ButtonField",
@@ -106,6 +107,7 @@ describe("the OpenAPI document", () => {
       "RoutingDeadEnd",
       "RoutingWarnings",
       "SaveButtonRequest",
+      "SetAwayRequest",
       "Settings",
       "Site",
       "SiteDepartment",

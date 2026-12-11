@@ -196,7 +196,7 @@ async function visitFor({
 }: {
   buttonType?: "CHECK_IN" | "DELIVERY";
   status?: "SIGNED_IN" | "SIGNED_OUT" | "DELIVERED";
-  action?: "CLAIM" | "SIGN_OUT" | "SET_WINDOW";
+  action?: "CLAIM" | "SIGN_OUT" | "SET_WINDOW" | "MARK_AWAY";
 } = {}) {
   nextKey += 1;
   const visit = await db.visit.create({
@@ -234,7 +234,7 @@ async function visitFor({
         tokenHash,
         notificationId: notification.id,
         personId: person(first),
-        visitId: visit.id,
+        visitId: action === "MARK_AWAY" ? null : visit.id,
         action,
         expiresAt: new Date("2099-01-01T00:00:00Z"),
       },
@@ -249,13 +249,25 @@ async function visitFor({
 }
 
 const viaCaddy = { "X-Proxy-Secret": config.proxySecret };
+// Each link request from its own address, so the links' rate limit (per
+// address) never comes into it here.
+let nextClient = 0;
+const fromNewClient = () => {
+  nextClient += 1;
+  return {
+    "X-Forwarded-For": `10.${String(Math.floor(nextClient / 250))}.0.${String(nextClient % 250)}`,
+  };
+};
 const openLink = (token: string) =>
-  fetch(`${base}/links/${token}`, { headers: viaCaddy });
+  fetch(`${base}/links/${token}`, {
+    headers: { ...viaCaddy, ...fromNewClient() },
+  });
 const pressLink = (token: string, body = "") =>
   fetch(`${base}/links/${token}`, {
     method: "POST",
     headers: {
       ...viaCaddy,
+      ...fromNewClient(),
       "Content-Type": "application/x-www-form-urlencoded",
     },
     body,
@@ -663,5 +675,62 @@ describe("when they'll leave (F1)", () => {
       ErrorResponse.parse(await deliveryResponse.json()).error.details?.[0]
         ?.rule,
     ).toBe("delivery_not_signed_in");
+  });
+});
+
+describe("I'm away by link (G1)", () => {
+  test("the page says who gets your emails, asks the last day, and changes nothing", async () => {
+    await db.person.update({
+      where: { id: person("Sam") },
+      data: { backupPersonId: person("Bea") },
+    });
+    const visit = await visitFor({ action: "MARK_AWAY" });
+    const html = await (await openLink(visit.sam)).text();
+    expect(html).toContain("<h1>Are you away?</h1>");
+    expect(html).toContain("They go to your backup, Bea Example.");
+    expect(html).toContain(
+      'name="lastDay" type="date" value="2026-12-11" min="2026-12-11" max="2027-03-11"',
+    );
+    expect(html).toContain("I&#39;m away</button>");
+    // Bea has no backup.
+    expect(await (await openLink(visit.bea)).text()).toContain(
+      "You have no backup who can take them",
+    );
+    expect(await db.awayPeriod.count()).toBe(0);
+  });
+
+  test("its button sets you away from today, once", async () => {
+    const visit = await visitFor({ action: "MARK_AWAY" });
+    const response = await pressLink(visit.sam, "lastDay=2026-12-12");
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("You&#39;re away until Saturday 12 December");
+    expect(html).toContain("They go to your backup, Bea Example.");
+    expect(
+      await db.awayPeriod.findUniqueOrThrow({
+        where: { personId: person("Sam") },
+        select: { firstDay: true, lastDay: true, setVia: true, setBy: true },
+      }),
+    ).toEqual({
+      firstDay: "2026-12-11",
+      lastDay: "2026-12-12",
+      setVia: "EMAIL_LINK",
+      setBy: "sam@example.org",
+    });
+    expect(await usedAt(visit.sam)).not.toBeNull();
+    expect((await openLink(visit.sam)).status).toBe(410);
+    await db.awayPeriod.deleteMany();
+  });
+
+  test("a day too far ahead, or not a day, is refused on the page", async () => {
+    const visit = await visitFor({ action: "MARK_AWAY" });
+    const far = await pressLink(visit.sam, "lastDay=2027-06-01");
+    expect(far.status).toBe(400);
+    expect(await far.text()).toContain("at most 90 days from today");
+    const bad = await pressLink(visit.sam, "lastDay=soon");
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain("Pick a date");
+    expect(await usedAt(visit.sam)).toBeNull();
+    expect(await db.awayPeriod.count()).toBe(0);
   });
 });

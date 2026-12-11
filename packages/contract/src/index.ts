@@ -2,6 +2,12 @@
 // them, the dashboard imports their types, and openapi.json is generated
 // from them for the Swift kiosk client.
 export {
+  AWAY_DAYS_AHEAD,
+  AwayPeriod,
+  AwayStatus,
+  SetAwayRequest,
+} from "./schemas/away.js";
+export {
   Button,
   BUTTON_LIST_LIMITS,
   BUTTON_TEXT_LIMITS,
@@ -134,6 +140,7 @@ export {
   KioskYesNoAnswer,
   SIGN_IN_ANSWERS_MAX,
   SIGN_IN_BODY_LIMIT_BYTES,
+  isCalendarDate,
 } from "./schemas/sign-in.js";
 export {
   SETTING_LIMITS,

@@ -2339,6 +2339,75 @@
         },
         "additionalProperties": false
       },
+      "AwayStatus": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "integer"
+          },
+          "away": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "firstDay": {
+                "type": "string",
+                "description": "The first day away, YYYY-MM-DD"
+              },
+              "lastDay": {
+                "type": "string",
+                "description": "The last day away, YYYY-MM-DD"
+              },
+              "setVia": {
+                "type": "string",
+                "enum": [
+                  "DASHBOARD",
+                  "EMAIL_LINK"
+                ],
+                "description": "From the dashboard, or an email's I'm away link"
+              },
+              "setBy": {
+                "type": "string",
+                "description": "The email of whoever set it"
+              }
+            },
+            "required": [
+              "firstDay",
+              "lastDay",
+              "setVia",
+              "setBy"
+            ],
+            "description": "Today's or a coming away period; null when there's none, or it has ended"
+          }
+        },
+        "required": [
+          "personId",
+          "away"
+        ]
+      },
+      "SetAwayRequest": {
+        "type": "object",
+        "properties": {
+          "firstDay": {
+            "type": "string",
+            "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})$",
+            "example": "2026-12-14",
+            "description": "The first day away, YYYY-MM-DD in the person's site's zone: today or later"
+          },
+          "lastDay": {
+            "type": "string",
+            "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})$",
+            "example": "2026-12-14",
+            "description": "The last day away: on or after the first, and at most 90 days from today"
+          }
+        },
+        "required": [
+          "firstDay",
+          "lastDay"
+        ],
+        "additionalProperties": false
+      },
       "RoutingWarnings": {
         "type": "object",
         "properties": {
@@ -6107,6 +6176,401 @@
           },
           "403": {
             "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/away": {
+      "get": {
+        "operationId": "getMyAway",
+        "summary": "An away period: your own",
+        "description": "Today's or a coming away period (brief 4, D91), or none. One that has ended isn't given.",
+        "responses": {
+          "200": {
+            "description": "The away period, if any",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwayStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your email doesn't match anyone active in HRT, or a change isn't from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setMyAway",
+        "summary": "Set an away period: your own",
+        "description": "Whole days, first to last inclusive, in the person's site's zone, from today up to 90 days ahead; it replaces any other. While away, their emails go down their backup chain (D88, D91). Recorded with an audit event.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAwayRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwayStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A date isn't YYYY-MM-DD (rule calendar_date), the first day has passed (away_in_past), the last is before the first (last_before_first), or the last is more than 90 days ahead (too_far_ahead)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your email doesn't match anyone active in HRT, or a change isn't from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endMyAway",
+        "summary": "End an away period now: your own",
+        "description": "Ends it, or a coming one, at once; with none, nothing changes. Recorded with an audit event when there was one.",
+        "responses": {
+          "200": {
+            "description": "Ended, or there was none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwayStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your email doesn't match anyone active in HRT, or a change isn't from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/{id}/away": {
+      "get": {
+        "operationId": "getPersonAway",
+        "summary": "An away period: anyone's, for admins",
+        "description": "Today's or a coming away period (brief 4, D91), or none. One that has ended isn't given.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The person's id"
+            },
+            "required": true,
+            "description": "The person's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The away period, if any",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwayStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active person has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setPersonAway",
+        "summary": "Set an away period: anyone's, for admins",
+        "description": "Whole days, first to last inclusive, in the person's site's zone, from today up to 90 days ahead; it replaces any other. While away, their emails go down their backup chain (D88, D91). Recorded with an audit event.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The person's id"
+            },
+            "required": true,
+            "description": "The person's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAwayRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwayStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A date isn't YYYY-MM-DD (rule calendar_date), the first day has passed (away_in_past), the last is before the first (last_before_first), or the last is more than 90 days ahead (too_far_ahead)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active person has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endPersonAway",
+        "summary": "End an away period now: anyone's, for admins",
+        "description": "Ends it, or a coming one, at once; with none, nothing changes. Recorded with an audit event when there was one.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The person's id"
+            },
+            "required": true,
+            "description": "The person's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ended, or there was none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwayStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active person has that id",
             "content": {
               "application/json": {
                 "schema": {

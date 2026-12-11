@@ -50,6 +50,9 @@ export const AUDIT_ACTIONS = [
   "visit.claimed",
   // Brief 4, F1: when a visitor will leave, by link or from the dashboard.
   "visit.window_set",
+  // Brief 4, G1: away periods, set or ended, by the person or an admin.
+  "person.away_set",
+  "person.away_ended",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

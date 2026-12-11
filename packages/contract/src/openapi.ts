@@ -51,6 +51,7 @@ import {
   KioskSignOutRequest,
   KioskSignedInList,
 } from "./schemas/sign-out.js";
+import { AwayStatus, SetAwayRequest } from "./schemas/away.js";
 import { RoutingWarnings } from "./schemas/routing-warnings.js";
 import { Settings, UpdateSettingsRequest } from "./schemas/settings.js";
 import {
@@ -814,6 +815,99 @@ export function buildOpenApiDocument(): OpenApiDocument {
       ...errorResponses,
     },
   });
+
+  const awayErrors = {
+    400: {
+      description:
+        "A date isn't YYYY-MM-DD (rule calendar_date), the first day has passed (away_in_past), the last is before the first (last_before_first), or the last is more than 90 days ahead (too_far_ahead)",
+      content: json(ErrorResponse),
+    },
+  };
+  const awayPaths = [
+    {
+      path: "/api/me/away",
+      who: "your own",
+      params: undefined,
+      forbidden: {
+        403: {
+          description:
+            "Your email doesn't match anyone active in HRT, or a change isn't from the dashboard's own pages",
+          content: json(ErrorResponse),
+        },
+      },
+      id: "My",
+    },
+    {
+      path: "/api/people/{id}/away",
+      who: "anyone's, for admins",
+      params: z.object({
+        id: z.number().int().positive().describe("The person's id"),
+      }),
+      forbidden: {
+        ...adminOnly,
+        404: {
+          description: "No active person has that id",
+          content: json(ErrorResponse),
+        },
+      },
+      id: "Person",
+    },
+  ] as const;
+  for (const { path, who, params, forbidden, id } of awayPaths) {
+    const request = params === undefined ? {} : { params };
+    registry.registerPath({
+      method: "get",
+      path,
+      operationId: `get${id}Away`,
+      summary: `An away period: ${who}`,
+      description:
+        "Today's or a coming away period (brief 4, D91), or none. One that has ended isn't given.",
+      request,
+      responses: {
+        200: {
+          description: "The away period, if any",
+          content: json(AwayStatus),
+        },
+        ...forbidden,
+        ...errorResponses,
+      },
+    });
+    registry.registerPath({
+      method: "put",
+      path,
+      operationId: `set${id}Away`,
+      summary: `Set an away period: ${who}`,
+      description:
+        "Whole days, first to last inclusive, in the person's site's zone, from today up to 90 days ahead; it replaces any other. While away, their emails go down their backup chain (D88, D91). Recorded with an audit event.",
+      request: {
+        ...request,
+        body: { content: json(SetAwayRequest), required: true },
+      },
+      responses: {
+        200: { description: "Set", content: json(AwayStatus) },
+        ...awayErrors,
+        ...forbidden,
+        ...errorResponses,
+      },
+    });
+    registry.registerPath({
+      method: "delete",
+      path,
+      operationId: `end${id}Away`,
+      summary: `End an away period now: ${who}`,
+      description:
+        "Ends it, or a coming one, at once; with none, nothing changes. Recorded with an audit event when there was one.",
+      request,
+      responses: {
+        200: {
+          description: "Ended, or there was none",
+          content: json(AwayStatus),
+        },
+        ...forbidden,
+        ...errorResponses,
+      },
+    });
+  }
 
   registry.registerPath({
     method: "get",
