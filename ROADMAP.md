@@ -8,7 +8,7 @@ Last updated: 11 Dec 2026
 
 ## Now
 
-- **Brief:** 5, dashboard pages from the screen designs, with the live updates stream (D101): being drafted with Luke (`handover/briefs/05-...`, local), 11 Dec.
+- **Brief:** 5, dashboard pages from the screen designs, with the live updates stream (D101): first draft written 11 Dec (`handover/briefs/05-dashboard-pages-live-updates.md`, local): nine work packages, seven leads, twelve decisions open for Luke in its section 8 (from D105).
 - **Step:** brief 4 is done locally: its commit map (A to I), all its leads (1 to 8; 5 dropped by D94) and every acceptance point's test. Its work went straight to `main`, as every brief's has, so it has no pull request (Luke, 11 Dec). Left for the server: brief 4's on-server checks once deployed, and the earlier "Chosen, for Luke to confirm" points in the 11 Dec log (A1 to G3). Brief 3's: every acceptance point has its test; the on-server ones wait for deployment; lead 4 done for the pilot site, the second site waits for the pilot.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed). Lead 5 settled by D84: those departments stay hidden until HRT names a manager.
 
