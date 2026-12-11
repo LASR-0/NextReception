@@ -9,6 +9,10 @@ export {
 } from "./schemas/away.js";
 export { BackupStatus, SetBackupRequest } from "./schemas/backup.js";
 export {
+  PersonEmail,
+  SetEmailOverrideRequest,
+} from "./schemas/person-email.js";
+export {
   Button,
   BUTTON_LIST_LIMITS,
   BUTTON_TEXT_LIMITS,

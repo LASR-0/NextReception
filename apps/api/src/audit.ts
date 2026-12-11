@@ -56,6 +56,9 @@ export const AUDIT_ACTIONS = [
   // Brief 4, G2: backups, set or removed, by the person or an admin.
   "person.backup_set",
   "person.backup_removed",
+  // Brief 4, G3: an email override, set or cleared, by an admin.
+  "person.email_override_set",
+  "person.email_override_cleared",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

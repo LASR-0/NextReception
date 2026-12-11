@@ -12,6 +12,7 @@ import { kioskConfigRoutes } from "./kiosk-config.js";
 import { meRoutes } from "./me.js";
 import { organisationRoutes } from "./organisation.js";
 import { peopleRoutes } from "./people.js";
+import { personEmailRoutes } from "./person-email.js";
 import { routingWarningRoutes } from "./routing-warnings.js";
 import { settingsRoutes } from "./settings.js";
 import { siteRoutes } from "./sites.js";
@@ -42,6 +43,7 @@ export function apiRoutes({
   router.use(meRoutes());
   router.use(awayRoutes(db, now));
   router.use(backupRoutes(db));
+  router.use(personEmailRoutes(db));
   router.use(organisationRoutes(branding));
   router.use(hrtSyncRoutes(hrtSync));
   router.use(siteRoutes(db));

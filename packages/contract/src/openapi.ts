@@ -53,6 +53,10 @@ import {
 } from "./schemas/sign-out.js";
 import { AwayStatus, SetAwayRequest } from "./schemas/away.js";
 import { BackupStatus, SetBackupRequest } from "./schemas/backup.js";
+import {
+  PersonEmail,
+  SetEmailOverrideRequest,
+} from "./schemas/person-email.js";
 import { RoutingWarnings } from "./schemas/routing-warnings.js";
 import { Settings, UpdateSettingsRequest } from "./schemas/settings.js";
 import {
@@ -994,6 +998,72 @@ export function buildOpenApiDocument(): OpenApiDocument {
       },
     });
   }
+
+  const personEmailParams = z.object({
+    id: z.number().int().positive().describe("The person's id"),
+  });
+  const noPerson = {
+    404: {
+      description: "No active person has that id",
+      content: json(ErrorResponse),
+    },
+  };
+  registry.registerPath({
+    method: "get",
+    path: "/api/people/{id}/email",
+    operationId: "getPersonEmail",
+    summary: "A person's email address, and any override",
+    description:
+      "For admins: the address HRT's rule makes, the override set in its place if any, and the one emails go to (brief 4, G3).",
+    request: { params: personEmailParams },
+    responses: {
+      200: { description: "Their address", content: json(PersonEmail) },
+      ...adminOnly,
+      ...noPerson,
+      ...errorResponses,
+    },
+  });
+  registry.registerPath({
+    method: "put",
+    path: "/api/people/{id}/email",
+    operationId: "setPersonEmailOverride",
+    summary: "Set an email override",
+    description:
+      "For admins: emails go to this address instead of the one HRT's rule makes. One equal to that address clears the override. Recorded with an audit event.",
+    request: {
+      params: personEmailParams,
+      body: { content: json(SetEmailOverrideRequest), required: true },
+    },
+    responses: {
+      200: { description: "Set", content: json(PersonEmail) },
+      ...adminOnly,
+      ...noPerson,
+      409: {
+        description:
+          "Another active person already has that address (rule email_in_use)",
+        content: json(ErrorResponse),
+      },
+      ...errorResponses,
+    },
+  });
+  registry.registerPath({
+    method: "delete",
+    path: "/api/people/{id}/email",
+    operationId: "clearPersonEmailOverride",
+    summary: "Clear an email override",
+    description:
+      "For admins: emails go back to the address HRT's rule makes. Recorded with an audit event when there was one.",
+    request: { params: personEmailParams },
+    responses: {
+      200: {
+        description: "Cleared, or there was none",
+        content: json(PersonEmail),
+      },
+      ...adminOnly,
+      ...noPerson,
+      ...errorResponses,
+    },
+  });
 
   registry.registerPath({
     method: "get",

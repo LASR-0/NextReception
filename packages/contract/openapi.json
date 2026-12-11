@@ -2449,6 +2449,50 @@
         ],
         "additionalProperties": false
       },
+      "PersonEmail": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "integer"
+          },
+          "derivedEmail": {
+            "type": "string",
+            "description": "The address HRT's rule makes"
+          },
+          "emailOverride": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address set in its place; null for none"
+          },
+          "email": {
+            "type": "string",
+            "description": "The address emails go to"
+          }
+        },
+        "required": [
+          "personId",
+          "derivedEmail",
+          "emailOverride",
+          "email"
+        ]
+      },
+      "SetEmailOverrideRequest": {
+        "type": "object",
+        "properties": {
+          "emailOverride": {
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "description": "The address to use instead; one another active person already has is refused"
+          }
+        },
+        "required": [
+          "emailOverride"
+        ],
+        "additionalProperties": false
+      },
       "RoutingWarnings": {
         "type": "object",
         "properties": {
@@ -6981,6 +7025,238 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active person has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/{id}/email": {
+      "get": {
+        "operationId": "getPersonEmail",
+        "summary": "A person's email address, and any override",
+        "description": "For admins: the address HRT's rule makes, the override set in its place if any, and the one emails go to (brief 4, G3).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The person's id"
+            },
+            "required": true,
+            "description": "The person's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Their address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonEmail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active person has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setPersonEmailOverride",
+        "summary": "Set an email override",
+        "description": "For admins: emails go to this address instead of the one HRT's rule makes. One equal to that address clears the override. Recorded with an audit event.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The person's id"
+            },
+            "required": true,
+            "description": "The person's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetEmailOverrideRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonEmail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active person has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another active person already has that address (rule email_in_use)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearPersonEmailOverride",
+        "summary": "Clear an email override",
+        "description": "For admins: emails go back to the address HRT's rule makes. Recorded with an audit event when there was one.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The person's id"
+            },
+            "required": true,
+            "description": "The person's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cleared, or there was none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonEmail"
                 }
               }
             }
