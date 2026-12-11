@@ -28,6 +28,7 @@ import { checkFilesDir } from "./photos.js";
 import { RateLimiter } from "./rate-limit.js";
 import { apiRoutes } from "./routes/index.js";
 import { kioskRoutes } from "./routes/kiosk.js";
+import { linkRoutes } from "./routes/links.js";
 import { seedSettings } from "./settings.js";
 
 // Before the logger exists, so problems go to stderr as plain text.
@@ -132,6 +133,11 @@ const server = createApp(config, {
         });
       }
     },
+  }),
+  links: linkRoutes({
+    db,
+    organisationName: config.organisationName,
+    logger,
   }),
   isHealthy: () => databaseAnswers(db),
   onServerError: serverErrors.record,

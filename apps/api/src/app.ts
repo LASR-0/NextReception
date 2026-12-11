@@ -18,6 +18,9 @@ export interface AppDependencies {
   // The kiosk API (routes/kiosk.ts). Without one, every kiosk route is
   // refused for want of a device token.
   kiosk?: Router;
+  // The host links' pages (routes/links.ts), under /links. Without them,
+  // /links is not found.
+  links?: Router;
   // Whether the API can do its job: in main.ts, whether the database
   // answers.
   isHealthy?: () => Promise<boolean>;
@@ -31,6 +34,7 @@ export function createApp(
     logger,
     api = express.Router(),
     kiosk = refuseKiosk(),
+    links,
     isHealthy = () => Promise.resolve(true),
     onServerError,
   }: AppDependencies,
@@ -77,9 +81,10 @@ export function createApp(
   // causes, so a person reporting an error and the server's lines for it
   // can be matched up. One line per request when it closes: the method, the
   // path without its query string (later links carry tokens there), the
-  // status and the time taken, and for kiosk routes the client's address,
-  // since no one is signed in there (to find what's guessing pairing codes,
-  // say). Never headers or bodies.
+  // status and the time taken, and for kiosk and link routes the client's
+  // address, since no one is signed in there (to find what's guessing
+  // pairing codes or links, say). A link's token is left out of its path.
+  // Never headers or bodies.
   app.use((req, res, next) => {
     const requestId = randomUUID();
     res.locals.requestId = requestId;
@@ -87,11 +92,13 @@ export function createApp(
 
     const started = performance.now();
     res.on("close", () => {
-      const path = req.originalUrl.split("?")[0] ?? "";
+      const asSent = req.originalUrl.split("?")[0] ?? "";
+      // Express routes paths case-insensitively, so these match them so.
+      const isLink = LINK_PATH.test(asSent);
+      const path = isLink ? "/links/[token]" : asSent;
       // Docker checks health every few seconds; keep that out of info.
       const log = path === "/health" ? logger.debug : logger.info;
-      // Express routes paths case-insensitively, so this matches them so.
-      const isKiosk = /^\/api\/kiosk(\/|$)/i.test(path);
+      const noSignIn = /^\/api\/kiosk(\/|$)/i.test(path) || isLink;
       runWithRequestId(requestId, () => {
         log("Request", {
           method: req.method,
@@ -99,7 +106,7 @@ export function createApp(
           status: res.statusCode,
           durationMs: Math.round(performance.now() - started),
           completed: res.writableFinished,
-          ...(isKiosk && req.ip !== undefined ? { client: req.ip } : {}),
+          ...(noSignIn && req.ip !== undefined ? { client: req.ip } : {}),
         });
       });
     });
@@ -124,7 +131,8 @@ export function createApp(
   // any body is read.
   app.use(requireProxySecret(config, logger));
 
-  // Request bodies are uncompressed JSON or nothing. Refusing any
+  // Request bodies are uncompressed JSON or nothing, but for a link page's
+  // form (routes/links.ts reads it, also never decompressed). Refusing any
   // Content-Encoding here, as well as `inflate: false` below, means no
   // request body is ever decompressed, whatever its type: that closes the
   // Brotli path behind CVE-2026-111497. Caddy sends plain HTTP/1.1 bodies.
@@ -136,7 +144,11 @@ export function createApp(
     const hasBody =
       req.headers["transfer-encoding"] !== undefined ||
       (req.headers["content-length"] ?? "0") !== "0";
-    if (compressed || (hasBody && !req.is("application/json"))) {
+    const form =
+      LINK_PATH.test(req.path) &&
+      mediaType(req.headers["content-type"]) ===
+        "application/x-www-form-urlencoded";
+    if (compressed || (hasBody && !req.is("application/json") && !form)) {
       next(new HttpError("unsupported_media_type"));
       return;
     }
@@ -169,6 +181,8 @@ export function createApp(
     next(new HttpError("not_found"));
   });
 
+  if (links !== undefined) app.use("/links", links);
+
   // Everything else under /api is the dashboard's: changes must come from
   // its own pages, and every request from a signed-in staff member.
   app.use("/api", requireSameOrigin(config), requireStaff(config), api);
@@ -190,6 +204,9 @@ export function createApp(
 // A Content-Type's media type, without parameters or case.
 const mediaType = (header: string | undefined) =>
   (header ?? "").split(";")[0]?.trim().toLowerCase();
+
+// A host link (routes/links.ts): anything under /links.
+const LINK_PATH = /^\/links(\/|$)/i;
 
 // The kiosk's sign-in route (routes/kiosk.ts), which reads its own body.
 const KIOSK_SIGN_IN = /^\/api\/kiosk\/sign-in\/?$/i;
