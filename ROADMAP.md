@@ -9,7 +9,7 @@ Last updated: 11 Dec 2026
 ## Now
 
 - **Brief:** 3, visitors and visits, device pairing and kiosk tokens, photos (`handover/briefs/03-visitors-visits-devices-photos.md`, local). Section 8 settled with Luke on 7 Dec (D63 to D80), the commit map agreed the same day.
-- **Step:** brief 3's commit map is done: packages A to G, D81, and D1 and D2 (host search, after lead 6). Every acceptance point has its test; the on-server ones wait for deployment. Work package H (D84, D85) is done too. Lead 4 under way: one site's setup file drafted from Luke's screenshots and dry-run imported locally (10 Dec log); Done for the pilot site (10 Dec log): its setup file applied, published and read back on Luke's local database. The second site waits for the pilot. Brief 4 (email notifications, claims, away status and backups, reminders, end-of-day sign-out) written with Luke on 10 Dec, its decisions settled (D88 to D102). Leads 3, 4, 6, 7 and 8 checked; 1 needs only its test send (D103). Commit map approved 11 Dec (below); packages A to D done, and the `sample-email` command for leads 1 and 2 (`17847ef`); next F1 (the visit window).
+- **Step:** brief 3's commit map is done: packages A to G, D81, and D1 and D2 (host search, after lead 6). Every acceptance point has its test; the on-server ones wait for deployment. Work package H (D84, D85) is done too. Lead 4 under way: one site's setup file drafted from Luke's screenshots and dry-run imported locally (10 Dec log); Done for the pilot site (10 Dec log): its setup file applied, published and read back on Luke's local database. The second site waits for the pilot. Brief 4 (email notifications, claims, away status and backups, reminders, end-of-day sign-out) written with Luke on 10 Dec, its decisions settled (D88 to D102). Leads 3, 4, 6, 7 and 8 checked; 1 needs only its test send (D103). Commit map approved 11 Dec (below); packages A to G done, and the `sample-email` command for leads 1 and 2 (`17847ef`); next H1 (the offline-device email).
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed). Lead 5 settled by D84: those departments stay hidden until HRT names a manager.
 
 ## Waiting on Luke
@@ -437,17 +437,17 @@ Folded into C2 (`toldFirstName`) and D3 (the claim). No separate commit.
 
 | # | Commit | Status |
 | --- | --- | --- |
-| F1 | Setting the window, by link and `PATCH /api/visits/{id}/window`: not before now, not past the site's end of day; `expectedOutAt` moves | |
-| F2 | The minute scheduler (Question 2): visits signed out at their window's end (`VISIT_WINDOW`) and at each site's end-of-day sign-out (`END_OF_DAY`), in the site's zone (D90) | |
-| F3 | The reminder at each site's `signOutReminderAt` (D100): one email per responsible person, listing their visitors with sign-out and set-window links; once a day | |
+| F1 | Setting the window, by link and `PATCH /api/visits/{id}/window`: not before now, not past the site's end of day; `expectedOutAt` moves | done `cd4f7f9` |
+| F2 | The minute scheduler (Question 2): visits signed out at their window's end (`VISIT_WINDOW`) and at each site's end-of-day sign-out (`END_OF_DAY`), in the site's zone (D90) | done `022bbbe` |
+| F3 | The reminder at each site's `signOutReminderAt` (D100): one email per responsible person, listing their visitors with sign-out and set-window links; once a day | done `001165f` |
 
 ### G. Away, backups and overrides
 
 | # | Commit | Status |
 | --- | --- | --- |
-| G1 | Away periods: `PUT` and `DELETE /api/people/{id}/away` (yourself, or admins for anyone), and the I'm-away link page (last day, up to 90 days, shows who gets the emails instead) (D91) | |
-| G2 | A person's backup: set by themselves or an admin, refused when it would make a loop | |
-| G3 | Email overrides: admins only, audited | |
+| G1 | Away periods: `PUT` and `DELETE /api/people/{id}/away` (yourself, or admins for anyone), and the I'm-away link page (last day, up to 90 days, shows who gets the emails instead) (D91) | done `4bee83c` |
+| G2 | A person's backup: set by themselves or an admin, refused when it would make a loop | done `b9dc81c` |
+| G3 | Email overrides: admins only, audited | done `3968d90` |
 
 ### H. Devices and alerts
 
@@ -618,3 +618,9 @@ Folded into C2 (`toldFirstName`) and D3 (the claim). No separate commit.
 - 11 Dec 2026: D4 committed (`d486cec`): sign out by link, `signedOutBy` the address the email went to. Anyone told can use it, claimed or not.
 - 11 Dec 2026: D5 committed (`81784d4`): the Caddy line, `check.sh`'s 8 link checks (all 26 pass against Caddy 2.11.4), and the runbook, which also lists `notification_failed`, `visit_reached_nobody` and `bad_links`. **A site block copied before today must be copied again.**
 - 11 Dec 2026: `17847ef`: `sample-email --to <address> [--zone <zone>]`, for Luke's lead 1 test send and lead 2 Outlook check once the relay settings are in `.env` or on the server (runbook, step 6).
+- 11 Dec 2026: F1 committed (`cd4f7f9`): the visit window. Chosen, for Luke to confirm: the API takes a time of day (`{"until": "14:30"}`, today in the site's zone) like the link's time field, not a full date and time; "not past the end of day" means no later than the site's next end-of-day sign-out (equal is allowed). The Set when they'll leave link isn't used up, as D99 says.
+- 11 Dec 2026: F2 committed (`022bbbe`): the minute scheduler and automatic sign-outs. Its commit went in before the full run had passed: my check's exit status was lost in a pipe, and `backup.test.ts` had timed out under load (load average 15); it passed alone (7 seconds) and the full run then passed (1201 tests), so the commit stands. Every commit since goes through a check that refuses one without `ALL_OK`. Chosen, for Luke to confirm: an automatic sign-out is recorded at the moment it was due (the window's end or the end of day), not when the API noticed, so a visit missed while the API was down still ends on its own day; `signedOutBy` is empty and the audit's actor is `system`; a visit whose window is later than a newly moved end of day goes at the end of day.
+- 11 Dec 2026: F3 committed (`001165f`): the daily reminder. Chosen, for Luke to confirm: it lists only visitors who signed in before the reminder time; it's sent at the first minute after that time, or up to an hour late after a restart, then not that day; it goes to each responsible person's current address (override, else derived), skipping anyone inactive in HRT; it isn't held back for someone away. Visits from before NextReception sent emails (no one told, no claim) get no reminder. Subject: "Alex Sample is still signed in at Example North", or "3 of your visitors are still signed in at ...".
+- 11 Dec 2026: G1 committed (`4bee83c`): away periods. Chosen, for Luke to confirm: `/api/me/away` for your own (GET, PUT, DELETE) beside `/api/people/{id}/away` for admins, so the dashboard needn't know your person id; an away period can't start in the past; DELETE ends it at once; the I'm away page says who gets the emails (the backup, or "down your backup chain", or the fallback group) and asks only the last day. Ending one early by link isn't offered; the page points to the dashboard (brief 5).
+- 11 Dec 2026: G2 committed (`b9dc81c`): backups, `/api/me/backup` and `/api/people/{id}/backup` the same way. A loop is refused with both names ("That makes a loop: Sam Example's backups lead back to Bea Example.").
+- 11 Dec 2026: G3 committed (`3968d90`): email overrides at `/api/people/{id}/email`, admins only. Chosen, for Luke to confirm: any domain is allowed (a contractor's own address, say); an address another active person has is refused; setting the derived address clears the override; the audit event records the new address.
