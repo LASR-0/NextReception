@@ -1,6 +1,7 @@
 // The API's entry point: check the settings, open the database, check the
 // settings stored there, then serve.
 import { createApp } from "./app.js";
+import { autoSignOutTask } from "./auto-sign-out.js";
 import { checkBackupDir, createBackupRunner } from "./backup.js";
 import { loadBranding } from "./branding.js";
 import {
@@ -20,6 +21,7 @@ import { createEmailChannel, createSmtpTransport } from "./email.js";
 import { createErrorAlert } from "./error-alert.js";
 import { createHrtClient } from "./hrt/client.js";
 import { createSyncRunner } from "./hrt/runner.js";
+import { hostLinkActions } from "./link-actions.js";
 import { createLogger, errorFields } from "./logger.js";
 import { createComposer } from "./notification-emails.js";
 import { createOutbox } from "./outbox.js";
@@ -29,7 +31,7 @@ import { RateLimiter } from "./rate-limit.js";
 import { apiRoutes } from "./routes/index.js";
 import { kioskRoutes } from "./routes/kiosk.js";
 import { linkRoutes } from "./routes/links.js";
-import { hostLinkActions } from "./link-actions.js";
+import { createScheduler } from "./scheduler.js";
 import { seedSettings } from "./settings.js";
 
 // Before the logger exists, so problems go to stderr as plain text.
@@ -114,6 +116,12 @@ const outbox =
         logger,
       });
 
+// The minute scheduler (brief 4): visits whose window or day has ended.
+const scheduler = createScheduler({
+  logger,
+  tasks: [autoSignOutTask(db, logger)],
+});
+
 const server = createApp(config, {
   logger,
   api: apiRoutes({
@@ -160,6 +168,7 @@ const server = createApp(config, {
   }
   logger.info("API listening", { port: config.port });
   hrtSync.startSchedule();
+  scheduler.start();
   if (outbox === null) {
     logger.warn("Email is off: SMTP_HOST isn't set, so emails stay queued");
   } else {
@@ -185,7 +194,13 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
         resolve();
       });
     });
-    Promise.all([requestsDone, hrtSync.stop(), backups?.stop(), outbox?.stop()])
+    Promise.all([
+      requestsDone,
+      hrtSync.stop(),
+      backups?.stop(),
+      outbox?.stop(),
+      scheduler.stop(),
+    ])
       .then(() => db.$disconnect())
       .then(
         () => process.exit(0),
