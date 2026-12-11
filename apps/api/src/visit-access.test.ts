@@ -35,30 +35,40 @@ const visits: Record<
     buttonId: null,
     hostPersonId: null,
     hostDepartmentId: null,
+    claimedByPersonId: null,
+    notifications: [],
   },
   payroll: {
     siteId: 0,
     buttonId: null,
     hostPersonId: null,
     hostDepartmentId: null,
+    claimedByPersonId: null,
+    notifications: [],
   },
   engineering: {
     siteId: 0,
     buttonId: null,
     hostPersonId: null,
     hostDepartmentId: null,
+    claimedByPersonId: null,
+    notifications: [],
   },
   contractor: {
     siteId: 0,
     buttonId: null,
     hostPersonId: null,
     hostDepartmentId: null,
+    claimedByPersonId: null,
+    notifications: [],
   },
   south: {
     siteId: 0,
     buttonId: null,
     hostPersonId: null,
     hostDepartmentId: null,
+    claimedByPersonId: null,
+    notifications: [],
   },
 };
 
@@ -328,30 +338,40 @@ beforeAll(async () => {
     buttonId: visitors,
     hostPersonId: people.hal ?? 0,
     hostDepartmentId: null,
+    claimedByPersonId: null,
+    notifications: [],
   };
   visits.payroll = {
     siteId: sites.north,
     buttonId: visitors,
     hostPersonId: null,
     hostDepartmentId: departments.payroll,
+    claimedByPersonId: null,
+    notifications: [],
   };
   visits.engineering = {
     siteId: sites.north,
     buttonId: visitors,
     hostPersonId: null,
     hostDepartmentId: departments.engineering,
+    claimedByPersonId: null,
+    notifications: [],
   };
   visits.contractor = {
     siteId: sites.north,
     buttonId: await buttonId("Contractors"),
     hostPersonId: null,
     hostDepartmentId: null,
+    claimedByPersonId: null,
+    notifications: [],
   };
   visits.south = {
     siteId: sites.south,
     buttonId: await buttonId("South visitors"),
     hostPersonId: null,
     hostDepartmentId: null,
+    claimedByPersonId: null,
+    notifications: [],
   };
 });
 afterAll(async () => {
@@ -518,6 +538,88 @@ describe("anyone a visit is addressed to or who is responsible for it", () => {
   });
 });
 
+describe("who is responsible once emails go out (D96)", () => {
+  // A visit to Hal, who was away, so Bea was told in Hal's place, and
+  // Fiona, the fallback group, too.
+  const told = () => ({
+    ...visits.hostPerson,
+    notifications: [
+      { personId: people.bea ?? 0 },
+      { personId: people.fiona ?? 0 },
+    ],
+  });
+
+  test("the people told act on it, not those the setup names who weren't told", async () => {
+    const visit = told();
+    const can = async (email: string) =>
+      (await accessFor(email)).permissionsFor(visit);
+    expect(await can("bea@example.org")).toEqual({
+      canSee: true,
+      canAct: true,
+    });
+    expect(await can("fiona@example.org")).toEqual({
+      canSee: true,
+      canAct: true,
+    });
+    // Hal, the host picked, wasn't told, and doesn't receive at the site.
+    expect(await can("hal@example.org")).toEqual({
+      canSee: false,
+      canAct: false,
+    });
+    // Bob, whose backup Bea is, receives at the site, so only sees it.
+    expect(await can("bob@example.org")).toEqual({
+      canSee: true,
+      canAct: false,
+    });
+  });
+
+  test("once claimed, only the claimer acts on it; the others told still see it", async () => {
+    const visit = { ...told(), claimedByPersonId: people.bea ?? 0 };
+    const can = async (email: string) =>
+      (await accessFor(email)).permissionsFor(visit);
+    expect(await can("bea@example.org")).toEqual({
+      canSee: true,
+      canAct: true,
+    });
+    expect(await can("fiona@example.org")).toEqual({
+      canSee: true,
+      canAct: false,
+    });
+    // Wardens at the site and admins still act on it.
+    expect(await can("wendy@example.org")).toEqual({
+      canSee: true,
+      canAct: true,
+    });
+    expect(
+      (await accessFor("nora@example.org", true)).permissionsFor(visit),
+    ).toEqual({ canSee: true, canAct: true });
+  });
+
+  test("someone told sees it at a site where they don't receive, and loses only acting once another claims it", async () => {
+    const visit = {
+      ...visits.hostPerson,
+      notifications: [
+        { personId: people.hal ?? 0 },
+        { personId: people.bea ?? 0 },
+      ],
+    };
+    const hal = await accessFor("hal@example.org");
+    expect(hal.permissionsFor(visit)).toEqual({ canSee: true, canAct: true });
+    expect(
+      hal.permissionsFor({ ...visit, claimedByPersonId: people.bea ?? 0 }),
+    ).toEqual({ canSee: true, canAct: false });
+  });
+
+  test("a visit nobody was told of keeps the derived rule", async () => {
+    // As the tests above for brief 3's visits: Hal, the host picked, acts.
+    const hal = await accessFor("hal@example.org");
+    expect(hal.permissionsFor(visits.hostPerson)).toEqual({
+      canSee: true,
+      canAct: true,
+    });
+  });
+});
+
 describe("nobody else", () => {
   test("sees any visit: not staff named nowhere, not someone HRT has made inactive, not an email HRT doesn't know", async () => {
     for (const email of [
@@ -630,6 +732,8 @@ describe("recipients of each kind (D85)", () => {
       buttonId: await buttonId("West callers"),
       hostPersonId: null,
       hostDepartmentId: null,
+      claimedByPersonId: null,
+      notifications: [],
     };
 
     for (const email of ["hal@example.org", "wren@example.org"]) {

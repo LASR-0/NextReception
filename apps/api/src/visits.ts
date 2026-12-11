@@ -13,7 +13,7 @@ import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import { keptPhoto } from "./photos.js";
 import { DELIVERY_NOT_SIGNED_IN, NO_SITE, NO_VISIT } from "./routes/path-id.js";
-import type { VisitAccess } from "./visit-access.js";
+import { type VisitAccess, accessFields } from "./visit-access.js";
 import { setVisitWindow } from "./visit-window.js";
 
 // Visits in the dashboard (brief 3, F3), each limited to what the caller
@@ -21,16 +21,13 @@ import { setVisitWindow } from "./visit-window.js";
 // if it didn't exist, so its id says nothing.
 
 const summaryFields = {
+  ...accessFields,
   id: true,
-  siteId: true,
   visitorName: true,
   visitorCompany: true,
-  buttonId: true,
   buttonName: true,
   buttonLabel: true,
   buttonType: true,
-  hostPersonId: true,
-  hostDepartmentId: true,
   hostName: true,
   courierName: true,
   status: true,
@@ -47,6 +44,10 @@ const summaryFields = {
 type VisitRow = Prisma.VisitGetPayload<{ select: typeof summaryFields }>;
 
 const iso = (date: Date | null) => (date === null ? null : date.toISOString());
+
+// For someone who may see a visit but not act on it (D96).
+const notResponsible = (doing: string) =>
+  `You can see this visit, but only whoever claimed it (until someone does, the people told it arrived), the site's wardens and admins can ${doing}.`;
 
 function toSummary(visit: VisitRow, canAct: boolean, now: Date): VisitSummary {
   const photoAfter = visit.photo?.deleteAfter;
@@ -176,13 +177,7 @@ export async function visitPhoto(
 ): Promise<Buffer | null> {
   const visit = await client.visit.findUnique({
     where: { id },
-    select: {
-      siteId: true,
-      buttonId: true,
-      hostPersonId: true,
-      hostDepartmentId: true,
-      photoFileId: true,
-    },
+    select: { ...accessFields, photoFileId: true },
   });
   if (visit === null || !access.permissionsFor(visit).canSee) {
     throw new HttpError("not_found", NO_VISIT);
@@ -208,23 +203,14 @@ export async function signOutVisit(
   return db.$transaction(async (tx) => {
     const visit = await tx.visit.findUnique({
       where: { id },
-      select: {
-        siteId: true,
-        buttonId: true,
-        hostPersonId: true,
-        hostDepartmentId: true,
-        status: true,
-      },
+      select: { ...accessFields, status: true },
     });
     const permissions = visit === null ? null : access.permissionsFor(visit);
     if (visit === null || permissions?.canSee !== true) {
       throw new HttpError("not_found", NO_VISIT);
     }
     if (!permissions.canAct) {
-      throw new HttpError(
-        "forbidden",
-        "You can see this visit, but only its host, the people responsible for it, the site's wardens and admins can sign it out.",
-      );
+      throw new HttpError("forbidden", notResponsible("sign it out"));
     }
     if (visit.status === "DELIVERED") {
       throw new HttpError("conflict", DELIVERY_NOT_SIGNED_IN, [
@@ -259,7 +245,9 @@ export async function signOutVisit(
 
 // Claims a visit from the dashboard (brief 4, D3), for someone who may act
 // on it (D69) and is one of HRT's people: the first claim wins (claims.ts).
-// A visit already claimed changes nothing and says so, with who has it.
+// A visit already claimed changes nothing and says so, with who has it, to
+// anyone who can see it: once claimed, only its claimer is responsible
+// (D96), so the others told can no longer act on it.
 export async function claimVisitFromDashboard(
   db: Database,
   access: VisitAccess,
@@ -270,22 +258,20 @@ export async function claimVisitFromDashboard(
   return db.$transaction(async (tx) => {
     const visit = await tx.visit.findUnique({
       where: { id },
-      select: {
-        siteId: true,
-        buttonId: true,
-        hostPersonId: true,
-        hostDepartmentId: true,
-      },
+      select: accessFields,
     });
     const permissions = visit === null ? null : access.permissionsFor(visit);
     if (visit === null || permissions?.canSee !== true) {
       throw new HttpError("not_found", NO_VISIT);
     }
+    if (visit.claimedByPersonId !== null) {
+      return {
+        alreadyClaimed: true,
+        visit: await getVisit(tx, access, id, now),
+      };
+    }
     if (!permissions.canAct) {
-      throw new HttpError(
-        "forbidden",
-        "You can see this visit, but only its host, the people responsible for it, the site's wardens and admins can claim it.",
-      );
+      throw new HttpError("forbidden", notResponsible("claim it"));
     }
     const personId = await personForEmail(tx, actor);
     if (personId === null) {
@@ -329,12 +315,7 @@ export async function setVisitWindowFromDashboard(
   return db.$transaction(async (tx) => {
     const visit = await tx.visit.findUnique({
       where: { id },
-      select: {
-        siteId: true,
-        buttonId: true,
-        hostPersonId: true,
-        hostDepartmentId: true,
-      },
+      select: accessFields,
     });
     const permissions = visit === null ? null : access.permissionsFor(visit);
     if (visit === null || permissions?.canSee !== true) {
@@ -343,7 +324,7 @@ export async function setVisitWindowFromDashboard(
     if (!permissions.canAct) {
       throw new HttpError(
         "forbidden",
-        "You can see this visit, but only its host, the people responsible for it, the site's wardens and admins can change when they'll leave.",
+        notResponsible("change when they'll leave"),
       );
     }
     const result = await setVisitWindow(tx, {

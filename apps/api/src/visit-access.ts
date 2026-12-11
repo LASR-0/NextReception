@@ -1,5 +1,6 @@
 import type { SetupRecipient, SiteSetup } from "@nextreception/contract";
 import type { DatabaseClient } from "./db.js";
+import type { Prisma } from "./generated/prisma/client.js";
 import type { StaffMember } from "./identity.js";
 import { jobTitleKey } from "./people.js";
 import { publishedSetup } from "./publish.js";
@@ -14,6 +15,7 @@ import { publishedSetup } from "./publish.js";
 // | On the receiving end of a site's     | every visit at the site | only the visits they're |
 // | notifications                        | (its whole history)     | responsible for         |
 // | Responsible for a visit              | that visit, at any site | that visit              |
+// | Told of a visit someone else claimed | that visit, at any site | nothing                 |
 //
 // Nobody else sees any visit. Someone is on the receiving end of a site's
 // notifications when the site's published setup (D59) names them (an
@@ -23,13 +25,24 @@ import { publishedSetup } from "./publish.js";
 // on its kiosk and are based at its location; and anyone down their backup
 // chains.
 //
-// Until brief 4 records who was actually notified, someone is responsible
-// for a visit when the visit and its site's published setup name them: the
-// host picked (or a parcel's recipient), the department picked's HRT
-// managers based at the visit's site (D84, D86), the button's recipients
-// and fallback group, and anyone down their backup chains. Staff are matched to HRT's people by email: the dashboard's
-// override, else HRT's rule, as everywhere else. Anyone who can see a visit
-// sees its photo (D69).
+// Who is responsible for a visit (brief 4, D96), in order:
+//
+// 1. Once someone claims it, whoever claimed it, alone.
+// 2. Until then, the people told of its arrival (its ARRIVAL
+//    notifications): the person picked, a department's managers or the
+//    button's recipients, with anyone told in their place by a backup
+//    chain or the fallback group. The same people get its reminder
+//    (reminders.ts).
+// 3. A visit nobody was told of, from before brief 4 or one that reached
+//    nobody, keeps brief 3's derived rule: the people the visit and its
+//    site's published setup name, the host picked (or a parcel's
+//    recipient), the department picked's HRT managers based at the
+//    visit's site (D84, D86), the button's recipients and fallback group,
+//    and anyone down their backup chains.
+//
+// Staff are matched to HRT's people by email: the dashboard's override,
+// else HRT's rule, as everywhere else. Anyone who can see a visit sees its
+// photo (D69).
 
 // The parts of a visit that decide who sees it.
 export interface VisitForAccess {
@@ -37,7 +50,20 @@ export interface VisitForAccess {
   buttonId: number | null;
   hostPersonId: number | null;
   hostDepartmentId: number | null;
+  claimedByPersonId: number | null;
+  // The people told of its arrival: its ARRIVAL notifications.
+  notifications: readonly { personId: number | null }[];
 }
+
+// What a query selects of a visit to pass it to permissionsFor.
+export const accessFields = {
+  siteId: true,
+  buttonId: true,
+  hostPersonId: true,
+  hostDepartmentId: true,
+  claimedByPersonId: true,
+  notifications: { where: { kind: "ARRIVAL" }, select: { personId: true } },
+} as const satisfies Prisma.VisitSelect;
 
 export interface VisitPermissions {
   canSee: boolean;
@@ -181,14 +207,22 @@ function receiversAt(
   return withBackups(directory, [...named, ...managers]);
 }
 
-// Everyone responsible for a visit, from the visit and its site's
-// published setup.
+// Everyone responsible for a visit (D96): its claimer, else the people
+// told of it, else those its site's published setup names.
 function responsibleFor(
   directory: Directory,
   visit: VisitForAccess,
   site: { locationId: number },
   setup: SiteSetup | null,
 ): Set<number> {
+  if (visit.claimedByPersonId !== null) {
+    return new Set([visit.claimedByPersonId]);
+  }
+  const told = visit.notifications.flatMap(({ personId }) =>
+    personId === null ? [] : [personId],
+  );
+  if (told.length > 0) return new Set(told);
+
   const named: number[] = [];
   if (visit.hostPersonId !== null) named.push(visit.hostPersonId);
   if (visit.hostDepartmentId !== null) {
@@ -265,8 +299,12 @@ export async function visitAccess(
         setups.get(visit.siteId) ?? null,
       );
       const isResponsible = [...me].some((id) => responsible.has(id));
+      // Someone told of it still sees it once another has claimed it.
+      const wasTold = visit.notifications.some(
+        ({ personId }) => personId !== null && me.has(personId),
+      );
       return {
-        canSee: isResponsible || receiving.has(visit.siteId),
+        canSee: isResponsible || wasTold || receiving.has(visit.siteId),
         canAct: isResponsible,
       };
     },

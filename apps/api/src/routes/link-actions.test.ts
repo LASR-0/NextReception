@@ -435,6 +435,21 @@ describe("POST /api/visits/{id}/claim", () => {
     expect(await handledFor(visit.id)).toHaveLength(1);
   });
 
+  test("once claimed, someone else told is told who has it, and can't act on it (D96)", async () => {
+    const visit = await visitFor();
+    await claimByApi(visit.id, "bea@example.org");
+    queued = 0;
+    // Sam, the host, was told too, and isn't an admin.
+    const response = await claimByApi(visit.id, "sam@example.org");
+    expect(response.status).toBe(200);
+    const claim = VisitClaim.parse(await response.json());
+    expect(claim.alreadyClaimed).toBe(true);
+    expect(claim.visit.claimedByName).toBe("Bea Example");
+    expect(claim.visit.canAct).toBe(false);
+    expect((await claimOf(visit.id)).claimedByPersonId).toBe(person("Bea"));
+    expect(queued).toBe(0);
+  });
+
   test("a link for a visit claimed in the dashboard says who has it", async () => {
     const visit = await visitFor();
     await claimByApi(visit.id, "bea@example.org");
