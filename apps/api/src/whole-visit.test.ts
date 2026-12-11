@@ -68,9 +68,9 @@ import {
 // out from the dashboard. A third leaves at the time the host sets by link,
 // and a fourth, of whom the host is reminded, at the site's end of day. The
 // pieces are assembled as main.ts assembles them, with the stand-in HRT and
-// the in-memory mail transport; the outbox and the minute scheduler's sign-
-// outs and reminders are run by hand, and only Date is faked, so the day
-// can move on. Every person, site and visitor is invented.
+// the in-memory mail transport; the outbox and the minute scheduler's
+// sign-outs and reminders are run by hand, and only Date is faked, so the
+// day can move on. Every person, site and visitor is invented.
 
 const config: Config = {
   port: 0,
