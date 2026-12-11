@@ -8,10 +8,12 @@ import { defineConfig, loadEnv } from "vite";
 // proxy, and the API has no development-only sign-in of its own.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "DEV_");
-  const headers: Record<string, string> = {};
+  const target = env.DEV_API_URL ?? "http://localhost:3000";
+  const secret: Record<string, string> = {};
   if (env.DEV_PROXY_SECRET) {
-    headers["X-Proxy-Secret"] = env.DEV_PROXY_SECRET;
+    secret["X-Proxy-Secret"] = env.DEV_PROXY_SECRET;
   }
+  const headers: Record<string, string> = { ...secret };
   if (env.DEV_SIGNED_IN_EMAIL) {
     headers[env.DEV_AUTH_EMAIL_HEADER ?? "X-User-Email"] =
       env.DEV_SIGNED_IN_EMAIL;
@@ -26,10 +28,10 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       proxy: {
-        "/api": {
-          target: env.DEV_API_URL ?? "http://localhost:3000",
-          headers,
-        },
+        "/api": { target, headers },
+        // The pages behind the links in emails (brief 4): no sign-in, as
+        // Caddy lets them through, so only the secret.
+        "/links": { target, headers: secret },
       },
     },
   };
