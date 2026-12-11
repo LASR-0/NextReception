@@ -22,17 +22,28 @@ import {
   VisitSignOut,
 } from "@nextreception/contract";
 import sharp from "sharp";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { createApp } from "./app.js";
+import { autoSignOutTask } from "./auto-sign-out.js";
 import type { Config } from "./config.js";
 import type { Database } from "./db.js";
+import {
+  type CapturedEmail,
+  MemoryTransport,
+  createEmailChannel,
+} from "./email.js";
+import { hostLinkActions } from "./link-actions.js";
+import { hashLinkToken } from "./host-links.js";
 import { createHrtClient } from "./hrt/client.js";
 import { type SyncRunner, createSyncRunner } from "./hrt/runner.js";
 import { createLogger } from "./logger.js";
+import { createComposer } from "./notification-emails.js";
+import { type Outbox, createOutbox } from "./outbox.js";
 import { createPairingGuard } from "./pairing-guard.js";
 import { RateLimiter } from "./rate-limit.js";
 import { apiRoutes } from "./routes/index.js";
 import { kioskRoutes } from "./routes/kiosk.js";
+import { linkRoutes } from "./routes/links.js";
 import { seedSettings } from "./settings.js";
 import {
   type TestDatabase,
@@ -44,15 +55,20 @@ import {
   startStandInHrt,
 } from "./test-support/stand-in-hrt.js";
 
-// A whole visit (brief 3, D80), as the runbook's "Trying a whole visit"
-// walks it with curl: everything over HTTP, as Caddy passes it on, from an
-// empty database to a visitor signed out. An admin syncs HRT, makes a site
-// with a button, publishes it and adds a device; the iPad pairs, checks
-// in, reads its configuration, searches for the host and signs a visitor
-// in with a photo; the kiosk and the host's dashboard both list them; the
-// visitor signs out at the kiosk, and a second visitor is signed out from
-// the dashboard. The pieces are assembled as main.ts assembles them, with
-// the stand-in HRT. Every person, site and visitor is invented.
+// A whole visit (brief 3, D80; brief 4, I2), as the runbook's "Trying a
+// whole visit" walks it with curl: everything over HTTP, as Caddy passes
+// it on, from an empty database to the visitors signed out. An admin syncs
+// HRT, makes a site with a button, publishes it and adds a device; the
+// iPad pairs, checks in, reads its configuration, searches for the host
+// and signs a visitor in with a photo; the host is emailed, with links,
+// and claims the visitor by one; the kiosk and the host's dashboard both
+// list them; the visitor signs out at the kiosk, and a second visitor is
+// signed out from the dashboard. A third leaves at the time the host sets
+// by link, and a fourth at the site's end of day. The pieces are
+// assembled as main.ts assembles them, with the stand-in HRT and the
+// in-memory mail transport; the outbox and the minute scheduler's
+// sign-outs are run by hand, and only Date is faked, so the day can move
+// on. Every person, site and visitor is invented.
 
 const config: Config = {
   port: 0,
@@ -89,8 +105,18 @@ let db: Database;
 let runner: SyncRunner;
 let server: Server;
 let base: string;
+const transport = new MemoryTransport();
+let outbox: Outbox;
+
+// 9:00 am on Monday 14 December 2026 in Brisbane, the site's zone.
+const MONDAY_9AM = new Date("2026-12-13T23:00:00Z");
 
 beforeAll(async () => {
+  vi.useFakeTimers({
+    toFake: ["Date"],
+    now: MONDAY_9AM,
+    shouldAdvanceTime: true,
+  });
   hrt = await startStandInHrt();
   testDb = await migratedDatabase();
   db = testDb.db;
@@ -101,6 +127,21 @@ beforeAll(async () => {
     logger,
   });
   const branding = { name: "Example Org", logo: null };
+  outbox = createOutbox({
+    db,
+    channels: {
+      EMAIL: createEmailChannel({
+        transport,
+        from: { name: "Example Org", address: "reception@example.org" },
+        redirectTo: null,
+      }),
+    },
+    compose: createComposer(db, {
+      organisationName: config.organisationName,
+      publicOrigin: config.publicOrigin,
+    }),
+    logger,
+  });
   server = createApp(config, {
     logger,
     api: apiRoutes({
@@ -116,6 +157,12 @@ beforeAll(async () => {
       limiter: new RateLimiter(logger),
       pairingGuard: createPairingGuard({ logger }),
     }),
+    links: linkRoutes({
+      db,
+      organisationName: config.organisationName,
+      logger,
+      actions: hostLinkActions({ db, filesDir: config.filesDir }),
+    }),
   }).listen(0, "127.0.0.1");
   await once(server, "listening");
   base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
@@ -126,6 +173,7 @@ afterAll(async () => {
   await testDb.close();
   await hrt.close();
   rmSync(config.filesDir, { recursive: true, force: true });
+  vi.useRealTimers();
 });
 
 // A request as Caddy passes it on: with its secret, and nothing else.
@@ -166,6 +214,44 @@ async function answer(response: Response, status = 200): Promise<unknown> {
   const text = await response.text();
   expect(response.status, text).toBe(status);
   return text === "" ? null : (JSON.parse(text) as unknown);
+}
+
+// Sends what's queued, as the outbox's worker would, and gives the emails
+// sent since last asked.
+async function emailsSent(): Promise<CapturedEmail[]> {
+  await outbox.runOnce();
+  return transport.sent.splice(0);
+}
+
+// The links in an email, by what each does.
+async function linksIn(email: CapturedEmail | undefined) {
+  const tokens = [
+    ...(email?.text ?? "").matchAll(
+      /https:\/\/reception\.example\.org\/links\/([A-Za-z0-9_-]{43})/g,
+    ),
+  ].map((match) => match[1] ?? "");
+  const links = new Map<string, string>();
+  for (const token of tokens) {
+    const { action } = await db.hostLink.findUniqueOrThrow({
+      where: { tokenHash: hashLinkToken(token) },
+      select: { action: true },
+    });
+    links.set(action, token);
+  }
+  return links;
+}
+
+// A link's button pressed, from the host's phone: no sign-in, as Caddy lets
+// /links/ through without one.
+function pressLink(token: string | undefined, form = ""): Promise<Response> {
+  return fetch(`${base}/links/${token ?? ""}`, {
+    method: "POST",
+    headers: {
+      "X-Proxy-Secret": config.proxySecret,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: form,
+  });
 }
 
 const ADMIN = "admin@example.org";
@@ -352,8 +438,26 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
     await answer(await signIn("Morgan Visitor", "whole-visit-key-0001"), 201),
   );
   expect(signedIn.hostName).toBe("Alex Example");
+  expect(signedIn.toldFirstName).toBe("Alex");
 
-  // 7. The kiosk's sign-out screen lists them, by short name.
+  // 7. Alex is emailed, with a link for each thing they can do, and claims
+  // the visitor by one.
+  const [arrival, ...others] = await emailsSent();
+  expect(others).toEqual([]);
+  expect(arrival?.to).toBe(HOST);
+  expect(arrival?.subject).toContain("has arrived at Example North");
+  const morganLinks = await linksIn(arrival);
+  expect([...morganLinks.keys()].sort()).toEqual([
+    "CLAIM",
+    "MARK_AWAY",
+    "SET_WINDOW",
+    "SIGN_OUT",
+  ]);
+  const claim = await pressLink(morganLinks.get("CLAIM"));
+  expect(claim.status).toBe(200);
+  expect(await claim.text()).toContain("You&#39;ve claimed this visitor");
+
+  // 8. The kiosk's sign-out screen lists them, by short name.
   const onSite = KioskSignedInList.parse(
     await answer(await kiosk("GET", "/signed-in")),
   );
@@ -366,7 +470,8 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
     },
   ]);
 
-  // 8. The host sees them in the dashboard, with the photo, resized.
+  // 9. The host sees them in the dashboard, claimed, with the photo,
+  // resized.
   const visitPath = `/api/visits/${String(signedIn.visitId)}`;
   const today = VisitList.parse(
     await answer(
@@ -380,6 +485,7 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
     visitorName: "Morgan Visitor",
     hostName: "Alex Example",
     status: "SIGNED_IN",
+    claimedByName: "Alex Example",
     hasPhoto: true,
     canAct: true,
   });
@@ -393,7 +499,7 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
     (await staff("samuel.sample@example.org", "GET", visitPath)).status,
   ).toBe(404);
 
-  // 9. The visitor signs out at the kiosk; the list empties, and the
+  // 10. The visitor signs out at the kiosk; the list empties, and the
   // dashboard shows how and by which device.
   expect(
     KioskSignOut.parse(
@@ -414,7 +520,7 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
     signedOutBy: "Front desk",
   });
 
-  // 10. A second visitor, who leaves without signing out: the host signs
+  // 11. A second visitor, who leaves without signing out: the host signs
   // them out from the dashboard instead.
   const second = KioskSignIn.parse(
     await answer(await signIn("Riley Guest", "whole-visit-key-0002"), 201),
@@ -441,9 +547,72 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
       .visitors,
   ).toEqual([]);
 
-  // Nothing the visitors typed, nor the token or code, reached the log.
+  expect((await emailsSent()).map((email) => email.to)).toEqual([HOST]);
+
+  // 12. A third visitor: Alex sets when they'll leave by the email's link,
+  // 11:00, and at 11:00 the minute scheduler signs them out.
+  const third = KioskSignIn.parse(
+    await answer(await signIn("Jordan Caller", "whole-visit-key-0003"), 201),
+  );
+  const jordanLinks = await linksIn((await emailsSent())[0]);
+  const setWindow = await pressLink(
+    jordanLinks.get("SET_WINDOW"),
+    "until=11%3A00",
+  );
+  expect(setWindow.status).toBe(200);
+  expect(await setWindow.text()).toContain(
+    "Jordan Caller is expected to leave at 11:00 am AEST",
+  );
+  const signOutsDue = autoSignOutTask(db, logger);
+  const eleven = new Date("2026-12-14T01:00:00Z");
+  vi.setSystemTime(eleven);
+  await signOutsDue.run(new Date());
+  const thirdPath = `/api/visits/${String(third.visitId)}`;
+  expect(
+    VisitDetail.parse(await answer(await staff(HOST, "GET", thirdPath))),
+  ).toMatchObject({
+    status: "SIGNED_OUT",
+    signOutMethod: "VISIT_WINDOW",
+    signedOutAt: eleven.toISOString(),
+  });
+
+  // 13. A fourth, who nobody signs out, goes at the site's end of day
+  // (23:59 unless changed), when the scheduler next runs.
+  const fourth = KioskSignIn.parse(
+    await answer(await signIn("Casey Late", "whole-visit-key-0004"), 201),
+  );
+  await emailsSent();
+  vi.setSystemTime(new Date("2026-12-14T14:00:30Z"));
+  await signOutsDue.run(new Date());
+  expect(
+    VisitDetail.parse(
+      await answer(
+        await staff(HOST, "GET", `/api/visits/${String(fourth.visitId)}`),
+      ),
+    ),
+  ).toMatchObject({
+    status: "SIGNED_OUT",
+    signOutMethod: "END_OF_DAY",
+    signedOutAt: "2026-12-14T13:59:00.000Z",
+  });
+  expect(
+    KioskSignedInList.parse(await answer(await kiosk("GET", "/signed-in")))
+      .visitors,
+  ).toEqual([]);
+
+  // Nothing the visitors typed, nor the token, code or links, reached the
+  // log.
   const log = logLines.join("\n");
-  for (const secret of ["Morgan", "Riley", paired.token, added.pairingCode]) {
+  for (const secret of [
+    "Morgan",
+    "Riley",
+    "Jordan",
+    "Casey",
+    paired.token,
+    added.pairingCode,
+    ...morganLinks.values(),
+    ...jordanLinks.values(),
+  ]) {
     expect(log).not.toContain(secret);
   }
 });

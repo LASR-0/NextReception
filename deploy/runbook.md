@@ -259,7 +259,7 @@ The iPads need two things from Caddy: the site block's `@staff` matcher, which l
 
 ## Trying a whole visit with curl
 
-Until the iPad app exists, this walks one visit through the kiosk API as an iPad would, with curl, and through the dashboard's routes in the browser: pair, check in, read the configuration, search for the host, sign a visitor in with a photo, see who's on site, sign them out. Use it after a deploy, to check the kiosk's side end to end. The test suite runs the same visit (`apps/api/src/whole-visit.test.ts`).
+Until the iPad app exists, this walks one visit through the kiosk API as an iPad would, with curl, and through the dashboard's routes in the browser: pair, check in, read the configuration, search for the host, sign a visitor in with a photo, claim them from the host's email, see who's on site, sign them out. Use it after a deploy, to check the kiosk's side end to end. The test suite runs the same visit (`apps/api/src/whole-visit.test.ts`).
 
 The visit is real: it's in the site's visits for the day and kept like any other, and the device stays in the list. So do it before the site's kiosk is in use, with an invented visitor. You need:
 
@@ -328,7 +328,9 @@ The visit is real: it's in the site's visits for the day and kept like any other
 
    The answer is the `visitId` and the host's name, as the Thanks screen shows it. A refusal names the question (`path`) and the rule broken, and saves nothing. Sending the same file again gives the same answer and no second visit, as its `signInKey` is the same; running the block again writes a new key, for a second visitor.
 
-6. **See who's on site**, as the kiosk's sign-out screen lists them:
+6. **Read the host's email, and claim the visitor.** Within a few seconds the host gets "Test Visitor has arrived at" the site's name, with four buttons; outside production it goes to `MAIL_REDIRECT_TO` instead, its subject starting `[For <the host's address>]`. On a phone, open **Claim this visitor** and press its button: the page says you've claimed them, and `/api/visits/<visitId>` (step 7) shows `claimedByName`. **Set when they'll leave** sets a time today: at that time the API signs the visitor out itself (`VISIT_WINDOW`), as it does anyone still signed in at the site's end-of-day sign-out (`END_OF_DAY`). No email means a problem to find in the log ([alert lines](#watching-the-logs-and-alert-lines)): `notification_failed` if the relay refused it, `visit_reached_nobody` if nobody could be told.
+
+7. **See who's on site**, as the kiosk's sign-out screen lists them:
 
    ```sh
    kiosk "$NR/api/kiosk/signed-in"
@@ -336,7 +338,7 @@ The visit is real: it's in the site's visits for the day and kept like any other
 
    And as the dashboard does, in the browser, signed in as an admin or the host: `/api/visits?siteId=1` is the site's visits today, `/api/visits/<visitId>` one of them, and `/api/visits/<visitId>/photo` its photo: the same picture, at most 800 px on its longer side.
 
-7. **Sign out at the kiosk**, with the `visitId`:
+8. **Sign out at the kiosk**, with the `visitId`:
 
    ```sh
    VISIT=17
@@ -351,7 +353,7 @@ The visit is real: it's in the site's visits for the day and kept like any other
    await (await fetch("/api/visits/18/sign-out", { method: "POST" })).json()
    ```
 
-8. **Check the log, and tidy up.** On the server, from the checkout folder:
+9. **Check the log, and tidy up.** On the server, from the checkout folder:
 
    ```sh
    sudo docker compose logs api | grep -c 'Test Visitor'
