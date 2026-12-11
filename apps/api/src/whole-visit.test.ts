@@ -17,6 +17,7 @@ import {
   KioskSignedInList,
   Site,
   SiteList,
+  SiteSettingsInput,
   VisitDetail,
   VisitList,
   VisitSignOut,
@@ -40,6 +41,7 @@ import { createLogger } from "./logger.js";
 import { createComposer } from "./notification-emails.js";
 import { type Outbox, createOutbox } from "./outbox.js";
 import { createPairingGuard } from "./pairing-guard.js";
+import { reminderTask } from "./reminders.js";
 import { RateLimiter } from "./rate-limit.js";
 import { apiRoutes } from "./routes/index.js";
 import { kioskRoutes } from "./routes/kiosk.js";
@@ -56,19 +58,19 @@ import {
 } from "./test-support/stand-in-hrt.js";
 
 // A whole visit (brief 3, D80; brief 4, I2), as the runbook's "Trying a
-// whole visit" walks it with curl: everything over HTTP, as Caddy passes
-// it on, from an empty database to the visitors signed out. An admin syncs
-// HRT, makes a site with a button, publishes it and adds a device; the
-// iPad pairs, checks in, reads its configuration, searches for the host
-// and signs a visitor in with a photo; the host is emailed, with links,
-// and claims the visitor by one; the kiosk and the host's dashboard both
-// list them; the visitor signs out at the kiosk, and a second visitor is
-// signed out from the dashboard. A third leaves at the time the host sets
-// by link, and a fourth at the site's end of day. The pieces are
-// assembled as main.ts assembles them, with the stand-in HRT and the
-// in-memory mail transport; the outbox and the minute scheduler's
-// sign-outs are run by hand, and only Date is faked, so the day can move
-// on. Every person, site and visitor is invented.
+// whole visit" walks it with curl: everything over HTTP, as Caddy passes it
+// on, from an empty database to the visitors signed out. An admin syncs
+// HRT, makes a site with a button, publishes it and adds a device; the iPad
+// pairs, checks in, reads its configuration, searches for the host and
+// signs a visitor in with a photo; the host is emailed, with links, and
+// claims the visitor by one; the kiosk and the host's dashboard both list
+// them; the visitor signs out at the kiosk, and a second visitor is signed
+// out from the dashboard. A third leaves at the time the host sets by link,
+// and a fourth, of whom the host is reminded, at the site's end of day. The
+// pieces are assembled as main.ts assembles them, with the stand-in HRT and
+// the in-memory mail transport; the outbox and the minute scheduler's sign-
+// outs and reminders are run by hand, and only Date is faked, so the day
+// can move on. Every person, site and visitor is invented.
 
 const config: Config = {
   port: 0,
@@ -267,8 +269,9 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
   );
   expect(sync.lastRun?.succeeded).toBe(true);
 
-  // 2. A site for the north location, with a button asking the visitor's
-  // name, who they're here to see and their photo; then published.
+  // 2. A site for the north location, reminding hosts at 4 pm of visitors
+  // still signed in, with a button asking the visitor's name, who they're
+  // here to see and their photo; then published.
   const { locationsWithoutSite } = SiteList.parse(
     await answer(await staff(ADMIN, "GET", "/api/sites")),
   );
@@ -279,6 +282,18 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
       await staff(ADMIN, "POST", "/api/sites", { locationId: north?.id }),
       201,
     ),
+  );
+  const settings = Object.fromEntries(
+    Object.keys(SiteSettingsInput.shape).map((key) => [
+      key,
+      (site as Record<string, unknown>)[key],
+    ]),
+  );
+  await answer(
+    await staff(ADMIN, "PATCH", `/api/sites/${String(site.id)}`, {
+      ...settings,
+      signOutReminderAt: "16:00",
+    }),
   );
   const question = (type: string, title: string) => ({
     type,
@@ -576,12 +591,21 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
     signedOutAt: eleven.toISOString(),
   });
 
-  // 13. A fourth, who nobody signs out, goes at the site's end of day
-  // (23:59 unless changed), when the scheduler next runs.
+  // 13. A fourth, who nobody signs out: at 4 pm Alex is reminded of them,
+  // and they go at the site's end of day (23:59 unless changed), when the
+  // scheduler next runs.
   const fourth = KioskSignIn.parse(
     await answer(await signIn("Casey Late", "whole-visit-key-0004"), 201),
   );
   await emailsSent();
+  vi.setSystemTime(new Date("2026-12-14T06:00:30Z"));
+  await reminderTask(db, logger, () => undefined).run(new Date());
+  const reminders = await emailsSent();
+  expect(reminders.map((email) => [email.to, email.subject])).toEqual([
+    [HOST, "Casey Late is still signed in at Example North"],
+  ]);
+  const caseyLinks = await linksIn(reminders[0]);
+  expect([...caseyLinks.keys()].sort()).toEqual(["SET_WINDOW", "SIGN_OUT"]);
   vi.setSystemTime(new Date("2026-12-14T14:00:30Z"));
   await signOutsDue.run(new Date());
   expect(
@@ -612,6 +636,7 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
     added.pairingCode,
     ...morganLinks.values(),
     ...jordanLinks.values(),
+    ...caseyLinks.values(),
   ]) {
     expect(log).not.toContain(secret);
   }
