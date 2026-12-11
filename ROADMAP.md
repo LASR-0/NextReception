@@ -8,7 +8,7 @@ Last updated: 11 Dec 2026
 
 ## Now
 
-- **Brief:** 5, dashboard pages from the screen designs, with the live updates stream (D101): drafted 11 Dec (`handover/briefs/05-dashboard-pages-live-updates.md`, local): nine work packages, eight leads; section 8 settled by Luke (D105 to D116); leads 1, 2, 3, 5, 7 and 8 checked, 4 and 6 with Luke. Commit map drafted (below), with two questions, for Luke's approval.
+- **Brief:** 5, dashboard pages from the screen designs, with the live updates stream (D101): drafted 11 Dec (`handover/briefs/05-dashboard-pages-live-updates.md`, local): nine work packages, eight leads; section 8 settled by Luke (D105 to D116); leads 1, 2, 3, 5, 7 and 8 checked, 4 and 6 with Luke. Commit map approved 11 Dec (below); next A1.
 - **Step:** brief 4 is done locally: its commit map (A to I), all its leads (1 to 8; 5 dropped by D94) and every acceptance point's test. Its work went straight to `main`, as every brief's has, so it has no pull request (Luke, 11 Dec). Left for the server: brief 4's on-server checks once deployed, and the earlier "Chosen, for Luke to confirm" points in the 11 Dec log (A1 to G3). Brief 3's: every acceptance point has its test; the on-server ones wait for deployment; lead 4 done for the pilot site, the second site waits for the pilot.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed). Lead 5 settled by D84: those departments stay hidden until HRT names a manager.
 
@@ -477,9 +477,9 @@ Folded into C2 (`toldFirstName`) and D3 (the claim). No separate commit.
 
 ## Brief 5 commit map
 
-Drafted 11 Dec, for Luke's approval. Small commits, each tested before it's pushed; each carries its own contract schemas and the regenerated `openapi.json`. Leads 1, 2, 3, 5, 7 and 8 are checked (the brief's section 7); leads 4 (browsers) and 6 (screen sizes) are with Luke and don't block the start.
+Drafted 11 Dec; approved by Luke on 11 Dec with both questions as proposed. Small commits, each tested before it's pushed; each carries its own contract schemas and the regenerated `openapi.json`. Leads 1, 2, 3, 5, 7 and 8 are checked (the brief's section 7); leads 4 (browsers) and 6 (screen sizes) are with Luke and don't block the start.
 
-**Questions for Luke:**
+**Questions for Luke** (answered 11 Dec: both as proposed):
 
 1. **The organisation's theme from configuration** (D108, lead 3). Proposed: an optional `ORGANISATION_THEME_FILE`, a small JSON file of the six colours the theme changes, for light and dark, checked at startup (known names, colours only) and served to the dashboard as a stylesheet; without it, Primer's own colours. KSB's file lives on the server beside the logo (`ORGANISATION_LOGO_FILE`), so the repo holds no KSB colours. The kiosk (brief 6) can read the same file.
 2. **Who was told, on a visit's details.** Proposed: the people told and how each was chosen (its route note, such as "Sam Example away, so their backup"), shown to anyone who can see the visit, so reception can see who should be coming down. The alternative is to show it only to those who can act on the visit.
