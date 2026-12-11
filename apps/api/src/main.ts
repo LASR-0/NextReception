@@ -25,6 +25,7 @@ import { createHrtClient } from "./hrt/client.js";
 import { createSyncRunner } from "./hrt/runner.js";
 import { hostLinkActions } from "./link-actions.js";
 import { createLogger, errorFields } from "./logger.js";
+import { pendingMigrations } from "./migrate.js";
 import { createComposer } from "./notification-emails.js";
 import { createOutbox } from "./outbox.js";
 import { createPairingGuard } from "./pairing-guard.js";
@@ -66,6 +67,26 @@ try {
   db = await openDatabase(config.databaseFile);
 } catch (error) {
   logger.error("Couldn't open the database", errorFields(error));
+  process.exit(1);
+}
+
+// A database behind the committed migrations would fail part-way, on a
+// missing table: stop before anything reads one. The container has just
+// migrated (start.ts), so there this finds nothing.
+try {
+  const pending = await pendingMigrations(db);
+  if (pending.length > 0) {
+    logger.error("The database needs migrating before the API can start", {
+      count: pending.length,
+      migrations: pending.join(", "),
+      fix: "pnpm --filter @nextreception/api db:migrate",
+    });
+    await db.$disconnect();
+    process.exit(1);
+  }
+} catch (error) {
+  logger.error("Couldn't check the database's migrations", errorFields(error));
+  await db.$disconnect();
   process.exit(1);
 }
 

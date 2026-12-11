@@ -1,7 +1,9 @@
 import { spawn } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { DatabaseClient } from "./db.js";
 
 // Brings a database up to date with the committed migrations, using the
 // Prisma CLI's `migrate deploy`, as the container does before the API
@@ -14,6 +16,8 @@ import { fileURLToPath } from "node:url";
 // own messages never do. What matters from it is returned instead.
 
 const apiDir = fileURLToPath(new URL("../", import.meta.url));
+// The committed migrations, in apps/api, or /app in the image.
+export const MIGRATIONS_DIR = join(apiDir, "prisma", "migrations");
 const require = createRequire(import.meta.url);
 const prismaPackage = require.resolve("prisma/package.json");
 const { bin } = require(prismaPackage) as { bin: { prisma: string } };
@@ -105,4 +109,29 @@ export function failureReason(
     .join(" ")
     .replaceAll(databaseFile, "DATABASE_FILE")
     .slice(0, MAX_REASON_LENGTH);
+}
+
+// The committed migrations a database hasn't finished applying, in order:
+// checked when the API starts, so a database left behind stops it there,
+// with the command to run, rather than failing part-way on a missing table.
+// One that failed or was rolled back counts as not applied. A migration the
+// database has and the folder doesn't (after going back to an older
+// version) is no concern here.
+export async function pendingMigrations(
+  client: DatabaseClient,
+  dir: string = MIGRATIONS_DIR,
+): Promise<string[]> {
+  const committed = readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  const table = await client.$queryRaw<{ name: string }[]>`
+    SELECT name FROM sqlite_master
+    WHERE type = 'table' AND name = '_prisma_migrations'`;
+  if (table.length === 0) return committed;
+  const rows = await client.$queryRaw<{ migration_name: string }[]>`
+    SELECT migration_name FROM _prisma_migrations
+    WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`;
+  const applied = new Set(rows.map((row) => row.migration_name));
+  return committed.filter((name) => !applied.has(name));
 }

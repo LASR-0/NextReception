@@ -1,10 +1,20 @@
-import { readdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { openDatabase } from "./db.js";
-import { cliEnvironment, failureReason, migrateDatabase } from "./migrate.js";
-import { PRISMA_CLI_TIMEOUT_MS, emptyFolder } from "./test-support/database.js";
+import {
+  MIGRATIONS_DIR,
+  cliEnvironment,
+  failureReason,
+  migrateDatabase,
+  pendingMigrations,
+} from "./migrate.js";
+import {
+  PRISMA_CLI_TIMEOUT_MS,
+  emptyFolder,
+  migratedDatabase,
+} from "./test-support/database.js";
 
 // Migrating at start (D35): an empty volume gets every committed migration,
 // a second start has nothing to do, and a failure says why without the
@@ -51,6 +61,47 @@ test(
   },
   PRISMA_CLI_TIMEOUT_MS,
 );
+
+test("a migrated database has nothing pending; a new file has every migration pending", async () => {
+  const migrated = await migratedDatabase();
+  expect(await pendingMigrations(migrated.db)).toEqual([]);
+  await migrated.close();
+
+  const fresh = await openDatabase(join(emptyFolder(), "new.db"));
+  expect(await pendingMigrations(fresh)).toEqual(committed);
+  await fresh.$disconnect();
+});
+
+test("a database behind the folder has the newer ones pending, and a failed one counts as not applied", async () => {
+  const { db, close } = await migratedDatabase();
+  const folder = join(emptyFolder(), "migrations");
+  cpSync(MIGRATIONS_DIR, folder, { recursive: true });
+  mkdirSync(join(folder, "29991231000000_later"));
+  expect(await pendingMigrations(db, folder)).toEqual(["29991231000000_later"]);
+
+  const last = committed.at(-1) ?? "";
+  await db.$executeRaw`
+    UPDATE _prisma_migrations SET finished_at = NULL
+    WHERE migration_name = ${last}`;
+  expect(await pendingMigrations(db, folder)).toEqual([
+    last,
+    "29991231000000_later",
+  ]);
+  await close();
+});
+
+test("a database ahead of the folder, after going back a version, isn't refused", async () => {
+  const { db, close } = await migratedDatabase();
+  const folder = join(emptyFolder(), "migrations");
+  cpSync(MIGRATIONS_DIR, folder, { recursive: true });
+  const newest = readdirSync(folder)
+    .filter((name) => name !== "migration_lock.toml")
+    .sort()
+    .at(-1);
+  rmSync(join(folder, newest ?? ""), { recursive: true });
+  expect(await pendingMigrations(db, folder)).toEqual([]);
+  await close();
+});
 
 test("the CLI gets only what it needs, never the API's secrets", () => {
   const env = cliEnvironment(
