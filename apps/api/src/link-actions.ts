@@ -1,3 +1,4 @@
+import { recordAudit } from "./audit.js";
 import { claimVisit } from "./claims.js";
 import type { Database, DatabaseClient } from "./db.js";
 import { type LinkPage, UNKNOWN_LINK, VISIT_ENDED } from "./link-pages.js";
@@ -58,6 +59,16 @@ const claimerName = (visit: LinkVisit) =>
   visit.claimedByPerson === null
     ? "Someone"
     : `${visit.claimedByPerson.firstName} ${visit.claimedByPerson.lastName}`;
+
+// The address a link's email went to: who used it, for the record.
+async function linkHolder(client: DatabaseClient, link: OpenLink) {
+  return (
+    await client.notification.findUniqueOrThrow({
+      where: { id: link.notificationId },
+      select: { toEmail: true },
+    })
+  ).toEmail;
+}
 
 function claimAction({
   db,
@@ -133,14 +144,10 @@ function claimAction({
       const { visitId } = link;
       if (visitId === null) return UNKNOWN_LINK;
       const result = await db.$transaction(async (tx) => {
-        const { toEmail } = await tx.notification.findUniqueOrThrow({
-          where: { id: link.notificationId },
-          select: { toEmail: true },
-        });
         const claim = await claimVisit(tx, {
           visitId,
           personId: link.personId,
-          actor: toEmail,
+          actor: await linkHolder(tx, link),
           via: "HOST_LINK",
           now,
         });
@@ -163,6 +170,79 @@ function claimAction({
   };
 }
 
+// Sign out (D4): the visitor, now, recorded as HOST_LINK by the person the
+// email went to, with an audit event naming the visit and nothing the
+// visitor typed. It works once (D99); a visitor already signed out (by
+// themselves, someone else or the end of the day) says so.
+function signOutAction({ db }: LinkActionDependencies) {
+  const visitorName = (visit: LinkVisit) =>
+    visit.visitorName.trim() === "" ? "The visitor" : visit.visitorName;
+  return {
+    page: async (link: OpenLink): Promise<LinkPage> => {
+      if (link.visitId === null) return UNKNOWN_LINK;
+      const visit = await linkVisit(db, link.visitId);
+      if (visit === null) return UNKNOWN_LINK;
+      const name = visit.visitorName.trim();
+      return {
+        title: name === "" ? "Sign the visitor out?" : `Sign ${name} out?`,
+        paragraphs: [
+          `They signed in at ${siteTime(visit.signedInAt, visit.site.timezone)}, at ${visit.site.displayName}.`,
+          "Do this once they've left, so they're not on the evacuation list.",
+        ],
+        form: { submit: "Sign them out" },
+      };
+    },
+
+    act: async (
+      link: OpenLink,
+      _form: unknown,
+      now: Date,
+    ): Promise<LinkPage> => {
+      const { visitId } = link;
+      if (visitId === null) return UNKNOWN_LINK;
+      const signedOut = await db.$transaction(async (tx) => {
+        const actor = await linkHolder(tx, link);
+        const { count } = await tx.visit.updateMany({
+          where: { id: visitId, status: "SIGNED_IN" },
+          data: {
+            status: "SIGNED_OUT",
+            signedOutAt: now,
+            signOutMethod: "HOST_LINK",
+            signedOutBy: actor,
+          },
+        });
+        if (count === 0) return false;
+        const { siteId } = await tx.visit.findUniqueOrThrow({
+          where: { id: visitId },
+          select: { siteId: true },
+        });
+        await recordAudit(tx, {
+          actor,
+          action: "visit.signed_out",
+          entity: "Visit",
+          entityId: visitId,
+          summary: `Visit ${String(visitId)} signed out from a link in an email`,
+          details: { siteId, method: "HOST_LINK" },
+        });
+        await tx.hostLink.updateMany({
+          where: { id: link.id, usedAt: null },
+          data: { usedAt: now },
+        });
+        return true;
+      });
+      if (!signedOut) return VISIT_ENDED;
+      const visit = await linkVisit(db, visitId);
+      if (visit === null) return UNKNOWN_LINK;
+      return {
+        title: `${visitorName(visit)} is signed out`,
+        paragraphs: [
+          `Signed out at ${siteTime(now, visit.site.timezone)}. Thanks.`,
+        ],
+      };
+    },
+  };
+}
+
 export function hostLinkActions(deps: LinkActionDependencies): LinkActions {
-  return { CLAIM: claimAction(deps) };
+  return { CLAIM: claimAction(deps), SIGN_OUT: signOutAction(deps) };
 }

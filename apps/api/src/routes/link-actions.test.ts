@@ -28,9 +28,10 @@ import {
 import { apiRoutes } from "./index.js";
 import { linkRoutes } from "./links.js";
 
-// Claiming a visit (brief 4, D3): by a link in the arrival email and from
-// the dashboard. The first claim wins; everyone else told is emailed that
-// it's handled. Every person, place and visit is invented.
+// What host links do, through the whole app. Claiming a visit (brief 4,
+// D3), by a link in the arrival email and from the dashboard: the first
+// claim wins, and everyone else told is emailed that it's handled. Signing
+// a visitor out by link (D4). Every person, place and visit is invented.
 
 const config: Config = {
   port: 0,
@@ -178,13 +179,15 @@ beforeEach(() => {
 const person = (first: string) => people[first] ?? 0;
 
 // A visit for Sam, as a sign-in leaves it: Sam and Bea told, each with a
-// Claim link. Their tokens.
+// link (Claim unless said). Their tokens.
 async function visitFor({
   buttonType = "CHECK_IN",
   status = "SIGNED_IN",
+  action = "CLAIM",
 }: {
   buttonType?: "CHECK_IN" | "DELIVERY";
   status?: "SIGNED_IN" | "SIGNED_OUT" | "DELIVERED";
+  action?: "CLAIM" | "SIGN_OUT";
 } = {}) {
   nextKey += 1;
   const visit = await db.visit.create({
@@ -223,7 +226,7 @@ async function visitFor({
         notificationId: notification.id,
         personId: person(first),
         visitId: visit.id,
-        action: "CLAIM",
+        action,
         expiresAt: new Date("2099-01-01T00:00:00Z"),
       },
     });
@@ -456,5 +459,79 @@ describe("POST /api/visits/{id}/claim", () => {
     );
     expect(response.status).toBe(403);
     expect((await claimOf(visit.id)).claimedByPersonId).toBeNull();
+  });
+});
+
+describe("signing out by link (D4)", () => {
+  const stateOf = (id: number) =>
+    db.visit.findUniqueOrThrow({
+      where: { id },
+      select: {
+        status: true,
+        signedOutAt: true,
+        signOutMethod: true,
+        signedOutBy: true,
+      },
+    });
+
+  test("the page asks, and signs nobody out", async () => {
+    const visit = await visitFor({ action: "SIGN_OUT" });
+    const response = await openLink(visit.sam);
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("<h1>Sign Alex Sample out?</h1>");
+    expect(html).toContain("They signed in at 9:05 am AEST, at Example North.");
+    expect(html).toContain("Sign them out</button>");
+    expect(html).not.toContain("<img");
+    expect((await stateOf(visit.id)).status).toBe("SIGNED_IN");
+  });
+
+  test("its button signs them out as HOST_LINK, by the person, once", async () => {
+    const visit = await visitFor({ action: "SIGN_OUT" });
+    const response = await pressLink(visit.bea);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("Alex Sample is signed out");
+    const state = await stateOf(visit.id);
+    expect(state).toMatchObject({
+      status: "SIGNED_OUT",
+      signOutMethod: "HOST_LINK",
+      signedOutBy: "bea@example.org",
+    });
+    expect(state.signedOutAt).not.toBeNull();
+    expect(await usedAt(visit.bea)).not.toBeNull();
+    const audit = await db.auditEvent.findFirstOrThrow({
+      where: { action: "visit.signed_out", entityId: String(visit.id) },
+    });
+    expect(audit).toMatchObject({
+      actor: "bea@example.org",
+      summary: `Visit ${String(visit.id)} signed out from a link in an email`,
+    });
+    expect(audit.details).toEqual({ siteId, method: "HOST_LINK" });
+
+    // Doing it again is harmless: the visit has ended, and nothing changes.
+    for (const token of [visit.bea, visit.sam]) {
+      const again = await pressLink(token);
+      expect(again.status).toBe(410);
+    }
+    expect(await stateOf(visit.id)).toEqual(state);
+    expect(
+      await db.auditEvent.count({
+        where: { action: "visit.signed_out", entityId: String(visit.id) },
+      }),
+    ).toBe(1);
+  });
+
+  test("of two presses at once, one signs out", async () => {
+    const visit = await visitFor({ action: "SIGN_OUT" });
+    const statuses = await Promise.all([
+      pressLink(visit.sam).then((r) => r.status),
+      pressLink(visit.bea).then((r) => r.status),
+    ]);
+    expect(statuses.sort()).toEqual([200, 410]);
+    expect(
+      await db.auditEvent.count({
+        where: { action: "visit.signed_out", entityId: String(visit.id) },
+      }),
+    ).toBe(1);
   });
 });
