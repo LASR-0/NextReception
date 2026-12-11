@@ -403,8 +403,9 @@ export async function deviceForToken(
 // answers with when its site's setup was last published and the
 // fingerprint of the configuration it would fetch now, for the version it
 // reads (D81), so it knows when to fetch it again. No audit event: it's not
-// a change anyone made. Null if the device was unpaired since its token
-// was checked.
+// a change anyone made. A check-in ends an outage, so the next one is
+// emailed about again (D95). Null if the device was unpaired since its
+// token was checked.
 export async function checkIn(
   db: Database,
   device: { id: number; siteId: number },
@@ -419,6 +420,7 @@ export async function checkIn(
       appVersion: report.appVersion,
       batteryLevel: report.batteryLevel,
       isCharging: report.isCharging,
+      offlineAlertSentAt: null,
     },
   });
   if (updated.count === 0) return null;

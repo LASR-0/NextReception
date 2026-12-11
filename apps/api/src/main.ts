@@ -17,6 +17,7 @@ import {
   openDatabase,
 } from "./db.js";
 import { checkDashboardDir } from "./dashboard.js";
+import { deviceOfflineTask } from "./device-offline.js";
 import { createEmailChannel, createSmtpTransport } from "./email.js";
 import { createErrorAlert } from "./error-alert.js";
 import { createHrtClient } from "./hrt/client.js";
@@ -118,12 +119,13 @@ const outbox =
       });
 
 // The minute scheduler (brief 4): visits whose window or day has ended,
-// then the daily reminders.
+// the daily reminders, and kiosk iPads that have gone quiet.
 const scheduler = createScheduler({
   logger,
   tasks: [
     autoSignOutTask(db, logger),
     reminderTask(db, logger, () => outbox?.wake()),
+    deviceOfflineTask(db, config.adminEmails, logger, () => outbox?.wake()),
   ],
 });
 

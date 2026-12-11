@@ -339,6 +339,85 @@ async function reminder(
   );
 }
 
+// What the offline-device email says, as facts.
+export interface OfflineFacts {
+  deviceName: string;
+  siteName: string;
+  // As siteTime gives it.
+  lastSeen: string;
+  // 0 to 1; null when the iPad didn't say.
+  batteryLevel: number | null;
+  isCharging: boolean | null;
+}
+
+// The offline-device email (H1; D95), to the alert recipients: which iPad,
+// when it was last heard from, and what to check.
+export function offlineContent(to: string, facts: OfflineFacts): EmailContent {
+  const headline = `The kiosk iPad at ${facts.siteName} has stopped checking in`;
+  const battery =
+    facts.batteryLevel === null
+      ? null
+      : `Its battery was at ${String(Math.round(facts.batteryLevel * 100))}%${
+          facts.isCharging === null
+            ? ""
+            : facts.isCharging
+              ? ", charging"
+              : ", not charging"
+        }.`;
+  return {
+    to,
+    subject: headline,
+    heading: headline,
+    blocks: [
+      {
+        kind: "paragraph",
+        text: `${facts.deviceName} last checked in at ${facts.lastSeen}.${battery === null ? "" : ` ${battery}`}`,
+      },
+      {
+        kind: "paragraph",
+        text: "Visitors may not be able to sign in on it. Check that it's switched on, charging and on the Wi-Fi, with the sign-in app open. It starts checking in again on its own.",
+      },
+      {
+        kind: "paragraph",
+        text: "This email comes once each time it stops checking in.",
+      },
+    ],
+  };
+}
+
+async function deviceOffline(
+  client: DatabaseClient,
+  n: Notification,
+  branding: EmailBranding,
+): Promise<OutgoingMessage | null> {
+  if (n.deviceId === null) throw new Error("An offline email needs its device");
+  const device = await client.device.findUniqueOrThrow({
+    where: { id: n.deviceId },
+    select: {
+      name: true,
+      lastSeenAt: true,
+      batteryLevel: true,
+      isCharging: true,
+      offlineAlertSentAt: true,
+      site: { select: { displayName: true, timezone: true } },
+    },
+  });
+  // Back before the email went: nothing to say.
+  if (device.offlineAlertSentAt === null || device.lastSeenAt === null) {
+    return null;
+  }
+  return renderEmail(
+    offlineContent(n.toEmail, {
+      deviceName: device.name,
+      siteName: device.site.displayName,
+      lastSeen: siteTime(device.lastSeenAt, device.site.timezone),
+      batteryLevel: device.batteryLevel,
+      isCharging: device.isCharging,
+    }),
+    branding,
+  );
+}
+
 export function createComposer(
   client: DatabaseClient,
   branding: EmailBranding,
@@ -352,6 +431,8 @@ export function createComposer(
         return handledByOther(client, n, branding);
       case "SIGN_OUT_REMINDER":
         return reminder(client, n, branding, now());
+      case "DEVICE_OFFLINE":
+        return deviceOffline(client, n, branding);
       default:
         throw new Error(`No email is built for ${n.kind} yet`);
     }
