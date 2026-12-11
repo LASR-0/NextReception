@@ -8,7 +8,7 @@ Last updated: 11 Dec 2026
 
 ## Now
 
-- **Brief:** 5, dashboard pages from the screen designs, with the live updates stream (D101): drafted 11 Dec (`handover/briefs/05-dashboard-pages-live-updates.md`, local): nine work packages, eight leads; section 8's decisions 1 to 5 and 10 to 12 settled by Luke (D105 to D112), 6 to 9 open (what the designs show that the brief leaves out). Next: Luke's answers to 6 to 9, then the leads and the commit map.
+- **Brief:** 5, dashboard pages from the screen designs, with the live updates stream (D101): drafted 11 Dec (`handover/briefs/05-dashboard-pages-live-updates.md`, local): nine work packages, eight leads; section 8 settled by Luke (D105 to D116). Next: the leads that can be checked from here (1, 3, 5, 7, 8; 2 done), then the commit map for Luke.
 - **Step:** brief 4 is done locally: its commit map (A to I), all its leads (1 to 8; 5 dropped by D94) and every acceptance point's test. Its work went straight to `main`, as every brief's has, so it has no pull request (Luke, 11 Dec). Left for the server: brief 4's on-server checks once deployed, and the earlier "Chosen, for Luke to confirm" points in the 11 Dec log (A1 to G3). Brief 3's: every acceptance point has its test; the on-server ones wait for deployment; lead 4 done for the pilot site, the second site waits for the pilot.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed). Lead 5 settled by D84: those departments stay hidden until HRT names a manager.
 
@@ -127,6 +127,10 @@ Last updated: 11 Dec 2026
 | D110 | Brief 5 decision 10: reordering | Decided 11 Dec (Luke), as proposed: move up and move down buttons, not drag and drop | Decided 11 Dec |
 | D111 | Brief 5 decision 11: dashboard tests | Decided 11 Dec (Luke), as proposed: Vitest with Testing Library and happy-dom, plus the end-to-end path through the real API | Decided 11 Dec |
 | D112 | Brief 5 decision 12: who sees which pages | Decided 11 Dec (Luke), as proposed: Visits and You for everyone signed in (wardens and super users, their site's visits); People, Devices, Kiosk setup, Departments and Site settings for admins | Decided 11 Dec |
+| D113 | Brief 5 decision 6: "Sign in a visitor" from the dashboard (Main design) | Decided 11 Dec (Luke), as proposed: not built and not planned; visitors sign in at the kiosk. Added later only if reception asks | Decided 11 Dec |
+| D114 | Brief 5 decision 7: "Export CSV" (Main design) | Decided 11 Dec (Luke), as proposed: after go-live, with reports, once retention (brief 7) is settled | Decided 11 Dec |
+| D115 | Brief 5 decision 8: "Search visitors" (Main design) | Decided 11 Dec (Luke), as proposed: brief 5 searches the day shown on the Visits page; a search across days after go-live | Decided 11 Dec |
+| D116 | Brief 5 decision 9: Site settings' "Visitor details this site collects" | Decided 11 Dec (Luke): no shortcut; Site settings links to the site's buttons. **Changes D51** | Decided 11 Dec |
 | D14 | Repository visibility (the brief said private until the open-source release is approved) | Decided 30 Nov: public now, with no deployment data in it; licence (MIT or Apache-2.0) still to choose | Done 30 Nov |
 
 Needs live access (Luke): lead 4 (state values; also whether HRT has a location -1, see the 1 Dec log), lead 5 (the live Caddy block: Luke gathering Caddy version, config, networks, TLS and hostname from the server), lead 12 (sample of real emails; done 11 Dec).
@@ -479,6 +483,8 @@ Folded into C2 (`toldFirstName`) and D3 (the claim). No separate commit.
 4. Dashboard pages from the screen designs
 5. Swift kiosk app (a spike can start alongside brief 1)
 6. Evacuation list, retention and deletion, ZAP scan and go-live checklist
+
+After go-live, not yet in any brief: reports (visitor numbers, contractor hours) with a CSV export of visits (D114); searching visitors across past days (D115); Teams notifications (findings). Not planned: signing a visitor in from the dashboard (D113), unless reception asks.
 
 ## Log
 
