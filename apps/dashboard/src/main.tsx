@@ -8,7 +8,9 @@ import "@primer/primitives/dist/css/functional/themes/dark.css";
 import { BaseStyles } from "@primer/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App.js";
+import { createBrowserRouter } from "react-router";
+import { RouterProvider } from "react-router/dom";
+import { routes } from "./routes.js";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
@@ -19,7 +21,7 @@ if (!root) throw new Error("index.html has no #root element");
 createRoot(root).render(
   <StrictMode>
     <BaseStyles>
-      <App />
+      <RouterProvider router={createBrowserRouter(routes)} />
     </BaseStyles>
   </StrictMode>,
 );
