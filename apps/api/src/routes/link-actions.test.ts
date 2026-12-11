@@ -4,7 +4,11 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ErrorResponse, VisitClaim } from "@nextreception/contract";
+import {
+  ErrorResponse,
+  VisitClaim,
+  VisitDetail,
+} from "@nextreception/contract";
 import {
   afterAll,
   beforeAll,
@@ -66,6 +70,9 @@ const noSync = {
       lastRun: null,
     }),
 };
+// 10:00 am in Brisbane, the morning after the visits signed in; the site's
+// end-of-day sign-out is 23:59.
+const NOW = new Date("2026-12-11T00:00:00Z");
 const PHOTO = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
 
 let testDb: TestDatabase;
@@ -152,11 +159,13 @@ beforeAll(async () => {
     db,
     hrtSync: noSync,
     onNotificationsQueued,
+    now: () => NOW,
   });
   const links = linkRoutes({
     db,
     organisationName: "Example Org",
     logger,
+    now: () => NOW,
     actions: hostLinkActions({
       db,
       filesDir: config.filesDir,
@@ -187,7 +196,7 @@ async function visitFor({
 }: {
   buttonType?: "CHECK_IN" | "DELIVERY";
   status?: "SIGNED_IN" | "SIGNED_OUT" | "DELIVERED";
-  action?: "CLAIM" | "SIGN_OUT";
+  action?: "CLAIM" | "SIGN_OUT" | "SET_WINDOW";
 } = {}) {
   nextKey += 1;
   const visit = await db.visit.create({
@@ -242,14 +251,14 @@ async function visitFor({
 const viaCaddy = { "X-Proxy-Secret": config.proxySecret };
 const openLink = (token: string) =>
   fetch(`${base}/links/${token}`, { headers: viaCaddy });
-const pressLink = (token: string) =>
+const pressLink = (token: string, body = "") =>
   fetch(`${base}/links/${token}`, {
     method: "POST",
     headers: {
       ...viaCaddy,
       "Content-Type": "application/x-www-form-urlencoded",
     },
-    body: "",
+    body,
   });
 const claimByApi = (id: number, email: string) =>
   fetch(`${base}/api/visits/${String(id)}/claim`, {
@@ -533,5 +542,126 @@ describe("signing out by link (D4)", () => {
         where: { action: "visit.signed_out", entityId: String(visit.id) },
       }),
     ).toBe(1);
+  });
+});
+
+describe("when they'll leave (F1)", () => {
+  const windowOf = async (id: number) =>
+    (
+      await db.visit.findUniqueOrThrow({
+        where: { id },
+        select: { expectedOutAt: true },
+      })
+    ).expectedOutAt;
+  const setByApi = (id: number, body: unknown, email = "bea@example.org") =>
+    fetch(`${base}/api/visits/${String(id)}/window`, {
+      method: "PATCH",
+      headers: {
+        ...viaCaddy,
+        "X-User-Email": email,
+        "Sec-Fetch-Site": "same-origin",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+
+  test("the link's page asks, with a time field, and changes nothing", async () => {
+    const visit = await visitFor({ action: "SET_WINDOW" });
+    const html = await (await openLink(visit.sam)).text();
+    expect(html).toContain("<h1>When will Alex Sample leave?</h1>");
+    expect(html).toContain('name="until" type="time" value=""');
+    expect(html).toContain("Set the time</button>");
+    expect(await windowOf(visit.id)).toBeNull();
+  });
+
+  test("its button sets the window, and the link can be used again", async () => {
+    const visit = await visitFor({ action: "SET_WINDOW" });
+    const response = await pressLink(visit.sam, "until=14%3A30");
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(
+      "Alex Sample is expected to leave at 2:30 pm AEST",
+    );
+    expect(await windowOf(visit.id)).toEqual(new Date("2026-12-11T04:30:00Z"));
+    expect(await usedAt(visit.sam)).toBeNull();
+    const audit = await db.auditEvent.findFirstOrThrow({
+      where: { action: "visit.window_set", entityId: String(visit.id) },
+    });
+    expect(audit).toMatchObject({
+      actor: "sam@example.org",
+      summary: `Visit ${String(visit.id)}'s window set to end at 14:30 from a link in an email`,
+    });
+    expect(audit.details).toEqual({
+      siteId,
+      expectedOutAt: "2026-12-11T04:30:00.000Z",
+      via: "HOST_LINK",
+    });
+
+    // Again, later: the page shows the time set, and it moves.
+    expect(await (await openLink(visit.sam)).text()).toContain('value="14:30"');
+    expect((await pressLink(visit.sam, "until=16%3A00")).status).toBe(200);
+    expect(await windowOf(visit.id)).toEqual(new Date("2026-12-11T06:00:00Z"));
+  });
+
+  test("a time that has passed, or isn't a time, is refused on the page", async () => {
+    const visit = await visitFor({ action: "SET_WINDOW" });
+    const past = await pressLink(visit.sam, "until=09%3A00");
+    expect(past.status).toBe(400);
+    const html = await past.text();
+    expect(html).toContain("That time has passed. Pick a time later today.");
+    expect(html).toContain('value="09:00"');
+    for (const body of ["until=soon", ""]) {
+      const response = await pressLink(visit.sam, body);
+      expect(response.status).toBe(400);
+      expect(await response.text()).toContain("A time of day is 24-hour HH:MM");
+    }
+    expect(await windowOf(visit.id)).toBeNull();
+  });
+
+  test("PATCH /api/visits/{id}/window sets it for someone who may act on the visit", async () => {
+    const visit = await visitFor();
+    const response = await setByApi(visit.id, { until: "15:15" });
+    expect(response.status).toBe(200);
+    const detail = VisitDetail.parse(await response.json());
+    expect(detail.expectedOutAt).toBe("2026-12-11T05:15:00.000Z");
+    const audit = await db.auditEvent.findFirstOrThrow({
+      where: { action: "visit.window_set", entityId: String(visit.id) },
+    });
+    expect(audit.actor).toBe("bea@example.org");
+    expect(audit.summary).toContain("from the dashboard");
+  });
+
+  test("the API refuses a time that has passed, a bad one, and visits it can't change", async () => {
+    const visit = await visitFor();
+    const past = await setByApi(visit.id, { until: "09:59" });
+    expect(past.status).toBe(400);
+    expect(ErrorResponse.parse(await past.json()).error.details?.[0]).toEqual({
+      path: "until",
+      rule: "window_in_past",
+    });
+    expect((await setByApi(visit.id, { until: "3pm" })).status).toBe(400);
+    expect((await setByApi(visit.id, { until: "15:00", more: 1 })).status).toBe(
+      400,
+    );
+    expect(
+      (await setByApi(visit.id, { until: "15:00" }, "dan@example.org")).status,
+    ).toBe(404);
+    expect(await windowOf(visit.id)).toBeNull();
+
+    const left = await visitFor({ status: "SIGNED_OUT" });
+    const leftResponse = await setByApi(left.id, { until: "15:00" });
+    expect(leftResponse.status).toBe(409);
+    expect(
+      ErrorResponse.parse(await leftResponse.json()).error.details?.[0]?.rule,
+    ).toBe("visit_signed_out");
+    const delivery = await visitFor({
+      buttonType: "DELIVERY",
+      status: "DELIVERED",
+    });
+    const deliveryResponse = await setByApi(delivery.id, { until: "15:00" });
+    expect(deliveryResponse.status).toBe(409);
+    expect(
+      ErrorResponse.parse(await deliveryResponse.json()).error.details?.[0]
+        ?.rule,
+    ).toBe("delivery_not_signed_in");
   });
 });

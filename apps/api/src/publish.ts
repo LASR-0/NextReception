@@ -179,6 +179,23 @@ export const kioskDepartments = (client: DatabaseClient, locationId: number) =>
     select: { id: true, name: true },
   });
 
+// A site's zone and end-of-day sign-out, as published (as the kiosk and
+// its visits go by), or as set if it has never been published.
+export async function siteClock(
+  client: DatabaseClient,
+  siteId: number,
+): Promise<{ timezone: string; endOfDaySignOut: string }> {
+  const published = await publishedSetup(client, siteId);
+  if (published !== null) {
+    const { timezone, endOfDaySignOut } = published.setup.settings;
+    return { timezone, endOfDaySignOut };
+  }
+  return client.site.findUniqueOrThrow({
+    where: { id: siteId },
+    select: { timezone: true, endOfDaySignOut: true },
+  });
+}
+
 // The location a site is for, which decides who answers for its
 // departments (D86).
 export const siteLocationId = async (

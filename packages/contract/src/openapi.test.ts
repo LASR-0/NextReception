@@ -123,6 +123,7 @@ describe("the OpenAPI document", () => {
       "VisitSignOut",
       "VisitStatus",
       "VisitSummary",
+      "VisitWindowRequest",
     ]);
   });
 

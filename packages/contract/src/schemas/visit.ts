@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ButtonType, FieldType } from "./kiosk-enums.js";
+import { TimeOfDay } from "./shared.js";
 import { DATE, isCalendarDate } from "./sign-in.js";
 
 // Visits (brief 3), matching the database's enums (apps/api's
@@ -157,3 +158,15 @@ export const VisitClaim = z
   })
   .meta({ id: "VisitClaim" });
 export type VisitClaim = z.infer<typeof VisitClaim>;
+
+// PATCH /api/visits/{id}/window (brief 4, F1; D90): when the visitor will
+// leave. They're signed out then (VISIT_WINDOW), unless they sign out
+// first. The answer is the visit, with its new expectedOutAt.
+export const VisitWindowRequest = z
+  .strictObject({
+    until: TimeOfDay.describe(
+      "When they'll leave: today in the site's zone, still to come, and no later than the site's end-of-day sign-out",
+    ),
+  })
+  .meta({ id: "VisitWindowRequest" });
+export type VisitWindowRequest = z.infer<typeof VisitWindowRequest>;

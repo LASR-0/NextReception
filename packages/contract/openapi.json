@@ -2216,6 +2216,21 @@
           "visit"
         ]
       },
+      "VisitWindowRequest": {
+        "type": "object",
+        "properties": {
+          "until": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "When they'll leave: today in the site's zone, still to come, and no later than the site's end-of-day sign-out",
+            "example": "17:30"
+          }
+        },
+        "required": [
+          "until"
+        ],
+        "additionalProperties": false
+      },
       "Settings": {
         "type": "object",
         "properties": {
@@ -5875,6 +5890,108 @@
           },
           "409": {
             "description": "The visitor has signed out (rule visit_signed_out)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/visits/{id}/window": {
+      "patch": {
+        "operationId": "setVisitWindow",
+        "summary": "Set when a visitor will leave",
+        "description": "For anyone who may act on the visit (D69). The time is today in the site's zone; it must be still to come and no later than the site's end-of-day sign-out. The visitor is signed out then (VISIT_WINDOW) unless they sign out first; it can be changed again until then. Records an audit event (brief 4, F1; D90).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The visit's id"
+            },
+            "required": true,
+            "description": "The visit's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitWindowRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The visit, with its new window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The time isn't HH:MM (rule time_of_day), has passed (window_in_past), or is after the end-of-day sign-out (window_after_end_of_day)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may see the visit but not act on it, or the request isn't from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No visit has that id, or the caller may not see it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The visitor has signed out (rule visit_signed_out), or it's a delivery, never signed in (delivery_not_signed_in)",
             "content": {
               "application/json": {
                 "schema": {

@@ -22,6 +22,8 @@ export interface LinkPage {
   // 200 unless said otherwise.
   status?: number;
   title: string;
+  // Why the form's last answer was refused, shown above it.
+  error?: string;
   paragraphs?: string[];
   // A JPEG, as a data: URL (the claim page's, D89).
   photo?: { dataUrl: string; alt: string };
@@ -37,6 +39,7 @@ main { max-width: 480px; margin: 0 auto; padding: 24px 16px 48px; }
 .card { background: #ffffff; border: 1px solid #d1d9e0; border-radius: 12px; padding: 24px; }
 h1 { margin: 0 0 12px; font-size: 24px; line-height: 1.25; font-weight: 600; }
 p { margin: 0 0 12px; }
+.error { color: #d1242f; font-weight: 600; }
 img { display: block; max-width: 100%; max-height: 320px; border-radius: 8px; margin: 0 0 16px; }
 label { display: block; margin: 0 0 4px; font-weight: 600; }
 input { display: block; width: 100%; font: inherit; padding: 8px 12px; margin: 0 0 16px; border: 1px solid #d1d9e0; border-radius: 6px; background: #ffffff; color: inherit; }
@@ -45,6 +48,7 @@ button { display: block; width: 100%; font: inherit; font-weight: 600; padding: 
   body { color: #f0f6fc; background: #0d1117; }
   .org { color: #9198a1; }
   .card { background: #151b23; border-color: #3d444d; }
+  .error { color: #f85149; }
   input { background: #0d1117; border-color: #3d444d; }
   button { background: #238636; }
 }
@@ -76,6 +80,10 @@ export function renderLinkPage(
   page: LinkPage,
   organisationName: string,
 ): string {
+  const error =
+    page.error === undefined
+      ? ""
+      : `<p class="error" role="alert">${escapeHtml(page.error)}</p>`;
   const paragraphs = (page.paragraphs ?? [])
     .map((text) => `<p>${escapeHtml(text)}</p>`)
     .join("");
@@ -102,7 +110,7 @@ export function renderLinkPage(
 <p class="org">${escapeHtml(organisationName)}</p>
 <div class="card">
 <h1>${escapeHtml(page.title)}</h1>
-${photo}${paragraphs}${form}
+${error}${photo}${paragraphs}${form}
 </div>
 </main>
 </body>

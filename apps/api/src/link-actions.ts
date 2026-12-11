@@ -4,6 +4,7 @@ import type { Database, DatabaseClient } from "./db.js";
 import { type LinkPage, UNKNOWN_LINK, VISIT_ENDED } from "./link-pages.js";
 import { siteTime } from "./notification-emails.js";
 import { PHOTO_MIME_TYPE, keptPhoto } from "./photos.js";
+import { setVisitWindow } from "./visit-window.js";
 import type { LinkActions, OpenLink } from "./routes/links.js";
 
 // What each host link's page shows and its button does (brief 4): Claim
@@ -26,6 +27,7 @@ async function linkVisit(client: DatabaseClient, visitId: number) {
       visitorName: true,
       courierName: true,
       signedInAt: true,
+      expectedOutAt: true,
       photoFileId: true,
       claimedByPersonId: true,
       claimedByPerson: { select: { firstName: true, lastName: true } },
@@ -243,6 +245,102 @@ function signOutAction({ db }: LinkActionDependencies) {
   };
 }
 
+// A moment as a time of day at the site, HH:MM, as a time field takes it.
+const timeField = (at: Date, timeZone: string) =>
+  Temporal.Instant.fromEpochMilliseconds(at.getTime())
+    .toZonedDateTimeISO(timeZone)
+    .toPlainTime()
+    .toString({ smallestUnit: "minute" });
+
+// Set when they'll leave (F1; D90): a time today, from a time field. The
+// link works until it expires, so the window can be moved again; the
+// visitor is signed out when it ends (F2), unless they sign out first.
+function setWindowAction({ db }: LinkActionDependencies) {
+  const formPage = (
+    visit: LinkVisit,
+    now: Date,
+    entered: string | null,
+    error?: string,
+  ): LinkPage => {
+    const name = visit.visitorName.trim();
+    const zone = visit.site.timezone;
+    const current =
+      visit.expectedOutAt !== null &&
+      visit.expectedOutAt.getTime() > now.getTime()
+        ? visit.expectedOutAt
+        : null;
+    return {
+      ...(error === undefined ? {} : { status: 400, error }),
+      title: `When will ${name === "" ? "the visitor" : name} leave?`,
+      paragraphs: [
+        `They signed in at ${siteTime(visit.signedInAt, zone)}, at ${visit.site.displayName}.`,
+        ...(current === null
+          ? []
+          : [`They're expected to leave at ${siteTime(current, zone)}.`]),
+        "They'll be signed out at the time you set, unless they sign out first.",
+      ],
+      form: {
+        fields: [
+          {
+            kind: "time",
+            name: "until",
+            label: "Leaving at",
+            value:
+              entered ?? (current === null ? "" : timeField(current, zone)),
+          },
+        ],
+        submit: "Set the time",
+      },
+    };
+  };
+
+  return {
+    page: async (link: OpenLink, now: Date): Promise<LinkPage> => {
+      if (link.visitId === null) return UNKNOWN_LINK;
+      const visit = await linkVisit(db, link.visitId);
+      if (visit === null) return UNKNOWN_LINK;
+      return formPage(visit, now, null);
+    },
+
+    act: async (
+      link: OpenLink,
+      form: Record<string, string>,
+      now: Date,
+    ): Promise<LinkPage> => {
+      const { visitId } = link;
+      if (visitId === null) return UNKNOWN_LINK;
+      const until = (form.until ?? "").trim();
+      const result = await db.$transaction(async (tx) =>
+        setVisitWindow(tx, {
+          visitId,
+          until,
+          actor: await linkHolder(tx, link),
+          via: "HOST_LINK",
+          now,
+        }),
+      );
+      if (result.outcome === "noVisit") return UNKNOWN_LINK;
+      if (result.outcome === "notSignedIn") return VISIT_ENDED;
+      const visit = await linkVisit(db, visitId);
+      if (visit === null) return UNKNOWN_LINK;
+      if (result.outcome === "invalid") {
+        return formPage(visit, now, until, result.message);
+      }
+      const name = visit.visitorName.trim();
+      return {
+        title: `${name === "" ? "The visitor" : name} is expected to leave at ${siteTime(result.expectedOutAt, result.timezone)}`,
+        paragraphs: [
+          "They'll be signed out then, unless they sign out first. To change the time, open the link in the email again.",
+        ],
+      };
+    },
+  };
+}
+
 export function hostLinkActions(deps: LinkActionDependencies): LinkActions {
-  return { CLAIM: claimAction(deps), SIGN_OUT: signOutAction(deps) };
+  return {
+    CLAIM: claimAction(deps),
+    SIGN_OUT: signOutAction(deps),
+    SET_WINDOW: setWindowAction(deps),
+  };
 }

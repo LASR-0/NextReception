@@ -173,6 +173,7 @@ export {
   VisitDetail,
   VisitList,
   VisitClaim,
+  VisitWindowRequest,
   VisitSignOut,
   VisitStatus,
   VisitSummary,

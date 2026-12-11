@@ -3,6 +3,7 @@ import {
   VisitDetail,
   VisitList,
   VisitSignOut,
+  VisitWindowRequest,
   VisitsQuery,
 } from "@nextreception/contract";
 import { Router } from "express";
@@ -16,6 +17,7 @@ import {
   claimVisitFromDashboard,
   getVisit,
   listVisits,
+  setVisitWindowFromDashboard,
   signOutVisit,
   visitPhoto,
 } from "../visits.js";
@@ -28,6 +30,7 @@ export function visitRoutes(
   db: Database,
   filesDir: string,
   onNotificationsQueued: () => void = () => undefined,
+  now: () => Date = () => new Date(),
 ): Router {
   const router = Router();
 
@@ -71,9 +74,36 @@ export function visitRoutes(
     const id = pathId(req, NO_VISIT);
     const staff = staffOf(res);
     const access = await visitAccess(db, staff);
-    const claim = await claimVisitFromDashboard(db, access, id, staff.email);
+    const claim = await claimVisitFromDashboard(
+      db,
+      access,
+      id,
+      staff.email,
+      now(),
+    );
     if (!claim.alreadyClaimed) onNotificationsQueued();
     sendValid(res, VisitClaim, claim);
+  });
+
+  // When the visitor will leave (brief 4, F1). The CSRF check in front of
+  // /api covers it.
+  router.patch("/visits/:id/window", async (req, res) => {
+    const id = pathId(req, NO_VISIT);
+    const { until } = parseBody(VisitWindowRequest, req.body);
+    const staff = staffOf(res);
+    const access = await visitAccess(db, staff);
+    sendValid(
+      res,
+      VisitDetail,
+      await setVisitWindowFromDashboard(
+        db,
+        access,
+        id,
+        until,
+        staff.email,
+        now(),
+      ),
+    );
   });
 
   return router;

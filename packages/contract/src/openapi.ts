@@ -57,6 +57,7 @@ import {
   VisitDetail,
   VisitList,
   VisitClaim,
+  VisitWindowRequest,
   VisitSignOut,
   VisitsQuery,
 } from "./schemas/visit.js";
@@ -738,6 +739,42 @@ export function buildOpenApiDocument(): OpenApiDocument {
       ...noVisit,
       409: {
         description: "The visitor has signed out (rule visit_signed_out)",
+        content: json(ErrorResponse),
+      },
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "patch",
+    path: "/api/visits/{id}/window",
+    operationId: "setVisitWindow",
+    summary: "Set when a visitor will leave",
+    description:
+      "For anyone who may act on the visit (D69). The time is today in the site's zone; it must be still to come and no later than the site's end-of-day sign-out. The visitor is signed out then (VISIT_WINDOW) unless they sign out first; it can be changed again until then. Records an audit event (brief 4, F1; D90).",
+    request: {
+      params: visitId,
+      body: { content: json(VisitWindowRequest), required: true },
+    },
+    responses: {
+      200: {
+        description: "The visit, with its new window",
+        content: json(VisitDetail),
+      },
+      400: {
+        description:
+          "The time isn't HH:MM (rule time_of_day), has passed (window_in_past), or is after the end-of-day sign-out (window_after_end_of_day)",
+        content: json(ErrorResponse),
+      },
+      403: {
+        description:
+          "The caller may see the visit but not act on it, or the request isn't from the dashboard's own pages",
+        content: json(ErrorResponse),
+      },
+      ...noVisit,
+      409: {
+        description:
+          "The visitor has signed out (rule visit_signed_out), or it's a delivery, never signed in (delivery_not_signed_in)",
         content: json(ErrorResponse),
       },
       ...errorResponses,

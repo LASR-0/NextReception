@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { DatabaseClient } from "./db.js";
 import type { HostLinkAction } from "./generated/prisma/enums.js";
-import { publishedSetup } from "./publish.js";
+import { siteClock } from "./publish.js";
 import { readNumberSetting } from "./settings.js";
 import { nextEndOfDay } from "./sign-in.js";
 
@@ -53,13 +53,7 @@ export async function linkTimesFor(
   visit: { siteId: number; signedInAt: Date },
   now: Date,
 ): Promise<LinkTimes> {
-  const published = await publishedSetup(client, visit.siteId);
-  const site =
-    published?.setup.settings ??
-    (await client.site.findUniqueOrThrow({
-      where: { id: visit.siteId },
-      select: { timezone: true, endOfDaySignOut: true },
-    }));
+  const site = await siteClock(client, visit.siteId);
   return {
     now,
     claimMinutes: await readNumberSetting(client, "CLAIM_LINK_MINUTES"),

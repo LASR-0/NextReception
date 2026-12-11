@@ -23,6 +23,8 @@ export interface RouteDependencies {
   hrtSync: Pick<SyncRunner, "runNow" | "status">;
   // Told when a request queues emails, so the outbox sends them at once.
   onNotificationsQueued?: () => void;
+  // The clock, for tests; the real one otherwise.
+  now?: () => Date;
 }
 
 // Every dashboard route under /api. Each work package adds its routes here.
@@ -32,6 +34,7 @@ export function apiRoutes({
   filesDir,
   hrtSync,
   onNotificationsQueued,
+  now,
 }: RouteDependencies): Router {
   const router = Router();
   router.use(meRoutes());
@@ -45,6 +48,6 @@ export function apiRoutes({
   router.use(deviceRoutes(db));
   router.use(settingsRoutes(db));
   router.use(routingWarningRoutes(db));
-  router.use(visitRoutes(db, filesDir, onNotificationsQueued));
+  router.use(visitRoutes(db, filesDir, onNotificationsQueued, now));
   return router;
 }

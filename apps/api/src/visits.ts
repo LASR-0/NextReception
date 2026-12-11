@@ -14,6 +14,7 @@ import type { Prisma } from "./generated/prisma/client.js";
 import { keptPhoto } from "./photos.js";
 import { DELIVERY_NOT_SIGNED_IN, NO_SITE, NO_VISIT } from "./routes/path-id.js";
 import type { VisitAccess } from "./visit-access.js";
+import { setVisitWindow } from "./visit-window.js";
 
 // Visits in the dashboard (brief 3, F3), each limited to what the caller
 // may see (visit-access.ts, D69). A visit they may not see is answered as
@@ -314,3 +315,64 @@ export async function claimVisitFromDashboard(
     };
   });
 }
+
+// Sets when a visitor will leave, from the dashboard (brief 4, F1), for
+// someone who may act on the visit (D69): visit-window.ts has the rules.
+export async function setVisitWindowFromDashboard(
+  db: Database,
+  access: VisitAccess,
+  id: number,
+  until: string,
+  actor: string,
+  now = new Date(),
+): Promise<VisitDetail> {
+  return db.$transaction(async (tx) => {
+    const visit = await tx.visit.findUnique({
+      where: { id },
+      select: {
+        siteId: true,
+        buttonId: true,
+        hostPersonId: true,
+        hostDepartmentId: true,
+      },
+    });
+    const permissions = visit === null ? null : access.permissionsFor(visit);
+    if (visit === null || permissions?.canSee !== true) {
+      throw new HttpError("not_found", NO_VISIT);
+    }
+    if (!permissions.canAct) {
+      throw new HttpError(
+        "forbidden",
+        "You can see this visit, but only its host, the people responsible for it, the site's wardens and admins can change when they'll leave.",
+      );
+    }
+    const result = await setVisitWindow(tx, {
+      visitId: id,
+      until,
+      actor,
+      via: "DASHBOARD",
+      now,
+    });
+    switch (result.outcome) {
+      case "noVisit":
+        throw new HttpError("not_found", NO_VISIT);
+      case "notSignedIn":
+        throw result.delivery
+          ? new HttpError("conflict", DELIVERY_NOT_SIGNED_IN, [
+              { path: "id", rule: "delivery_not_signed_in" },
+            ])
+          : new HttpError("conflict", VISITOR_LEFT, [
+              { path: "id", rule: "visit_signed_out" },
+            ]);
+      case "invalid":
+        throw new HttpError("bad_request", result.message, [
+          { path: "until", rule: result.rule },
+        ]);
+      case "set":
+        return getVisit(tx, access, id, now);
+    }
+  });
+}
+
+const VISITOR_LEFT =
+  "The visitor has signed out, so there's no visit to change.";
