@@ -286,6 +286,30 @@ function storedValue(answer: KioskAnswer, checked: Checked): string | null {
   }
 }
 
+function nextEndOfDayIn(
+  local: Temporal.ZonedDateTime,
+  endOfDaySignOut: string,
+): Temporal.ZonedDateTime {
+  const [hour, minute] = endOfDaySignOut.split(":").map(Number);
+  const today = local.startOfDay().with({ hour, minute });
+  return Temporal.ZonedDateTime.compare(today, local) > 0
+    ? today
+    : local.add({ days: 1 }).startOfDay().with({ hour, minute });
+}
+
+// The site's next end-of-day sign-out after a moment.
+export function nextEndOfDay(
+  at: Date,
+  site: Pick<SiteSetup["settings"], "timezone" | "endOfDaySignOut">,
+): Date {
+  const local = Temporal.Instant.fromEpochMilliseconds(
+    at.getTime(),
+  ).toZonedDateTimeISO(site.timezone);
+  return new Date(
+    nextEndOfDayIn(local, site.endOfDaySignOut).epochMilliseconds,
+  );
+}
+
 // When a visit's window ends (D79): the button's default length from now if
 // it sets one; otherwise the site's working day end if that's still to come
 // before the next end-of-day sign-out; otherwise that sign-out. Times of
@@ -312,11 +336,7 @@ export function expectedOutAt(
   const after = (a: Temporal.ZonedDateTime, b: Temporal.ZonedDateTime) =>
     Temporal.ZonedDateTime.compare(a, b) > 0;
 
-  let endOfDay = today(site.endOfDaySignOut);
-  if (!after(endOfDay, local)) {
-    const [hour, minute] = site.endOfDaySignOut.split(":").map(Number);
-    endOfDay = local.add({ days: 1 }).startOfDay().with({ hour, minute });
-  }
+  const endOfDay = nextEndOfDayIn(local, site.endOfDaySignOut);
   if (site.workdayEndsAt !== null) {
     const workdayEnd = today(site.workdayEndsAt);
     if (after(workdayEnd, local) && after(endOfDay, workdayEnd)) {

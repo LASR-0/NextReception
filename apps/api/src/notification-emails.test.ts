@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { Database } from "./db.js";
+import { hashLinkToken } from "./host-links.js";
+import { createLogger } from "./logger.js";
 import { createComposer, siteTime } from "./notification-emails.js";
+import { seedSettings } from "./settings.js";
 import { NEW_SITE_DEFAULTS } from "./sites.js";
 import {
   type TestDatabase,
@@ -23,10 +26,17 @@ const BRANDING = {
 };
 // 9:05 am in Brisbane.
 const signedInAt = new Date("2026-12-10T23:05:00Z");
+// The email goes a minute later.
+const NOW = new Date("2026-12-10T23:06:00Z");
 
 beforeAll(async () => {
   testDb = await migratedDatabase();
   db = testDb.db;
+  await seedSettings(
+    db,
+    { EMAIL_DOMAIN: "example.org" },
+    createLogger({ level: "error", write: () => undefined }),
+  );
   const syncedAt = new Date("2026-12-01T00:00:00Z");
   const location = await db.location.create({
     data: {
@@ -113,10 +123,19 @@ async function arrivalFor(visit: {
       toEmail: "sam.example@example.org",
     },
   });
-  const message = await createComposer(db, BRANDING)(notification);
+  const message = await createComposer(db, BRANDING, () => NOW)(notification);
   if (message === null) throw new Error("expected an email");
-  return message;
+  return Object.assign(message, {
+    visitId: id,
+    notificationId: notification.id,
+  });
 }
+
+// Each button's label and token, from the plain text ("Label: URL").
+const LINK =
+  /^(.+): https:\/\/reception\.example\.org\/links\/([A-Za-z0-9_-]{43})$/gm;
+const linksIn = (text: string) =>
+  [...text.matchAll(LINK)].map((m) => ({ label: m[1], token: m[2] ?? "" }));
 
 describe("the arrival email (D89)", () => {
   test("says who has arrived and where, and when in the site's zone, to the address chosen", async () => {
@@ -179,6 +198,102 @@ describe("the arrival email (D89)", () => {
     });
     expect(email.subject).not.toContain("www.evil");
     expect(email.html).not.toContain("evil.example");
+  });
+});
+
+describe("the arrival email's links (D1, D99)", () => {
+  test("a visitor's: Claim, Sign out, Set when they'll leave and I'm away, each its own token", async () => {
+    const email = await arrivalFor({
+      buttonType: "CHECK_IN",
+      visitorName: "Alex Sample",
+    });
+    const links = linksIn(email.text);
+    expect(links.map((l) => l.label)).toEqual([
+      "Claim this visitor",
+      "Sign them out",
+      "Set when they'll leave",
+      "I'm away",
+    ]);
+    expect(new Set(links.map((l) => l.token)).size).toBe(4);
+    for (const { token } of links) {
+      expect(email.html).toContain(`/links/${token}`);
+    }
+
+    const rows = await db.hostLink.findMany({
+      where: { notificationId: email.notificationId },
+      orderBy: { id: "asc" },
+    });
+    // Only each token's hash is kept.
+    expect(rows.map((r) => r.tokenHash)).toEqual(
+      links.map((l) => hashLinkToken(l.token)),
+    );
+    expect(rows.some((r) => links.some((l) => l.token === r.tokenHash))).toBe(
+      false,
+    );
+    // The site's end of day (23:59 in Brisbane) on the visit's day.
+    const endOfDay = new Date("2026-12-11T13:59:00Z");
+    expect(
+      rows.map((r) => [r.action, r.personId, r.visitId, r.expiresAt, r.usedAt]),
+    ).toEqual([
+      [
+        "CLAIM",
+        personId,
+        email.visitId,
+        new Date(NOW.getTime() + 180 * 60_000),
+        null,
+      ],
+      ["SIGN_OUT", personId, email.visitId, endOfDay, null],
+      ["SET_WINDOW", personId, email.visitId, endOfDay, null],
+      [
+        "MARK_AWAY",
+        personId,
+        null,
+        new Date(NOW.getTime() + 7 * 86_400_000),
+        null,
+      ],
+    ]);
+  });
+
+  test("a delivery's: Claim and I'm away only", async () => {
+    const email = await arrivalFor({
+      buttonType: "DELIVERY",
+      visitorName: "",
+      courierName: "Example Freight",
+    });
+    expect(linksIn(email.text).map((l) => l.label)).toEqual([
+      "Claim this delivery",
+      "I'm away",
+    ]);
+    expect(
+      (
+        await db.hostLink.findMany({
+          where: { notificationId: email.notificationId },
+          orderBy: { id: "asc" },
+        })
+      ).map((r) => r.action),
+    ).toEqual(["CLAIM", "MARK_AWAY"]);
+  });
+
+  test("Claim lasts CLAIM_LINK_MINUTES", async () => {
+    await db.setting.update({
+      where: { key: "CLAIM_LINK_MINUTES" },
+      data: { value: "15" },
+    });
+    try {
+      const email = await arrivalFor({
+        buttonType: "NOTIFY",
+        visitorName: "Alex Sample",
+      });
+      const claim = await db.hostLink.findFirstOrThrow({
+        where: { notificationId: email.notificationId, action: "CLAIM" },
+      });
+      expect(claim.expiresAt).toEqual(new Date(NOW.getTime() + 15 * 60_000));
+    } finally {
+      await db.setting.update({
+        where: { key: "CLAIM_LINK_MINUTES" },
+        data: { value: "180" },
+      });
+    }
   });
 });
 
