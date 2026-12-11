@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks deploy/caddy/nextreception.caddy against a real Caddy and the real
-# API: forged identity headers never reach the API, kiosk routes skip the
-# sign-in but not the proxy secret, and the API refuses anything that skips
-# Caddy. A second copy of the block, in front of an echo of the headers it
+# API: forged identity headers never reach the API, kiosk routes and email
+# links skip the sign-in but not the proxy secret, and the API refuses
+# anything that skips Caddy. A second copy of the block, in front of an echo of the headers it
 # receives, shows exactly what Caddy forwards. Run from the repo root after
 # `pnpm install`:
 #
@@ -171,6 +171,33 @@ check "Caddy forwards the client's address and its secret, and no identity" \
   "200 for=127.0.0.1 secret=$SECRET email=" \
   "$(via_echo -H 'X-Forwarded-For: 203.0.113.9' -H 'X-Proxy-Secret: forged' \
     -H 'X-User-Email: admin@example.org' /api/kiosk/pair)"
+
+echo "Email links, through Caddy"
+# A well-formed token that no link has: the API's "doesn't work" page.
+LINK="$ORIGIN/links/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+check "opening a link needs no sign-in: the API's page answers" \
+  "404 text/html; charset=utf-8" \
+  "$(curl -sk --resolve reception.example.org:18443:127.0.0.1 -o /dev/null \
+    -w '%{http_code} %{content_type}' "$LINK")"
+check "its button's form reaches the API too" \
+  "404" "$(via_caddy -o /dev/null -X POST \
+    -H 'Content-Type: application/x-www-form-urlencoded' -d '' "$LINK")"
+check "in capitals, it's still a link, to Caddy and the API alike" \
+  "404" "$(via_caddy -o /dev/null \
+    "$ORIGIN/LINKS/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")"
+check "a path that only starts like one still needs a sign-in" \
+  "302" "$(via_caddy -o /dev/null "$ORIGIN/linksx")"
+check "a path that cleans to a staff route still needs a sign-in" \
+  "302" "$(via_caddy -o /dev/null --path-as-is "$ORIGIN/links/../api/me")"
+check "so does one with its dots encoded" \
+  "302" "$(via_caddy -o /dev/null --path-as-is "$ORIGIN/links/%2e%2e/api/me")"
+check "a staff route dressed up as a link gets no identity" \
+  "401" "$(via_caddy -o /dev/null --path-as-is \
+    -H 'X-User-Email: admin@example.org' "$ORIGIN/api/me/../../links/x")"
+check "Caddy forwards a link with its secret and no identity, even signed in" \
+  "200 for=127.0.0.1 secret=$SECRET email=" \
+  "$(via_echo -b session=sam -H 'X-Proxy-Secret: forged' \
+    -H 'X-User-Email: admin@example.org' /links/x)"
 
 echo "Straight to the API, skipping Caddy"
 check "refused, even with identity headers" \

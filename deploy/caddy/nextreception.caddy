@@ -8,7 +8,9 @@
 #   3. Checks the person's sign-in with the SSO service (forward auth). Without
 #      a session, the service's redirect to its login page goes back to the
 #      browser. Kiosk routes (/api/kiosk/...) skip this: the iPads have no
-#      staff session, and the API checks their device tokens instead.
+#      staff session, and the API checks their device tokens instead. So do
+#      the links in NextReception's emails (/links/...), which hosts open on
+#      their phones: the link's own token is what the API checks.
 #   4. Passes the request to the API with the proxy secret, which the API
 #      requires on every request (decision D24), kiosk routes included, and
 #      the client's address in X-Forwarded-For.
@@ -35,11 +37,12 @@ reception.example.org {
 		# 2. Docker checks /health inside the container.
 		respond /health 404
 
-		# 3. Everything but the kiosk API needs a staff session. A request
-		# that skips it reaches the API with no identity headers (step 1), so
-		# a path dressed up to look like a kiosk route (/api/me/../kiosk/x)
-		# still gets no further than the API's own sign-in check.
-		@staff not path /api/kiosk /api/kiosk/*
+		# 3. Everything but the kiosk API and email links needs a staff
+		# session. A request that skips it reaches the API with no identity
+		# headers (step 1), so a path dressed up to look like one of these
+		# (/api/me/../kiosk/x) still gets no further than the API's own
+		# sign-in check.
+		@staff not path /api/kiosk /api/kiosk/* /links /links/*
 
 		# Change: the SSO service's address and validation path.
 		forward_auth @staff 127.0.0.1:5844 {

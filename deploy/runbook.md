@@ -26,7 +26,7 @@ The commands assume the checkout is at `/opt/nextreception` and that you run Doc
   - `nextreception_data`: the SQLite database.
   - `nextreception_backups`: the daily backups.
   - `nextreception_files`: visitors' photos, one file each under a random name, readable only by the container's user. Not backed up (D75): a returning visitor whose photo is lost is asked for a new one.
-- **Caddy, on the host**, terminates TLS, signs staff in through HRT (forward auth), and passes requests to the container's port. It adds a secret header to every request; the API refuses any request without it, so the port is useless to anyone who skips Caddy.
+- **Caddy, on the host**, terminates TLS, signs staff in through HRT (forward auth), and passes requests to the container's port. Two kinds of request skip the sign-in: the kiosk iPads' (`/api/kiosk/...`, checked by device token) and the links in NextReception's emails (`/links/...`, checked by the link's own token), which hosts open on their phones. It adds a secret header to every request; the API refuses any request without it, so the port is useless to anyone who skips Caddy.
 - **HRT**, on the same server, is the source of people, departments and locations. The API reads it once a day with an API key.
 
 When the container starts, it applies any new database migrations, then serves. A backup is made once a day, and the HRT sync runs once a day.
@@ -172,6 +172,11 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'X-User-Email: someone@example.org' 
 # malformed on purpose, so it isn't counted as a wrong guess). 302 means
 # Caddy sent it to the sign-in; 403, that Caddy has no secret.
 curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{"code":"x"}' https://reception.example.org/api/kiosk/pair
+
+# Email links skip the sign-in too: expect 404, the API's "This link doesn't
+# work" page for a token no link has. 302 means Caddy sent it to the
+# sign-in: the site block is from before 11 Dec 2026, so copy it again.
+curl -s -o /dev/null -w '%{http_code}\n' https://reception.example.org/links/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 ```
 
 In a browser, at NextReception's address:
@@ -371,7 +376,7 @@ sudo docker compose logs -f api
 
 One warning is worth knowing too: `HRT locations skipped: their states aren't in the map`. A location whose state isn't in `STATE_TIME_ZONES` is left out of the sync, with its people (states outside Australia, for example). If the states it names should be there, the map has a mistake. The People page's last-run summary says the same.
 
-Problems that need someone's attention are logged at level `error` with an `alert` field. Until NextReception can send email, check for them every day:
+Problems that need someone's attention are logged at level `error` or `warn` with an `alert` field. Until NextReception emails admins about them, check for them every day:
 
 ```sh
 sudo docker compose logs --since 24h api | grep '"alert":'
@@ -383,6 +388,9 @@ sudo docker compose logs --since 24h api | grep '"alert":'
 | `backup_failed` | The daily backup failed | Check the volume has space; the backup is tried again every hour |
 | `migration_failed` | A migration failed at startup, so the container exits and restarts | Read `reason`. Restore a backup, or roll back to the previous version, and ask a developer |
 | `repeated_errors` | 5 or more server errors (500s) within 10 minutes. Logged at most once an hour | Look at the `Request failed` lines just before it for the cause |
+| `notification_failed` | An email couldn't be sent after 5 tries over about 15 minutes (`notificationId`, `kind`, and the relay's `errorCode` or `responseCode`) | Check the relay settings (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`) and that the relay answers; the email itself isn't sent again |
+| `visit_reached_nobody` | A visitor signed in and nobody could be told: everyone routing reached was away, inactive in HRT or without an address, and so was the button's fallback group (`visitId`) | Tell reception. Then fix the routing: as an admin, `/api/routing-warnings` lists what reaches nobody now |
+| `bad_links` | 20 or more unknown or expired email links opened within 10 minutes. Logged at most once an hour | One person with an old email does this rarely. Look at the `/links/[token]` request lines around it: many from one `client` address means something is guessing |
 | `pairing_locked` | 10 wrong pairing codes within 10 minutes, from any iPad, so all pairing stops until they're 10 minutes old (D71). Logged at most once every 10 minutes | If no admin was pairing an iPad then, something on the network is guessing codes: look at the `POST /api/kiosk/pair` request lines around it. Otherwise wait 10 minutes and pair again |
 
 ## Backups and restoring one
