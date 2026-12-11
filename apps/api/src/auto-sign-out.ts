@@ -1,7 +1,7 @@
 import { recordAudit } from "./audit.js";
 import type { Database } from "./db.js";
 import type { Logger } from "./logger.js";
-import { siteClock } from "./publish.js";
+import { type SiteClock, siteClock } from "./publish.js";
 import { nextEndOfDay } from "./sign-in.js";
 
 // Signing out visitors whose visit has ended (brief 4, F2; D90), each
@@ -27,7 +27,7 @@ export async function signOutDueVisits(
     orderBy: { id: "asc" },
     select: { id: true, siteId: true, signedInAt: true, expectedOutAt: true },
   });
-  const clocks = new Map<number, Awaited<ReturnType<typeof siteClock>>>();
+  const clocks = new Map<number, SiteClock>();
   const counts: AutoSignOutCounts = { windowEnded: 0, endOfDay: 0 };
 
   for (const visit of visits) {

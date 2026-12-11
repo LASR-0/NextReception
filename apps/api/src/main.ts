@@ -31,6 +31,7 @@ import { RateLimiter } from "./rate-limit.js";
 import { apiRoutes } from "./routes/index.js";
 import { kioskRoutes } from "./routes/kiosk.js";
 import { linkRoutes } from "./routes/links.js";
+import { reminderTask } from "./reminders.js";
 import { createScheduler } from "./scheduler.js";
 import { seedSettings } from "./settings.js";
 
@@ -116,10 +117,14 @@ const outbox =
         logger,
       });
 
-// The minute scheduler (brief 4): visits whose window or day has ended.
+// The minute scheduler (brief 4): visits whose window or day has ended,
+// then the daily reminders.
 const scheduler = createScheduler({
   logger,
-  tasks: [autoSignOutTask(db, logger)],
+  tasks: [
+    autoSignOutTask(db, logger),
+    reminderTask(db, logger, () => outbox?.wake()),
+  ],
 });
 
 const server = createApp(config, {

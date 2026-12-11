@@ -179,20 +179,28 @@ export const kioskDepartments = (client: DatabaseClient, locationId: number) =>
     select: { id: true, name: true },
   });
 
-// A site's zone and end-of-day sign-out, as published (as the kiosk and
-// its visits go by), or as set if it has never been published.
+// A site's zone, end-of-day sign-out and reminder time, as published (as
+// the kiosk and its visits go by), or as set if it has never been
+// published.
+export interface SiteClock {
+  timezone: string;
+  endOfDaySignOut: string;
+  signOutReminderAt: string | null;
+}
+
 export async function siteClock(
   client: DatabaseClient,
   siteId: number,
-): Promise<{ timezone: string; endOfDaySignOut: string }> {
+): Promise<SiteClock> {
   const published = await publishedSetup(client, siteId);
   if (published !== null) {
-    const { timezone, endOfDaySignOut } = published.setup.settings;
-    return { timezone, endOfDaySignOut };
+    const { timezone, endOfDaySignOut, signOutReminderAt } =
+      published.setup.settings;
+    return { timezone, endOfDaySignOut, signOutReminderAt };
   }
   return client.site.findUniqueOrThrow({
     where: { id: siteId },
-    select: { timezone: true, endOfDaySignOut: true },
+    select: { timezone: true, endOfDaySignOut: true, signOutReminderAt: true },
   });
 }
 

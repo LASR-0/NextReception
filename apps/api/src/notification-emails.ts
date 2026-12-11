@@ -11,6 +11,7 @@ import type { Notification } from "./generated/prisma/client.js";
 import type { HostLinkAction } from "./generated/prisma/enums.js";
 import { linkTimesFor, makeLinks } from "./host-links.js";
 import type { Compose } from "./outbox.js";
+import { responsibleFor } from "./reminders.js";
 
 // Each notification's email, built when the outbox sends it (brief 4): the
 // words come from the visit's snapshots, so an email reads as the visit was
@@ -226,6 +227,118 @@ async function handledByOther(
   );
 }
 
+// One visitor in a reminder.
+export interface ReminderVisit {
+  visitorName: string;
+  // As siteTime gives them.
+  signedInAt: string;
+  leavesAt: string | null;
+  urls: ReadonlyMap<HostLinkAction, string>;
+}
+
+export const REMINDER_ACTIONS: readonly HostLinkAction[] = [
+  "SIGN_OUT",
+  "SET_WINDOW",
+];
+
+// The daily reminder (F3; D100): the visitors someone is responsible for
+// who are still signed in, each with Sign out and Set when they'll leave.
+export function reminderContent(
+  to: string,
+  siteName: string,
+  visits: readonly ReminderVisit[],
+): EmailContent {
+  const nameOf = (visit: ReminderVisit): Line =>
+    visit.visitorName.trim() === ""
+      ? "A visitor"
+      : { typed: visit.visitorName };
+  const [only] = visits;
+  const headline: Line =
+    visits.length === 1 && only !== undefined
+      ? [nameOf(only), ` is still signed in at ${siteName}`].flat()
+      : `${String(visits.length)} of your visitors are still signed in at ${siteName}`;
+  return {
+    to,
+    subject: headline,
+    heading: headline,
+    blocks: [
+      {
+        kind: "paragraph",
+        text: "If they've left, sign them out, so they're not on the evacuation list. If they're staying, set when they'll leave.",
+      },
+      ...visits.map((visit) => ({
+        kind: "item" as const,
+        title: nameOf(visit),
+        detail:
+          `Signed in at ${visit.signedInAt}.` +
+          (visit.leavesAt === null
+            ? ""
+            : ` Expected to leave at ${visit.leavesAt}.`),
+        actions: REMINDER_ACTIONS.map((action) => {
+          const url = visit.urls.get(action);
+          if (url === undefined) throw new Error(`No ${action} link was made`);
+          return { label: ACTION_LABELS[action], url };
+        }),
+      })),
+    ],
+  };
+}
+
+async function reminder(
+  client: DatabaseClient,
+  n: Notification,
+  branding: EmailBranding,
+  now: Date,
+): Promise<OutgoingMessage | null> {
+  const { personId, siteId } = n;
+  if (personId === null || siteId === null) {
+    throw new Error("A reminder needs its person and site");
+  }
+  // Those signed in before the reminder's time and still signed in now.
+  const visits = await client.visit.findMany({
+    where: {
+      siteId,
+      status: "SIGNED_IN",
+      signedInAt: { lt: n.createdAt },
+      ...responsibleFor(personId),
+    },
+    orderBy: [{ signedInAt: "asc" }, { id: "asc" }],
+    select: {
+      id: true,
+      siteId: true,
+      visitorName: true,
+      signedInAt: true,
+      expectedOutAt: true,
+      site: { select: { displayName: true, timezone: true } },
+    },
+  });
+  const [first] = visits;
+  if (first === undefined) return null;
+  const zone = first.site.timezone;
+  const listed: ReminderVisit[] = [];
+  for (const visit of visits) {
+    listed.push({
+      visitorName: visit.visitorName,
+      signedInAt: siteTime(visit.signedInAt, zone),
+      leavesAt:
+        visit.expectedOutAt === null
+          ? null
+          : siteTime(visit.expectedOutAt, zone),
+      urls: await makeLinks(
+        client,
+        { id: n.id, personId, visitId: visit.id },
+        REMINDER_ACTIONS,
+        await linkTimesFor(client, visit, now),
+        branding.publicOrigin,
+      ),
+    });
+  }
+  return renderEmail(
+    reminderContent(n.toEmail, first.site.displayName, listed),
+    branding,
+  );
+}
+
 export function createComposer(
   client: DatabaseClient,
   branding: EmailBranding,
@@ -237,6 +350,8 @@ export function createComposer(
         return arrival(client, n, branding, now());
       case "HANDLED_BY_OTHER":
         return handledByOther(client, n, branding);
+      case "SIGN_OUT_REMINDER":
+        return reminder(client, n, branding, now());
       default:
         throw new Error(`No email is built for ${n.kind} yet`);
     }
