@@ -8,7 +8,7 @@ Last updated: 11 Dec 2026
 
 ## Now
 
-- **Brief:** 5, dashboard pages from the screen designs, with the live updates stream (D101): drafted 11 Dec (`handover/briefs/05-dashboard-pages-live-updates.md`, local): nine work packages, eight leads; section 8 settled by Luke (D105 to D116); leads 1, 2, 3, 5, 7 and 8 checked, 4 and 6 with Luke. Commit map approved 11 Dec (below); next A1.
+- **Brief:** 5, dashboard pages from the screen designs, with the live updates stream (D101): drafted 11 Dec (`handover/briefs/05-dashboard-pages-live-updates.md`, local): nine work packages, eight leads; section 8 settled by Luke (D105 to D116); leads 1, 2, 3, 5, 7 and 8 checked, 4 and 6 with Luke. Commit map approved 11 Dec (below); A1 done; next A2 (component tests, which also render the frame for the first time: A1 passes typecheck, lint, tests and a production build, but hasn't been seen in a browser yet).
 - **Step:** brief 4 is done locally: its commit map (A to I), all its leads (1 to 8; 5 dropped by D94) and every acceptance point's test. Its work went straight to `main`, as every brief's has, so it has no pull request (Luke, 11 Dec). Left for the server: brief 4's on-server checks once deployed, and the earlier "Chosen, for Luke to confirm" points in the 11 Dec log (A1 to G3). Brief 3's: every acceptance point has its test; the on-server ones wait for deployment; lead 4 done for the pilot site, the second site waits for the pilot.
 - **Still with Luke from brief 2:** lead 4 (both real sites set up with `site-setup`, published, their `KioskConfig` read back; then the on-server checks once deployed). Lead 5 settled by D84: those departments stay hidden until HRT names a manager.
 
@@ -488,7 +488,7 @@ Drafted 11 Dec; approved by Luke on 11 Dec with both questions as proposed. Smal
 
 | # | Commit | Status |
 | --- | --- | --- |
-| A1 | React Router 8.5.3 exact (lead 8); page addresses (D106) for every page, with brief 1's `#account` and `#people` addresses still opening their pages; the People page moved under it | |
+| A1 | React Router 8.5.3 exact (lead 8); page addresses (D106) for every page, with brief 1's `#account` and `#people` addresses still opening their pages; the People page moved under it | done `12594aa` |
 | A2 | Testing Library and happy-dom (D111) and the first component tests, of the frame | |
 | A3 | `/api/me` gains the person's site role, their own HRT location's site and their person id; the navigation by role (D112); the site picker (starts at their own site, remembered in the browser); signed-out, not-allowed and not-found states | |
 | A4 | The organisation's theme from configuration (question 1), light and dark from the system (D108) | |
