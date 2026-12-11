@@ -11,6 +11,7 @@
     "db:migrate": "CHECKPOINT_DISABLE=1 prisma migrate deploy",
     "db:new-migration": "tsx scripts/new-migration.ts",
     "people": "tsx --env-file-if-exists=.env --conditions=development scripts/people.ts",
+    "sample-email": "tsx --env-file-if-exists=.env --conditions=development src/sample-email-cli.ts",
     "site-setup": "tsx --env-file-if-exists=.env --conditions=development src/site-setup-cli.ts"
   },
   "dependencies": {

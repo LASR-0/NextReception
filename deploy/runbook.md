@@ -177,7 +177,15 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/j
 # work" page for a token no link has. 302 means Caddy sent it to the
 # sign-in: the site block is from before 11 Dec 2026, so copy it again.
 curl -s -o /dev/null -w '%{http_code}\n' https://reception.example.org/links/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+
+# The relay takes NextReception's mail: sends three sample emails (an
+# arrival, a delivery, "someone is looking after them") to your address,
+# with times in the zone given. It prints "Sent: ..." for each, or the
+# relay's answer for the first it refuses.
+sudo docker compose exec api /nodejs/bin/node dist/sample-email-cli.js --to you@example.org --zone Australia/Brisbane
 ```
+
+Open the samples in Outlook, on the desktop and on a phone: the buttons work and look like buttons, the phone number and web addresses in the delivery's message aren't links, and each button opens NextReception's "This link doesn't work" page (their links are well formed but belong to no visit) without asking you to sign in. On a development machine, the same command is `pnpm --filter @nextreception/api sample-email --to ...`, and the samples go to `MAIL_REDIRECT_TO`.
 
 In a browser, at NextReception's address:
 

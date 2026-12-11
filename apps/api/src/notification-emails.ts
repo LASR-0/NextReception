@@ -2,6 +2,7 @@ import type { DatabaseClient } from "./db.js";
 import {
   type EmailBlock,
   type EmailBranding,
+  type EmailContent,
   type Line,
   renderEmail,
 } from "./email-layout.js";
@@ -26,19 +27,81 @@ export function siteTime(at: Date, timeZone: string): string {
   }).format(at);
 }
 
-const VISITOR_ACTIONS: readonly HostLinkAction[] = [
-  "CLAIM",
-  "SIGN_OUT",
-  "SET_WINDOW",
-  "MARK_AWAY",
-];
-const DELIVERY_ACTIONS: readonly HostLinkAction[] = ["CLAIM", "MARK_AWAY"];
+// What an arrival email says, as facts: the words are arrivalContent's.
+export interface ArrivalFacts {
+  delivery: boolean;
+  visitorName: string;
+  courierName: string | null;
+  // The driver's message: the answer to the button's first text question.
+  message: string;
+  siteName: string;
+  // When, as siteTime gives it.
+  at: string;
+}
 
-// The arrival email (D89): who has arrived and where, then the options:
-// Claim, Sign out, Set when they'll leave and I'm away; a delivery, Claim
-// and I'm away. Nothing else the visitor typed, and no photo (the claim
-// page shows it). A delivery names its courier and gives the driver's
-// message, the answer to the button's first text question.
+// The buttons each arrival email has (D89): Claim, Sign out, Set when
+// they'll leave and I'm away; a delivery, Claim and I'm away.
+export const arrivalActions = (delivery: boolean): readonly HostLinkAction[] =>
+  delivery
+    ? ["CLAIM", "MARK_AWAY"]
+    : ["CLAIM", "SIGN_OUT", "SET_WINDOW", "MARK_AWAY"];
+
+const ACTION_LABELS: Record<HostLinkAction, string> = {
+  CLAIM: "Claim this visitor",
+  SIGN_OUT: "Sign them out",
+  SET_WINDOW: "Set when they'll leave",
+  MARK_AWAY: "I'm away",
+};
+
+// The arrival email (D89): who has arrived and where, then the buttons.
+// Nothing else the visitor typed, and no photo (the claim page shows it).
+// A delivery names its courier and gives the driver's message.
+export function arrivalContent(
+  to: string,
+  facts: ArrivalFacts,
+  urls: ReadonlyMap<HostLinkAction, string>,
+): EmailContent {
+  const { delivery, siteName: site, at } = facts;
+  let headline: Line;
+  const blocks: EmailBlock[] = [];
+  if (delivery) {
+    headline = [
+      "A delivery from ",
+      facts.courierName ?? "a courier",
+      ` has arrived at ${site}`,
+    ];
+    blocks.push({ kind: "paragraph", text: `It came at ${at}.` });
+    const message = facts.message.trim();
+    if (message !== "") {
+      blocks.push({
+        kind: "paragraph",
+        text: ["The driver's message: ", { typed: message }],
+      });
+    }
+  } else {
+    headline =
+      facts.visitorName.trim() === ""
+        ? `A visitor has arrived at ${site}`
+        : [{ typed: facts.visitorName }, ` has arrived at ${site}`];
+    blocks.push({ kind: "paragraph", text: `They signed in at ${at}.` });
+  }
+  blocks.push({
+    kind: "actions",
+    actions: arrivalActions(delivery).map((action) => {
+      const url = urls.get(action);
+      if (url === undefined) throw new Error(`No ${action} link was made`);
+      return {
+        label:
+          delivery && action === "CLAIM"
+            ? "Claim this delivery"
+            : ACTION_LABELS[action],
+        url,
+      };
+    }),
+  });
+  return { to, subject: headline, heading: headline, blocks };
+}
+
 async function arrival(
   client: DatabaseClient,
   n: Notification,
@@ -66,68 +129,67 @@ async function arrival(
       },
     },
   });
-  const site = visit.site.displayName;
-  const at = siteTime(visit.signedInAt, visit.site.timezone);
   const delivery = visit.buttonType === "DELIVERY";
   const urls = await makeLinks(
     client,
     { id: n.id, personId, visitId },
-    delivery ? DELIVERY_ACTIONS : VISITOR_ACTIONS,
+    arrivalActions(delivery),
     await linkTimesFor(client, visit, now),
     branding.publicOrigin,
   );
-  const url = (action: HostLinkAction) => {
-    const found = urls.get(action);
-    if (found === undefined) throw new Error(`No ${action} link was made`);
-    return found;
-  };
-
-  let headline: Line;
-  const blocks: EmailBlock[] = [];
-  if (delivery) {
-    headline = [
-      "A delivery from ",
-      visit.courierName ?? "a courier",
-      ` has arrived at ${site}`,
-    ];
-    blocks.push({ kind: "paragraph", text: `It came at ${at}.` });
-    const message = visit.answers[0]?.value.trim() ?? "";
-    if (message !== "") {
-      blocks.push({
-        kind: "paragraph",
-        text: ["The driver's message: ", { typed: message }],
-      });
-    }
-  } else {
-    headline =
-      visit.visitorName.trim() === ""
-        ? `A visitor has arrived at ${site}`
-        : [{ typed: visit.visitorName }, ` has arrived at ${site}`];
-    blocks.push({ kind: "paragraph", text: `They signed in at ${at}.` });
-  }
-  blocks.push({
-    kind: "actions",
-    actions: delivery
-      ? [
-          { label: "Claim this delivery", url: url("CLAIM") },
-          { label: "I'm away", url: url("MARK_AWAY") },
-        ]
-      : [
-          { label: "Claim this visitor", url: url("CLAIM") },
-          { label: "Sign them out", url: url("SIGN_OUT") },
-          { label: "Set when they'll leave", url: url("SET_WINDOW") },
-          { label: "I'm away", url: url("MARK_AWAY") },
-        ],
-  });
-
   return renderEmail(
-    { to: n.toEmail, subject: headline, heading: headline, blocks },
+    arrivalContent(
+      n.toEmail,
+      {
+        delivery,
+        visitorName: visit.visitorName,
+        courierName: visit.courierName,
+        message: visit.answers[0]?.value ?? "",
+        siteName: visit.site.displayName,
+        at: siteTime(visit.signedInAt, visit.site.timezone),
+      },
+      urls,
+    ),
     branding,
   );
 }
 
+// What a "handled by" email says, as facts.
+export interface HandledFacts {
+  delivery: boolean;
+  visitorName: string;
+  courierName: string | null;
+  // HRT's name for whoever claimed it.
+  claimerName: string;
+  siteName: string;
+  // When it was claimed, as siteTime gives it; null if unknown.
+  at: string | null;
+}
+
 // The "handled by" email (D3): to everyone else told of an arrival, once
-// someone claims it. No links: there's nothing left for them to do.
+// someone claims it. No buttons: there's nothing left for them to do.
+export function handledContent(to: string, facts: HandledFacts): EmailContent {
+  const { delivery, claimerName: claimer } = facts;
+  const who: Line = delivery
+    ? `the delivery from ${facts.courierName ?? "a courier"}`
+    : facts.visitorName.trim() === ""
+      ? "the visitor"
+      : { typed: facts.visitorName };
+  const headline: Line = [`${claimer} is looking after `, who];
+  const at = facts.at === null ? "" : ` at ${facts.at}`;
+  return {
+    to,
+    subject: headline,
+    heading: headline,
+    blocks: [
+      {
+        kind: "paragraph",
+        text: `${claimer} claimed ${delivery ? "it" : "them"}${at}, at ${facts.siteName}, so you don't need to.`,
+      },
+    ],
+  };
+}
+
 async function handledByOther(
   client: DatabaseClient,
   n: Notification,
@@ -145,34 +207,21 @@ async function handledByOther(
       site: { select: { displayName: true, timezone: true } },
     },
   });
-  const claimer =
-    visit.claimedByPerson === null
-      ? "Someone"
-      : `${visit.claimedByPerson.firstName} ${visit.claimedByPerson.lastName}`;
-  const site = visit.site.displayName;
-  const delivery = visit.buttonType === "DELIVERY";
-  const who: Line = delivery
-    ? `the delivery from ${visit.courierName ?? "a courier"}`
-    : visit.visitorName.trim() === ""
-      ? "the visitor"
-      : { typed: visit.visitorName };
-  const headline: Line = [`${claimer} is looking after `, who];
-  const at =
-    visit.claimedAt === null
-      ? ""
-      : ` at ${siteTime(visit.claimedAt, visit.site.timezone)}`;
   return renderEmail(
-    {
-      to: n.toEmail,
-      subject: headline,
-      heading: headline,
-      blocks: [
-        {
-          kind: "paragraph",
-          text: `${claimer} claimed ${delivery ? "it" : "them"}${at}, at ${site}, so you don't need to.`,
-        },
-      ],
-    },
+    handledContent(n.toEmail, {
+      delivery: visit.buttonType === "DELIVERY",
+      visitorName: visit.visitorName,
+      courierName: visit.courierName,
+      claimerName:
+        visit.claimedByPerson === null
+          ? "Someone"
+          : `${visit.claimedByPerson.firstName} ${visit.claimedByPerson.lastName}`,
+      siteName: visit.site.displayName,
+      at:
+        visit.claimedAt === null
+          ? null
+          : siteTime(visit.claimedAt, visit.site.timezone),
+    }),
     branding,
   );
 }
