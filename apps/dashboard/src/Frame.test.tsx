@@ -11,6 +11,12 @@ const me = {
   email: "sam.example@example.org",
   name: "Sam Example",
   isAdmin: false,
+  hasSiteRole: false,
+  personId: 7,
+  siteId: 1,
+  sites: [
+    { id: 1, displayName: "Example North", timezone: "Australia/Brisbane" },
+  ],
 };
 
 function signedIn(answers: Record<string, FakeAnswer> = {}) {

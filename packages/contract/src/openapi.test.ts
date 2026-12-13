@@ -114,6 +114,7 @@ describe("the OpenAPI document", () => {
       "SetEmailOverrideRequest",
       "Settings",
       "Site",
+      "SiteChoice",
       "SiteDepartment",
       "SiteDepartmentList",
       "SiteList",

@@ -29,7 +29,17 @@ afterEach(() => {
 
 describe("fetchMe", () => {
   test("returns who is signed in", async () => {
-    const me = { email: "sam@example.org", name: "Sam Example", isAdmin: true };
+    const me = {
+      email: "sam@example.org",
+      name: "Sam Example",
+      isAdmin: true,
+      hasSiteRole: false,
+      personId: 7,
+      siteId: 1,
+      sites: [
+        { id: 1, displayName: "Example North", timezone: "Australia/Brisbane" },
+      ],
+    };
     serverAnswers(json(me));
     expect(await fetchMe()).toEqual({ state: "ok", data: me });
   });

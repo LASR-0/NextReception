@@ -40,7 +40,7 @@ export function apiRoutes({
   now,
 }: RouteDependencies): Router {
   const router = Router();
-  router.use(meRoutes());
+  router.use(meRoutes(db));
   router.use(awayRoutes(db, now));
   router.use(backupRoutes(db));
   router.use(personEmailRoutes(db));

@@ -30,14 +30,39 @@ describe("ErrorResponse", () => {
 });
 
 describe("Me", () => {
-  test("accepts a person HRT doesn't know, with a null name", () => {
-    const me = { email: "sam.example@example.org", name: null, isAdmin: false };
+  const nobody = {
+    email: "sam.example@example.org",
+    name: null,
+    isAdmin: false,
+    hasSiteRole: false,
+    personId: null,
+    siteId: null,
+    sites: [],
+  };
+
+  test("accepts a person HRT doesn't know, with a null name, person and site", () => {
+    expect(Me.parse(nobody)).toEqual(nobody);
+  });
+
+  test("accepts a person with their site and the sites to pick from", () => {
+    const me = {
+      ...nobody,
+      name: "Sam Example",
+      hasSiteRole: true,
+      personId: 7,
+      siteId: 2,
+      sites: [
+        { id: 2, displayName: "Example North", timezone: "Australia/Brisbane" },
+        { id: 1, displayName: "Example South", timezone: "Australia/Sydney" },
+      ],
+    };
     expect(Me.parse(me)).toEqual(me);
   });
 
   test("rejects an email that isn't one", () => {
-    const me = { email: "not-an-email", name: "Sam", isAdmin: false };
-    expect(Me.safeParse(me).success).toBe(false);
+    expect(Me.safeParse({ ...nobody, email: "not-an-email" }).success).toBe(
+      false,
+    );
   });
 });
 

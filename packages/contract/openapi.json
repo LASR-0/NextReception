@@ -562,12 +562,61 @@
           },
           "isAdmin": {
             "type": "boolean"
+          },
+          "hasSiteRole": {
+            "type": "boolean",
+            "description": "A warden or super user: sees and acts on every visit at their HRT location's site"
+          },
+          "personId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Their person in HRT, matched by email, or null if nobody active there has it"
+          },
+          "siteId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Their HRT location's site, or null if HRT doesn't know them or their location has none"
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteChoice"
+            },
+            "description": "Every site, by name: anyone may be responsible for a visit at any site, and each page shows only what they may see there"
           }
         },
         "required": [
           "email",
           "name",
-          "isAdmin"
+          "isAdmin",
+          "hasSiteRole",
+          "personId",
+          "siteId",
+          "sites"
+        ]
+      },
+      "SiteChoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The zone the site's times are shown in"
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "timezone"
         ]
       },
       "ErrorResponse": {
