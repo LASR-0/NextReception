@@ -1,4 +1,5 @@
-import { Navigate, type RouteObject } from "react-router";
+import { Navigate, type RouteObject, useLocation } from "react-router";
+import { addressForHash } from "./addresses.js";
 import { useFrame, isAdmin } from "./frame-context.js";
 import { Frame } from "./Frame.js";
 import { NotFound } from "./NotFound.js";
@@ -13,13 +14,20 @@ export const routes: RouteObject[] = [
     path: "/",
     element: <Frame />,
     children: [
-      { index: true, element: <Navigate to="/people" replace /> },
+      { index: true, element: <Start /> },
       { path: "people", element: <People /> },
       { path: "you", element: <YouPage /> },
       { path: "*", element: <NotFound /> },
     ],
   },
 ];
+
+// The start goes to the first page. Brief 1's dashboard lived at the start,
+// its pages at #people and #account: a bookmark to one opens its page.
+function Start() {
+  const { hash } = useLocation();
+  return <Navigate to={addressForHash(hash) ?? "/people"} replace />;
+}
 
 function People() {
   return <PeoplePage isAdmin={isAdmin(useFrame())} />;

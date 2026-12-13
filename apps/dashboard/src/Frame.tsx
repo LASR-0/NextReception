@@ -1,8 +1,7 @@
 import type { Me, Organisation } from "@nextreception/contract";
 import { Heading, NavList, PageLayout } from "@primer/react";
 import { useEffect, useState } from "react";
-import { Link, Outlet, useMatch, useNavigate } from "react-router";
-import { addressForHash } from "./addresses.js";
+import { Link, Outlet, useMatch } from "react-router";
 import { type ApiResult, fetchMe, fetchOrganisation } from "./api.js";
 import type { FrameContext } from "./frame-context.js";
 import styles from "./Frame.module.css";
@@ -20,7 +19,6 @@ const MENU = [
 export function Frame() {
   const [me, setMe] = useState<ApiResult<Me> | "loading">("loading");
   const [organisation, setOrganisation] = useState<Organisation | null>(null);
-  useOldAddresses();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -74,16 +72,6 @@ function MenuItem({ to, label }: { to: string; label: string }) {
       {label}
     </NavList.Item>
   );
-}
-
-// Brief 1's pages were at #people and #account: a bookmark to one still
-// opens its page.
-function useOldAddresses() {
-  const navigate = useNavigate();
-  useEffect(() => {
-    const address = addressForHash(window.location.hash);
-    if (address !== null) void navigate(address, { replace: true });
-  }, [navigate]);
 }
 
 // The logo, with the organisation's name as its text alternative, or the name
