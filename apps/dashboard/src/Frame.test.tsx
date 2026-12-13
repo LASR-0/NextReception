@@ -1,25 +1,41 @@
+import type { Me } from "@nextreception/contract";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { type FakeAnswer, fakeApi, ok, renderAt } from "./test/render.js";
 
-// The frame (brief 5, A1 and A2): each page at its own address, the menu,
-// and the organisation in the header. Invented organisation and person.
+// The frame (brief 5, A): each page at its own address, the menu by role,
+// the header (organisation, site picker, who is signed in) and what shows
+// before a page can. Invented organisation, people and sites.
 
 const organisation = { name: "Example Health", logoUrl: null };
-const me = {
+const north = {
+  id: 1,
+  displayName: "Example North",
+  timezone: "Australia/Brisbane",
+};
+const south = {
+  id: 2,
+  displayName: "Example South",
+  timezone: "Australia/Sydney",
+};
+const staff: Me = {
   email: "sam.example@example.org",
   name: "Sam Example",
   isAdmin: false,
   hasSiteRole: false,
   personId: 7,
-  siteId: 1,
-  sites: [
-    { id: 1, displayName: "Example North", timezone: "Australia/Brisbane" },
-  ],
+  siteId: south.id,
+  sites: [north, south],
+};
+const admin: Me = {
+  ...staff,
+  email: "alex.example@example.org",
+  name: "Alex Example",
+  isAdmin: true,
 };
 
-function signedIn(answers: Record<string, FakeAnswer> = {}) {
+function signedInAs(me: Me, answers: Record<string, FakeAnswer> = {}) {
   return fakeApi({
     "/api/me": ok(me),
     "/api/organisation": ok(organisation),
@@ -27,15 +43,20 @@ function signedIn(answers: Record<string, FakeAnswer> = {}) {
   });
 }
 
-const menu = () => screen.getByRole("navigation", { name: "Menu" });
+const menu = () => screen.queryByRole("navigation", { name: "Menu" });
 const currentInMenu = () =>
-  within(menu())
+  within(screen.getByRole("navigation", { name: "Menu" }))
     .getAllByRole("link")
     .filter((link) => link.getAttribute("aria-current") === "page")
     .map((link) => link.textContent);
+const header = () => screen.getByRole("banner");
+const sitePicker = () =>
+  within(header()).getByRole<HTMLSelectElement>("combobox", { name: "Site" });
 
-test("the start opens People, marked in the menu", async () => {
-  signedIn();
+// The pages
+
+test("for an admin, the start opens People, marked in the menu", async () => {
+  signedInAs(admin);
   renderAt("/");
 
   await waitFor(() => {
@@ -45,30 +66,72 @@ test("the start opens People, marked in the menu", async () => {
   expect(currentInMenu()).toEqual(["People"]);
 });
 
-test("following the menu opens a page at its own address", async () => {
-  signedIn();
+test("for anyone else, the start opens You, and People isn't in the menu", async () => {
+  signedInAs(staff);
+  renderAt("/");
+
+  await waitFor(() => {
+    expect(window.location.pathname).toBe("/you");
+  });
+  expect(await screen.findByRole("heading", { name: "You" })).toBeDefined();
+  expect(screen.queryByRole("link", { name: "People" })).toBeNull();
+});
+
+test("who is signed in, in the header, opens the You page", async () => {
+  signedInAs(admin);
   renderAt("/people");
   const user = userEvent.setup();
 
-  await user.click(within(menu()).getByRole("link", { name: "You" }));
+  const person = await within(header()).findByRole("link", {
+    name: "Alex Example",
+  });
+  expect(person.getAttribute("aria-current")).toBeNull();
+  await user.click(person);
 
   expect(window.location.pathname).toBe("/you");
   expect(await screen.findByRole("heading", { name: "You" })).toBeDefined();
-  expect(currentInMenu()).toEqual(["You"]);
-  expect(await screen.findByText("Sam Example")).toBeDefined();
-  expect(screen.getByText("Staff")).toBeDefined();
+  expect(person.getAttribute("aria-current")).toBe("page");
+  expect(currentInMenu()).toEqual([]);
+  expect(screen.getByText("Admin")).toBeDefined();
 });
 
-test("opening a page's address directly opens that page", async () => {
-  signedIn();
+test("who is signed in shows their email when HRT has no name", async () => {
+  signedInAs({ ...staff, name: null });
   renderAt("/you");
 
-  expect(await screen.findByRole("heading", { name: "You" })).toBeDefined();
-  expect(currentInMenu()).toEqual(["You"]);
+  expect(
+    await within(header()).findByRole("link", {
+      name: "sam.example@example.org",
+    }),
+  ).toBeDefined();
+});
+
+test("following the menu opens a page at its own address", async () => {
+  signedInAs(admin);
+  renderAt("/you");
+  const user = userEvent.setup();
+
+  await user.click(await screen.findByRole("link", { name: "People" }));
+
+  expect(window.location.pathname).toBe("/people");
+  expect(await screen.findByRole("heading", { name: "People" })).toBeDefined();
+  expect(currentInMenu()).toEqual(["People"]);
+});
+
+test("an admins' page opened by anyone else says so, and shows nothing else", async () => {
+  const asked = signedInAs(staff);
+  renderAt("/people");
+
+  expect(
+    await screen.findByRole("heading", { name: "You can't use this page" }),
+  ).toBeDefined();
+  expect(screen.queryByRole("heading", { name: "People" })).toBeNull();
+  expect(asked).not.toContain("/api/hrt-sync");
+  expect(menu()).toBeNull();
 });
 
 test("an address with no page says so, with a way back to the start", async () => {
-  signedIn();
+  signedInAs(admin);
   renderAt("/visits/no-such-thing");
 
   expect(
@@ -84,7 +147,7 @@ test("an address with no page says so, with a way back to the start", async () =
 });
 
 test("brief 1's #account bookmark opens You", async () => {
-  signedIn();
+  signedInAs(admin);
   renderAt("/#account");
   await waitFor(() => {
     expect(window.location.pathname).toBe("/you");
@@ -93,27 +156,58 @@ test("brief 1's #account bookmark opens You", async () => {
 });
 
 test("brief 1's #people bookmark opens People", async () => {
-  signedIn();
+  signedInAs(admin);
   renderAt("/#people");
   await waitFor(() => {
     expect(window.location.pathname).toBe("/people");
   });
-  expect(currentInMenu()).toEqual(["People"]);
+  expect(await screen.findByRole("heading", { name: "People" })).toBeDefined();
 });
 
-test("the header names the organisation, and the tab's title follows", async () => {
-  signedIn();
+// Before a page can show
+
+test("signed out, every page says so and offers a reload, showing nothing else", async () => {
+  fakeApi({ "/api/me": { status: 401 }, "/api/organisation": { status: 401 } });
+  renderAt("/people");
+
+  expect(await screen.findByText("You're signed out")).toBeDefined();
+  // Primer's Banner renders its actions twice, in two orders, and its CSS
+  // shows the one for the layout. happy-dom applies no CSS: both are here.
+  expect(
+    screen.getAllByRole("button", { name: "Reload" }).length,
+  ).toBeGreaterThan(0);
+  expect(screen.queryByRole("heading", { name: "People" })).toBeNull();
+  expect(menu()).toBeNull();
+  // With no organisation, the header shows just the product name.
+  expect(screen.getByRole("heading", { level: 1 }).textContent.trim()).toBe(
+    "Reception",
+  );
+  expect(within(header()).queryByRole("link")).toBeNull();
+});
+
+test("with the API out of reach, the page says so", async () => {
+  fakeApi({ "/api/me": { status: 502 } });
   renderAt("/you");
 
-  const header = await screen.findByRole("heading", { level: 1 });
+  expect(await screen.findByText("We couldn't reach the server")).toBeDefined();
+  expect(screen.queryByRole("heading", { name: "You" })).toBeNull();
+});
+
+// The header
+
+test("the header names the organisation, and the tab's title follows", async () => {
+  signedInAs(staff);
+  renderAt("/you");
+
+  const heading = await screen.findByRole("heading", { level: 1 });
   await waitFor(() => {
-    expect(header.textContent).toContain("Example Health");
+    expect(heading.textContent).toContain("Example Health");
   });
   expect(document.title).toBe("Reception · Example Health");
 });
 
 test("the organisation's logo stands for its name, which shows if the logo won't load", async () => {
-  signedIn({
+  signedInAs(staff, {
     "/api/organisation": ok({ ...organisation, logoUrl: "/api/logo" }),
   });
   renderAt("/you");
@@ -130,38 +224,80 @@ test("the organisation's logo stands for its name, which shows if the logo won't
   );
 });
 
-test("an organisation's name is shown as text, never as markup", async () => {
-  signedIn({
-    "/api/organisation": ok({ name: "<b>Example</b> Health", logoUrl: null }),
-  });
-  renderAt("/you");
-
-  const header = await screen.findByRole("heading", { level: 1 });
-  await waitFor(() => {
-    expect(header.textContent).toContain("<b>Example</b> Health");
-  });
-  expect(header.querySelector("b")).toBeNull();
-});
-
-test("signed out, the You page says so and offers a reload", async () => {
-  fakeApi({ "/api/me": { status: 401 }, "/api/organisation": { status: 401 } });
-  renderAt("/you");
-
-  expect(await screen.findByText("You're signed out")).toBeDefined();
-  // Primer's Banner renders its actions twice, in two orders, and its CSS
-  // shows the one for the layout. happy-dom applies no CSS: both are here.
-  expect(
-    screen.getAllByRole("button", { name: "Reload" }).length,
-  ).toBeGreaterThan(0);
-  // With no organisation, the header shows just the product name.
-  expect(screen.getByRole("heading", { level: 1 }).textContent.trim()).toBe(
-    "Reception",
+test("names are shown as text, never as markup", async () => {
+  signedInAs(
+    { ...staff, name: "<i>Sam</i> Example" },
+    {
+      "/api/organisation": ok({ name: "<b>Example</b> Health", logoUrl: null }),
+    },
   );
-});
-
-test("with the API out of reach, the You page says so", async () => {
-  fakeApi({ "/api/me": { status: 502 } });
   renderAt("/you");
 
-  expect(await screen.findByText("We couldn't reach the server")).toBeDefined();
+  const heading = await screen.findByRole("heading", { level: 1 });
+  await waitFor(() => {
+    expect(heading.textContent).toContain("<b>Example</b> Health");
+  });
+  expect(
+    within(header()).getByRole("link", { name: "<i>Sam</i> Example" }),
+  ).toBeDefined();
+  expect(header().querySelector("b, i")).toBeNull();
+});
+
+// The site picker
+
+test("the site picker starts at the person's own site", async () => {
+  signedInAs(staff);
+  renderAt("/you");
+
+  await waitFor(() => {
+    expect(sitePicker().value).toBe(String(south.id));
+  });
+  expect(
+    within(sitePicker())
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Example North", "Example South"]);
+});
+
+test("a site chosen is remembered in this browser", async () => {
+  signedInAs(staff);
+  const first = renderAt("/you");
+  const user = userEvent.setup();
+
+  await waitFor(() => {
+    expect(sitePicker().value).toBe(String(south.id));
+  });
+  await user.selectOptions(sitePicker(), "Example North");
+  expect(sitePicker().value).toBe(String(north.id));
+  first.unmount();
+
+  renderAt("/you");
+  await waitFor(() => {
+    expect(sitePicker().value).toBe(String(north.id));
+  });
+});
+
+test("with no site of their own, the picker starts at the first site", async () => {
+  signedInAs({ ...staff, siteId: null });
+  renderAt("/you");
+
+  await waitFor(() => {
+    expect(sitePicker().value).toBe(String(north.id));
+  });
+});
+
+test("with one site, the header names it and offers no choice", async () => {
+  signedInAs({ ...staff, sites: [north], siteId: null });
+  renderAt("/you");
+
+  expect(await within(header()).findByText("Example North")).toBeDefined();
+  expect(within(header()).queryByRole("combobox")).toBeNull();
+});
+
+test("with no sites yet, there's no site picker", async () => {
+  signedInAs({ ...staff, sites: [], siteId: null });
+  renderAt("/you");
+
+  expect(await screen.findByRole("heading", { name: "You" })).toBeDefined();
+  expect(within(header()).queryByRole("combobox")).toBeNull();
 });

@@ -1,8 +1,17 @@
-/* The header: the organisation's logo (or name), then the product name. */
+/* The header: the organisation's logo (or name) and the product name, then
+   the site picker and who is signed in, at the end. */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--base-size-16);
+}
+
 .masthead {
   display: flex;
   align-items: center;
   gap: var(--base-size-12);
+  margin-right: auto;
 }
 
 .logo {
@@ -16,4 +25,12 @@
 .product {
   color: var(--fgColor-muted);
   font-weight: var(--base-text-weight-normal);
+}
+
+.site {
+  width: auto;
+}
+
+.person {
+  font-weight: var(--base-text-weight-semibold);
 }

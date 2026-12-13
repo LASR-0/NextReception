@@ -1,24 +1,44 @@
-import type { Me, Organisation } from "@nextreception/contract";
-import { Heading, NavList, PageLayout } from "@primer/react";
+import type { Me, Organisation, SiteChoice } from "@nextreception/contract";
+import {
+  Banner,
+  FormControl,
+  Heading,
+  Link,
+  NavList,
+  PageLayout,
+  Select,
+  Spinner,
+  Text,
+} from "@primer/react";
 import { useEffect, useState } from "react";
-import { Link, Outlet, useMatch } from "react-router";
+import { Link as RouterLink, Outlet, useMatch } from "react-router";
 import { type ApiResult, fetchMe, fetchOrganisation } from "./api.js";
 import type { FrameContext } from "./frame-context.js";
 import styles from "./Frame.module.css";
+import { rememberSite, rememberedSite, startingSite } from "./site-choice.js";
 
-// The dashboard's frame (brief 5, A): the organisation's logo or name in the
-// header, the menu, and the page for the address (routes.tsx) in the
-// middle. Who is signed in is fetched once here and handed to the pages.
+// The dashboard's frame (brief 5, A): the header (the organisation's logo
+// or name, the site picker, and who is signed in, a link to the You page,
+// D109), the menu of the pages they can use (D112), and the page for the
+// address (routes.tsx) in the middle. Who is signed in is fetched once
+// here; until that's known, or when they're signed out or the API can't be
+// reached, the middle says so instead of showing a page.
 
-// The menu: each page's address and its name.
-const MENU = [
-  { to: "/people", label: "People" },
-  { to: "/you", label: "You" },
-] as const;
+// The menu: each page's address, its name and whether it's for admins
+// only (D112). The You page is reached from the header.
+interface MenuEntry {
+  to: string;
+  label: string;
+  forAdmins: boolean;
+}
+const MENU: readonly MenuEntry[] = [
+  { to: "/people", label: "People", forAdmins: true },
+];
 
 export function Frame() {
   const [me, setMe] = useState<ApiResult<Me> | "loading">("loading");
   const [organisation, setOrganisation] = useState<Organisation | null>(null);
+  const [chosenSite, setChosenSite] = useState(rememberedSite);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -28,7 +48,7 @@ export function Frame() {
     fetchMe(controller.signal).then(setMe, ignoreAbort);
     fetchOrganisation(controller.signal).then((result) => {
       // Signed out or unavailable: the header shows just the product name,
-      // and the You page says what's wrong.
+      // and the middle says what's wrong.
       if (result.state === "ok") setOrganisation(result.data);
     }, ignoreAbort);
     return () => {
@@ -42,22 +62,52 @@ export function Frame() {
     }
   }, [organisation]);
 
-  const context: FrameContext = { me };
+  const signedIn = me !== "loading" && me.state === "ok" ? me.data : null;
+  const site =
+    signedIn === null
+      ? null
+      : startingSite(signedIn.sites, chosenSite, signedIn.siteId);
+  const chooseSite = (id: number) => {
+    rememberSite(id);
+    setChosenSite(id);
+  };
+  const menu =
+    signedIn === null
+      ? []
+      : MENU.filter((item) => !item.forAdmins || signedIn.isAdmin);
 
   return (
     <PageLayout>
       <PageLayout.Header>
-        <Masthead organisation={organisation} />
+        <div className={styles.header}>
+          <Masthead organisation={organisation} />
+          {signedIn !== null && (
+            <>
+              <SitePicker
+                sites={signedIn.sites}
+                site={site}
+                onChoose={chooseSite}
+              />
+              <Person me={signedIn} />
+            </>
+          )}
+        </div>
       </PageLayout.Header>
-      <PageLayout.Pane position="start" aria-label="Menu">
-        <NavList aria-label="Menu">
-          {MENU.map((item) => (
-            <MenuItem key={item.to} to={item.to} label={item.label} />
-          ))}
-        </NavList>
-      </PageLayout.Pane>
+      {menu.length > 0 && (
+        <PageLayout.Pane position="start" aria-label="Menu">
+          <NavList aria-label="Menu">
+            {menu.map((item) => (
+              <MenuItem key={item.to} to={item.to} label={item.label} />
+            ))}
+          </NavList>
+        </PageLayout.Pane>
+      )}
       <PageLayout.Content>
-        <Outlet context={context} />
+        {signedIn === null ? (
+          <NotSignedIn me={me} />
+        ) : (
+          <Outlet context={{ me: signedIn, site } satisfies FrameContext} />
+        )}
       </PageLayout.Content>
     </PageLayout>
   );
@@ -68,7 +118,11 @@ export function Frame() {
 function MenuItem({ to, label }: { to: string; label: string }) {
   const current = useMatch({ path: to, end: false }) !== null;
   return (
-    <NavList.Item as={Link} to={to} aria-current={current ? "page" : undefined}>
+    <NavList.Item
+      as={RouterLink}
+      to={to}
+      aria-current={current ? "page" : undefined}
+    >
       {label}
     </NavList.Item>
   );
@@ -101,4 +155,89 @@ function Masthead({ organisation }: { organisation: Organisation | null }) {
       {brand} <span className={styles.product}>Reception</span>
     </Heading>
   );
+}
+
+// The site the pages show. A choice only when there's more than one.
+function SitePicker({
+  sites,
+  site,
+  onChoose,
+}: {
+  sites: readonly SiteChoice[];
+  site: SiteChoice | null;
+  onChoose: (id: number) => void;
+}) {
+  if (site === null) return null;
+  if (sites.length === 1) {
+    return <Text className={styles.site}>{site.displayName}</Text>;
+  }
+  return (
+    <FormControl className={styles.site}>
+      <FormControl.Label visuallyHidden>Site</FormControl.Label>
+      <Select
+        value={String(site.id)}
+        onChange={(event) => {
+          onChoose(Number(event.target.value));
+        }}
+      >
+        {sites.map((choice) => (
+          <Select.Option key={choice.id} value={String(choice.id)}>
+            {choice.displayName}
+          </Select.Option>
+        ))}
+      </Select>
+    </FormControl>
+  );
+}
+
+// Who is signed in: a link to the You page.
+function Person({ me }: { me: Me }) {
+  const current = useMatch("/you") !== null;
+  return (
+    <Link
+      as={RouterLink}
+      to="/you"
+      aria-current={current ? "page" : undefined}
+      className={styles.person}
+    >
+      {me.name ?? me.email}
+    </Link>
+  );
+}
+
+// The middle of the frame while no page can show: checking who is signed
+// in, signed out, or the API out of reach.
+function NotSignedIn({ me }: { me: ApiResult<Me> | "loading" }) {
+  if (me === "loading") {
+    return <Spinner size="medium" srText="Checking who you're signed in as" />;
+  }
+  switch (me.state) {
+    case "ok":
+      return null;
+    case "signed-out":
+      return (
+        <Banner
+          variant="warning"
+          title="You're signed out"
+          description="Your sign-in has ended. Reload the page to sign in again."
+          primaryAction={
+            <Banner.PrimaryAction
+              onClick={() => {
+                window.location.reload();
+              }}
+            >
+              Reload
+            </Banner.PrimaryAction>
+          }
+        />
+      );
+    case "unavailable":
+      return (
+        <Banner
+          variant="critical"
+          title="We couldn't reach the server"
+          description="Check your connection, then reload the page. If it keeps happening, tell an admin."
+        />
+      );
+  }
 }
