@@ -1,6 +1,8 @@
 import {
   AwayStatus,
   BackupStatus,
+  Button,
+  ButtonList,
   Device,
   DeviceList,
   DevicePairingCode,
@@ -206,6 +208,29 @@ export const discardSiteChanges = (siteId: number) =>
 // changes and all: what the previews draw.
 export const fetchKioskPreview = (siteId: number, signal?: AbortSignal) =>
   getJson(`/api/sites/${String(siteId)}/kiosk-config`, KioskConfig, signal);
+
+// A site's buttons in kiosk order, on the kiosk or not (brief 2, D2), for
+// admins. Changes save to the setup, like the site's settings.
+export const fetchButtons = (siteId: number, signal?: AbortSignal) =>
+  getJson(`/api/sites/${String(siteId)}/buttons`, ButtonList, signal);
+
+// Every one of the site's buttons, in their new order.
+export const reorderButtons = (siteId: number, buttonIds: number[]) =>
+  send("PUT", `/api/sites/${String(siteId)}/buttons/order`, ButtonList, {
+    buttonIds,
+  });
+
+// Off the kiosk, or back on it.
+export const setButtonActive = (id: number, isActive: boolean) =>
+  send(
+    "POST",
+    `/api/buttons/${String(id)}/${isActive ? "reactivate" : "deactivate"}`,
+    Button,
+  );
+
+// A copy at the end of a site's list; the same site makes a duplicate.
+export const copyButton = (id: number, siteId: number) =>
+  send("POST", `/api/buttons/${String(id)}/copy`, Button, { siteId });
 
 // Kiosk iPads (brief 3, C2), for admins: every site's.
 export const fetchDevices = (signal?: AbortSignal) =>

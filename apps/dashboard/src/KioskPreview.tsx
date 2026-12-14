@@ -1,4 +1,6 @@
-import type { KioskSite } from "@nextreception/contract";
+import type { KioskButton, KioskSite } from "@nextreception/contract";
+import { ChevronLeftIcon } from "@primer/octicons-react";
+import { ICONS } from "./icons.js";
 import { layoutParts } from "./kiosk-view.js";
 import { dayIn, formatShortDate, formatTime } from "./times.js";
 import styles from "./KioskPreview.module.css";
@@ -89,5 +91,57 @@ function Middle({ site }: { site: KioskSite }) {
         ),
       )}
     </>
+  );
+}
+
+// The button screen: the site's message over its buttons, three across, as
+// visitors see it after tapping to sign in.
+export function KioskButtonsPreview({
+  site,
+  buttons,
+}: {
+  site: KioskSite;
+  buttons: readonly KioskButton[];
+}) {
+  const mode = site.themeMode === "DARK" ? "dark" : "light";
+  return (
+    <div
+      className={styles.ipad}
+      data-color-mode={mode}
+      data-light-theme="light"
+      data-dark-theme="dark"
+      role="img"
+      aria-label={`The button screen, in the ${mode} theme`}
+    >
+      <div className={styles.buttons}>
+        <div className={styles.top}>
+          <span className={styles.back}>
+            <ChevronLeftIcon className={styles.backIcon} />
+            Back
+          </span>
+          {site.logoUrl !== null && (
+            <img className={styles.smallLogo} src={site.logoUrl} alt="" />
+          )}
+        </div>
+        <p className={styles.message}>{site.buttonScreenText}</p>
+        <ul className={styles.tiles}>
+          {buttons.map((button) => {
+            const Icon =
+              button.iconPreset === undefined ? null : ICONS[button.iconPreset];
+            return (
+              <li key={button.id} className={styles.tile}>
+                {Icon !== null && <Icon className={styles.tileIcon} />}
+                <span className={styles.tileLabel}>{button.label}</span>
+                {button.description !== null && button.description !== "" && (
+                  <span className={styles.tileDescription}>
+                    {button.description}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
   );
 }

@@ -166,3 +166,88 @@
 .side .logo {
   max-width: 100%;
 }
+
+/* The button screen: Back and the logo, the message, then the tiles. */
+.buttons {
+  --pt: calc(100cqw / 1194);
+  display: flex;
+  box-sizing: border-box;
+  height: 100%;
+  flex-direction: column;
+  gap: calc(32 * var(--pt));
+  padding: calc(48 * var(--pt));
+}
+
+.buttons .top {
+  align-items: center;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(8 * var(--pt));
+  color: var(--fgColor-accent);
+  font-size: calc(22 * var(--pt));
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.backIcon {
+  width: calc(28 * var(--pt));
+  height: calc(28 * var(--pt));
+}
+
+.smallLogo {
+  display: block;
+  height: calc(40 * var(--pt));
+  max-width: 40%;
+  object-fit: contain;
+}
+
+.message {
+  margin: 0;
+  font-size: calc(36 * var(--pt));
+  font-weight: var(--base-text-weight-semibold);
+  line-height: 1.25;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(24 * var(--pt));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  box-sizing: border-box;
+  min-height: calc(196 * var(--pt));
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(10 * var(--pt));
+  padding: calc(24 * var(--pt));
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: calc(12 * var(--pt));
+  background: var(--bgColor-muted);
+  text-align: center;
+}
+
+.tileIcon {
+  width: calc(44 * var(--pt));
+  height: calc(44 * var(--pt));
+  color: var(--fgColor-accent);
+}
+
+.tileLabel {
+  font-size: calc(22 * var(--pt));
+  font-weight: var(--base-text-weight-semibold);
+  line-height: 1.2;
+}
+
+.tileDescription {
+  color: var(--fgColor-muted);
+  font-size: calc(17 * var(--pt));
+  line-height: 1.35;
+}

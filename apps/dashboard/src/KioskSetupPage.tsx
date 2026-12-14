@@ -15,7 +15,7 @@ import {
   publishSite,
 } from "./api.js";
 import { Confirm } from "./Confirm.js";
-import { useFrame } from "./frame-context.js";
+import { type FrameContext, useFrame } from "./frame-context.js";
 import { publishStatus } from "./kiosk-view.js";
 import { useSiteInAddress } from "./site-address.js";
 import { Empty, Loading, ProblemWith } from "./states.js";
@@ -28,11 +28,15 @@ import styles from "./KioskSetup.module.css";
 // back as it was published. This is the frame: the publish state, Publish
 // and Discard, and a tab for each part (/kiosk is the home screen).
 
-// What a part of Kiosk setup gets from the frame.
-export interface KioskOutlet {
+// What a part of Kiosk setup gets: the frame's context, as useFrame()
+// there reads this one, with the site's whole setup.
+export interface KioskOutlet extends FrameContext {
   site: Site;
   // A change saved: the site as the API answered.
   siteChanged: (site: Site) => void;
+  // A change saved that the API answered without the site (a button's):
+  // fetch it again, for whether there's anything to publish.
+  refreshSite: () => void;
   // A change being saved, so Publish waits for it.
   saving: (busy: boolean) => void;
   // Bumped when the setup changed under the page (Discard): start again
@@ -42,10 +46,14 @@ export interface KioskOutlet {
 
 export const useKioskSetup = () => useOutletContext<KioskOutlet>();
 
-const TABS = [{ to: "/kiosk", label: "Home screen" }] as const;
+const TABS = [
+  { to: "/kiosk", label: "Home screen" },
+  { to: "/kiosk/buttons", label: "Buttons" },
+] as const;
 
 export function KioskSetupPage() {
-  const { site } = useFrame();
+  const frame = useFrame();
+  const { site } = frame;
   if (site === null) {
     return (
       <Empty
@@ -54,15 +62,23 @@ export function KioskSetupPage() {
       />
     );
   }
-  return <SiteKioskSetup key={site.id} choice={site} />;
+  return <SiteKioskSetup key={site.id} frame={frame} choice={site} />;
 }
 
 type Failed = Exclude<SendResult<unknown>, { state: "ok" }>;
 
-function SiteKioskSetup({ choice }: { choice: SiteChoice }) {
+function SiteKioskSetup({
+  frame,
+  choice,
+}: {
+  frame: FrameContext;
+  choice: SiteChoice;
+}) {
   useSiteInAddress(choice.id);
   const { pathname, search } = useLocation();
   const [loaded, setLoaded] = useState<ApiResult<Site> | null>(null);
+  // Bumped to fetch the site again.
+  const [siteVersion, setSiteVersion] = useState(0);
   const [version, setVersion] = useState(0);
   const [savingCount, setSavingCount] = useState(0);
   const [confirming, setConfirming] = useState<"publish" | "discard" | null>(
@@ -72,16 +88,27 @@ function SiteKioskSetup({ choice }: { choice: SiteChoice }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchSite(choice.id, controller.signal).then(setLoaded, () => {
-      // Aborted: the page closed.
-    });
+    fetchSite(choice.id, controller.signal).then(
+      (result) => {
+        // Once there's a site, keep showing it if fetching again fails.
+        setLoaded((current) =>
+          result.state !== "ok" && current?.state === "ok" ? current : result,
+        );
+      },
+      () => {
+        // Aborted: the page closed, or it's being fetched again.
+      },
+    );
     return () => {
       controller.abort();
     };
-  }, [choice.id]);
+  }, [choice.id, siteVersion]);
 
   const siteChanged = useCallback((site: Site) => {
     setLoaded({ state: "ok", data: site });
+  }, []);
+  const refreshSite = useCallback(() => {
+    setSiteVersion((v) => v + 1);
   }, []);
   const saving = useCallback((busy: boolean) => {
     setSavingCount((count) => count + (busy ? 1 : -1));
@@ -108,7 +135,14 @@ function SiteKioskSetup({ choice }: { choice: SiteChoice }) {
     }
   }
 
-  const outlet: KioskOutlet = { site, siteChanged, saving, version };
+  const outlet: KioskOutlet = {
+    ...frame,
+    site,
+    siteChanged,
+    refreshSite,
+    saving,
+    version,
+  };
 
   return (
     <div className={styles.page}>
@@ -157,7 +191,12 @@ function SiteKioskSetup({ choice }: { choice: SiteChoice }) {
             key={tab.to}
             as={RouterLink}
             to={`${tab.to}${search}`}
-            aria-current={pathname === tab.to ? "page" : undefined}
+            aria-current={
+              pathname === tab.to ||
+              (tab.to !== "/kiosk" && pathname.startsWith(`${tab.to}/`))
+                ? "page"
+                : undefined
+            }
           >
             {tab.label}
           </UnderlineNav.Item>

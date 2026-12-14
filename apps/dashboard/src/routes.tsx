@@ -4,6 +4,7 @@ import { addressForHash } from "./addresses.js";
 import { useFrame } from "./frame-context.js";
 import { DevicesPage } from "./DevicesPage.js";
 import { Frame } from "./Frame.js";
+import { KioskButtonsPage } from "./KioskButtonsPage.js";
 import { KioskHomePage } from "./KioskHomePage.js";
 import { KioskSetupPage } from "./KioskSetupPage.js";
 import { NotAllowed } from "./NotAllowed.js";
@@ -35,7 +36,10 @@ export const routes: RouteObject[] = [
             <KioskSetupPage />
           </AdminsOnly>
         ),
-        children: [{ index: true, element: <KioskHomePage /> }],
+        children: [
+          { index: true, element: <KioskHomePage /> },
+          { path: "buttons", element: <KioskButtonsPage /> },
+        ],
       },
       {
         path: "people",

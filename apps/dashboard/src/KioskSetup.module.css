@@ -84,3 +84,48 @@
   object-fit: contain;
   align-self: flex-start;
 }
+
+/* The buttons in kiosk order, one row each. */
+.buttonList {
+  margin: 0;
+  padding: 0;
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  list-style: none;
+}
+
+.buttonRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--base-size-8) var(--base-size-12);
+  padding: var(--base-size-12) var(--base-size-16);
+}
+
+.buttonRow + .buttonRow {
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
+}
+
+.buttonIcon {
+  display: inline-flex;
+  width: var(--base-size-16);
+  color: var(--fgColor-accent);
+}
+
+.buttonText {
+  display: flex;
+  min-width: 10rem;
+  flex: 1 1 10rem;
+  flex-direction: column;
+}
+
+.buttonLabel {
+  font-weight: var(--base-text-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.rowButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--base-size-4);
+}
