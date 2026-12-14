@@ -4,6 +4,8 @@ import { addressForHash } from "./addresses.js";
 import { useFrame } from "./frame-context.js";
 import { DevicesPage } from "./DevicesPage.js";
 import { Frame } from "./Frame.js";
+import { KioskHomePage } from "./KioskHomePage.js";
+import { KioskSetupPage } from "./KioskSetupPage.js";
 import { NotAllowed } from "./NotAllowed.js";
 import { NotFound } from "./NotFound.js";
 import { PeoplePage } from "./PeoplePage.js";
@@ -25,6 +27,15 @@ export const routes: RouteObject[] = [
         path: "visits",
         element: <VisitsPage />,
         children: [{ path: ":visitId", element: <VisitPanel /> }],
+      },
+      {
+        path: "kiosk",
+        element: (
+          <AdminsOnly>
+            <KioskSetupPage />
+          </AdminsOnly>
+        ),
+        children: [{ index: true, element: <KioskHomePage /> }],
       },
       {
         path: "people",

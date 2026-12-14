@@ -34,6 +34,7 @@ import {
   statusOf,
   when,
 } from "./device-view.js";
+import { Confirm } from "./Confirm.js";
 import { useFrame } from "./frame-context.js";
 import { problemAbove, problemAt } from "./problems.js";
 import { useSiteInAddress } from "./site-address.js";
@@ -530,44 +531,6 @@ function CodeDialog({
           </p>
         </div>
       )}
-    </Dialog>
-  );
-}
-
-function Confirm({
-  title,
-  action,
-  danger = false,
-  onClose,
-  onConfirm,
-  children,
-}: {
-  title: string;
-  action: string;
-  danger?: boolean;
-  onClose: () => void;
-  onConfirm: () => Promise<void>;
-  children: ReactNode;
-}) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <Dialog
-      title={title}
-      onClose={onClose}
-      footerButtons={[
-        { content: "Cancel", onClick: onClose, disabled: busy },
-        {
-          buttonType: danger ? "danger" : "primary",
-          content: action,
-          disabled: busy,
-          onClick: () => {
-            setBusy(true);
-            void onConfirm();
-          },
-        },
-      ]}
-    >
-      {children}
     </Dialog>
   );
 }

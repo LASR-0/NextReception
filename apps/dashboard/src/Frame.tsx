@@ -42,6 +42,7 @@ interface MenuEntry {
 }
 const MENU: readonly MenuEntry[] = [
   { to: "/visits", label: "Visits", forAdmins: false },
+  { to: "/kiosk", label: "Kiosk setup", forAdmins: true },
   { to: "/people", label: "People", forAdmins: true },
   { to: "/devices", label: "Devices", forAdmins: true },
 ];

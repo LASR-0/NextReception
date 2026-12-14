@@ -1,0 +1,168 @@
+/* The iPad: 1194 by 834 points, drawn at whatever width it's given. Sizes
+   inside are in the iPad's points, through --pt. */
+.ipad {
+  container-type: inline-size;
+  aspect-ratio: 1194 / 834;
+  width: 100%;
+  overflow: hidden;
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-large);
+  background: var(--bgColor-default);
+  color: var(--fgColor-default);
+  font-family: var(--fontStack-system);
+}
+
+.home,
+.wake {
+  --pt: calc(100cqw / 1194);
+  box-sizing: border-box;
+  height: 100%;
+  padding: calc(48 * var(--pt));
+}
+
+.home {
+  display: flex;
+  flex-direction: column;
+}
+
+.top,
+.bottom {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(48 * var(--pt));
+}
+
+.bottom {
+  align-items: flex-end;
+}
+
+.site {
+  margin: 0;
+  color: var(--fgColor-muted);
+  font-size: calc(22 * var(--pt));
+}
+
+.middle {
+  display: flex;
+  flex-grow: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(24 * var(--pt));
+  text-align: center;
+}
+
+.welcome {
+  margin: 0;
+  font-size: calc(56 * var(--pt));
+  font-weight: var(--base-text-weight-semibold);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.logo {
+  display: block;
+  max-width: 50%;
+  height: calc(88 * var(--pt));
+  object-fit: contain;
+}
+
+.signIn,
+.signOut {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  border-radius: calc(12 * var(--pt));
+  white-space: nowrap;
+}
+
+.signIn {
+  min-width: calc(360 * var(--pt));
+  min-height: calc(88 * var(--pt));
+  margin-top: calc(24 * var(--pt));
+  padding: 0 calc(48 * var(--pt));
+  background: var(
+    --button-primary-bgColor-rest,
+    var(--bgColor-accent-emphasis)
+  );
+  color: var(--fgColor-onEmphasis);
+  font-size: calc(26 * var(--pt));
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.signOut {
+  flex-shrink: 0;
+  min-height: calc(64 * var(--pt));
+  padding: 0 calc(24 * var(--pt));
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  background: var(--bgColor-muted);
+  font-size: calc(22 * var(--pt));
+}
+
+.notice {
+  max-width: calc(720 * var(--pt));
+  max-height: calc(120 * var(--pt));
+  margin: 0;
+  overflow: hidden;
+  color: var(--fgColor-muted);
+  font-size: calc(17 * var(--pt));
+  line-height: 1.4;
+  white-space: pre-line;
+}
+
+/* Someone walks up: the camera beside the sign-in button. */
+.wake {
+  display: flex;
+  gap: calc(48 * var(--pt));
+}
+
+.camera {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: calc(600 * var(--pt));
+  border-radius: calc(12 * var(--pt));
+  background: #25292e;
+}
+
+.face {
+  width: calc(240 * var(--pt));
+  height: calc(300 * var(--pt));
+  border: calc(3 * var(--pt)) solid #ffffffcc;
+  border-radius: 50%;
+}
+
+.cameraNote {
+  position: absolute;
+  right: calc(24 * var(--pt));
+  bottom: calc(20 * var(--pt));
+  left: calc(24 * var(--pt));
+  margin: 0;
+  color: #ffffffb3;
+  font-size: calc(17 * var(--pt));
+  line-height: 1.4;
+}
+
+.side {
+  display: flex;
+  flex-grow: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(24 * var(--pt));
+}
+
+.side .welcome {
+  font-size: calc(44 * var(--pt));
+}
+
+.side .signIn {
+  min-width: 0;
+  margin-top: calc(8 * var(--pt));
+}
+
+.side .logo {
+  max-width: 100%;
+}

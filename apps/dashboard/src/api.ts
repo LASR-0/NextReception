@@ -9,11 +9,14 @@ import {
   type ErrorDetail,
   ErrorResponse,
   HrtSyncStatus,
+  KioskConfig,
   Me,
   Organisation,
   PeopleSearchResult,
   PersonEmail,
+  Site,
   SitePeople,
+  type UpdateSiteRequest,
   VisitClaim,
   VisitDetail,
   VisitList,
@@ -183,6 +186,26 @@ export const searchMyBackupChoices = (query: string) =>
     `/api/me/backup-choices?${new URLSearchParams({ query }).toString()}`,
     PeopleSearchResult,
   );
+
+// A site's settings and whether its setup is published (D59), for admins.
+// A change saves to the setup the kiosk doesn't show until it's published.
+export const fetchSite = (siteId: number, signal?: AbortSignal) =>
+  getJson(`/api/sites/${String(siteId)}`, Site, signal);
+
+export const updateSite = (siteId: number, update: UpdateSiteRequest) =>
+  send("PATCH", `/api/sites/${String(siteId)}`, Site, update);
+
+export const publishSite = (siteId: number) =>
+  send("POST", `/api/sites/${String(siteId)}/publish`, Site);
+
+// Back to what was last published; refused if it never was.
+export const discardSiteChanges = (siteId: number) =>
+  send("POST", `/api/sites/${String(siteId)}/discard`, Site);
+
+// The kiosk's configuration from the setup as it is now, unpublished
+// changes and all: what the previews draw.
+export const fetchKioskPreview = (siteId: number, signal?: AbortSignal) =>
+  getJson(`/api/sites/${String(siteId)}/kiosk-config`, KioskConfig, signal);
 
 // Kiosk iPads (brief 3, C2), for admins: every site's.
 export const fetchDevices = (signal?: AbortSignal) =>

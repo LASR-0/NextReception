@@ -71,7 +71,7 @@ const hasSitePicker = () =>
 
 // The pages
 
-test("the start opens Visits, marked in the menu, with People and Devices for admins", async () => {
+test("the start opens Visits, marked in the menu, with the admins' pages for admins", async () => {
   signedInAs(admin);
   renderAt("/");
 
@@ -80,7 +80,7 @@ test("the start opens Visits, marked in the menu, with People and Devices for ad
   });
   expect(await screen.findByRole("heading", { name: "Visits" })).toBeDefined();
   expect(currentInMenu()).toEqual(["Visits"]);
-  expect(menuLinks()).toEqual(["Visits", "People", "Devices"]);
+  expect(menuLinks()).toEqual(["Visits", "Kiosk setup", "People", "Devices"]);
 });
 
 test("for anyone else, the start opens Visits too, and People isn't in the menu", async () => {
