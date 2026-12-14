@@ -38,6 +38,8 @@ export interface RoutingPerson {
   locationId: number;
   title: string;
   away: boolean;
+  // While away: the last day, YYYY-MM-DD in their site's zone.
+  awayUntil: string | null;
 }
 
 export interface RoutingDepartment {
@@ -137,6 +139,7 @@ export async function loadRoutingDirectory(
       locationId: row.locationId,
       title: jobTitleKey(row.title),
       away,
+      awayUntil: away ? (row.away?.lastDay ?? null) : null,
     });
     const known = byEmail.get(email) ?? [];
     byEmail.set(email, row.isActive ? [row.id, ...known] : [...known, row.id]);
@@ -166,12 +169,26 @@ export async function loadRoutingDirectory(
   };
 }
 
+export type Unavailable = "INACTIVE" | "AWAY" | "NO_EMAIL";
+
 // Why someone can't be told now, or null when they can.
-export function unavailableBecause(person: RoutingPerson): string | null {
-  if (!person.isActive) return "no longer active in HRT";
-  if (person.away) return "away";
-  if (person.email === null) return "no email address";
+export function unavailableReason(person: RoutingPerson): Unavailable | null {
+  if (!person.isActive) return "INACTIVE";
+  if (person.away) return "AWAY";
+  if (person.email === null) return "NO_EMAIL";
   return null;
+}
+
+const BECAUSE: Record<Unavailable, string> = {
+  INACTIVE: "no longer active in HRT",
+  AWAY: "away",
+  NO_EMAIL: "no email address",
+};
+
+// Why someone can't be told now, in words, or null when they can.
+export function unavailableBecause(person: RoutingPerson): string | null {
+  const reason = unavailableReason(person);
+  return reason === null ? null : BECAUSE[reason];
 }
 
 // A department's active HRT managers based at the site's location (D86).
@@ -281,26 +298,52 @@ function firstChoices(
   }
 }
 
+// A backup chain walked from someone: each person in turn, and how it
+// ends. TOLD: the last step can be told. LOOP: the last step's backup is
+// someone already passed (loopsTo). RUNS_OUT: the last step has no backup.
+export interface ChainWalk {
+  steps: { person: RoutingPerson; unavailable: Unavailable | null }[];
+  end: "TOLD" | "LOOP" | "RUNS_OUT";
+  loopsTo: number | null;
+}
+
+export function walkChain(
+  directory: RoutingDirectory,
+  startId: number,
+): ChainWalk {
+  const steps: ChainWalk["steps"] = [];
+  const seen = new Set<number>();
+  let id: number | null = startId;
+  while (id !== null) {
+    if (seen.has(id)) return { steps, end: "LOOP", loopsTo: id };
+    seen.add(id);
+    const person = directory.people.get(id);
+    // A backup is a foreign key, so only a start id can be missing.
+    if (person === undefined) break;
+    const unavailable = unavailableReason(person);
+    steps.push({ person, unavailable });
+    if (unavailable === null) return { steps, end: "TOLD", loopsTo: null };
+    id = person.backupPersonId;
+  }
+  return { steps, end: "RUNS_OUT", loopsTo: null };
+}
+
 // Follows a backup chain from someone to the first available person, with
 // the people passed by; null when it loops or runs out.
 export function followChain(
   directory: RoutingDirectory,
   startId: number,
 ): { person: RoutingPerson; passed: { name: string; why: string }[] } | null {
-  const seen = new Set<number>();
-  const passed: { name: string; why: string }[] = [];
-  let id: number | null = startId;
-  while (id !== null) {
-    if (seen.has(id)) return null;
-    seen.add(id);
-    const person = directory.people.get(id);
-    if (person === undefined) return null;
-    const why = unavailableBecause(person);
-    if (why === null) return { person, passed };
-    passed.push({ name: person.name, why });
-    id = person.backupPersonId;
-  }
-  return null;
+  const { steps, end } = walkChain(directory, startId);
+  const last = steps.at(-1);
+  if (end !== "TOLD" || last === undefined) return null;
+  return {
+    person: last.person,
+    passed: steps.slice(0, -1).map(({ person, unavailable }) => ({
+      name: person.name,
+      why: unavailable === null ? "" : BECAUSE[unavailable],
+    })),
+  };
 }
 
 const inPlaceOf = (passed: { name: string; why: string }[]) =>

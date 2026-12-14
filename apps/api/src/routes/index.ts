@@ -61,7 +61,7 @@ export function apiRoutes({
   router.use(hrtSyncRoutes(hrtSync));
   router.use(siteRoutes(db));
   router.use(buttonRoutes(db));
-  router.use(peopleRoutes(db));
+  router.use(peopleRoutes(db, now));
   router.use(departmentRoutes(db));
   router.use(kioskConfigRoutes(db, branding));
   router.use(deviceRoutes(db));

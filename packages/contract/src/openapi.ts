@@ -37,6 +37,7 @@ import { Me } from "./schemas/me.js";
 import { VisitEvent } from "./schemas/events.js";
 import { Organisation } from "./schemas/organisation.js";
 import { PeopleQuery, PeopleSearchResult } from "./schemas/person.js";
+import { EmailChain, SitePeople } from "./schemas/site-people.js";
 import {
   KioskReturningVisitor,
   KioskVisitorLookup,
@@ -614,6 +615,65 @@ export function buildOpenApiDocument(): OpenApiDocument {
         content: json(ErrorResponse),
       },
       ...adminOnly,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/sites/{id}/people",
+    operationId: "getSitePeople",
+    summary: "A site's people, for the People page",
+    description:
+      "Everyone HRT places at the site's location, active or not, by name: their email (derived or overridden), today's or a coming away period, their backup, and why they can't be told now, worked out as routing does (D88).",
+    request: {
+      params: z.object({
+        id: z.number().int().positive().describe("The site's id"),
+      }),
+    },
+    responses: {
+      200: { description: "The site's people", content: json(SitePeople) },
+      ...adminOnly,
+      ...noSite,
+      ...errorResponses,
+    },
+  });
+
+  const chainDescription =
+    "Who gets the person's emails now: them, or down their backup chain past anyone inactive, away today or with no address, as routing follows it (D88). A chain that loops or runs out sends a visit's email to its button's fallback group instead.";
+  registry.registerPath({
+    method: "get",
+    path: "/api/people/{id}/chain",
+    operationId: "getPersonChain",
+    summary: "Who gets someone's emails now",
+    description: `${chainDescription} Anyone HRT lists, active or not.`,
+    request: {
+      params: z.object({
+        id: z.number().int().positive().describe("The person's id"),
+      }),
+    },
+    responses: {
+      200: { description: "Their chain", content: json(EmailChain) },
+      ...adminOnly,
+      404: {
+        description: "No person has that id",
+        content: json(ErrorResponse),
+      },
+      ...errorResponses,
+    },
+  });
+  registry.registerPath({
+    method: "get",
+    path: "/api/me/chain",
+    operationId: "getMyChain",
+    summary: "Who gets your emails now",
+    description: chainDescription,
+    responses: {
+      200: { description: "Your chain", content: json(EmailChain) },
+      403: {
+        description: "Your email doesn't match anyone active in HRT",
+        content: json(ErrorResponse),
+      },
       ...errorResponses,
     },
   });

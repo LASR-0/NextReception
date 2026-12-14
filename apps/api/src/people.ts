@@ -37,7 +37,8 @@ export const jobTitleKey = (title: string) =>
   title.trim().toLocaleLowerCase("en-AU");
 
 // People by name, then id, as every list of them is shown.
-export function byName(a: PersonSummary, b: PersonSummary): number {
+type Named = Pick<PersonSummary, "id" | "name">;
+export function byName(a: Named, b: Named): number {
   return a.name.localeCompare(b.name, "en-AU") || a.id - b.id;
 }
 

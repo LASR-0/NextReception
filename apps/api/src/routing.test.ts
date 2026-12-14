@@ -11,6 +11,7 @@ import {
   followChain,
   routeVisit,
   routeWithDirectory,
+  walkChain,
 } from "./routing.js";
 import { seedSettings } from "./settings.js";
 import { exportSiteSetup, importSiteSetup } from "./site-setup.js";
@@ -42,6 +43,7 @@ function directoryOf(
       locationId: HERE,
       title: "staff",
       away: false,
+      awayUntil: null,
       ...p,
     };
     map.set(p.id, person);
@@ -296,6 +298,62 @@ describe("backup chains and the fallback group", () => {
     expect(followChain(directory, 2)).toMatchObject({
       person: { id: 2 },
       passed: [],
+    });
+  });
+});
+
+describe("walkChain", () => {
+  const walked = (walk: ReturnType<typeof walkChain>) => ({
+    steps: walk.steps.map((s) => [s.person.id, s.unavailable]),
+    end: walk.end,
+    loopsTo: walk.loopsTo,
+  });
+
+  test("gives each person in turn, why they were passed by, and who is told", () => {
+    // The chain routing follows in "someone away is replaced by their backup".
+    const directory = directoryOf([
+      { id: 1, name: "Sam Example", away: true, backupPersonId: 2 },
+      { id: 2, name: "Bob Example", isActive: false, backupPersonId: 3 },
+      { id: 3, name: "Bea Example", email: null, backupPersonId: 4 },
+      { id: 4, name: "Ivy Example" },
+    ]);
+    expect(walked(walkChain(directory, 1))).toEqual({
+      steps: [
+        [1, "AWAY"],
+        [2, "INACTIVE"],
+        [3, "NO_EMAIL"],
+        [4, null],
+      ],
+      end: "TOLD",
+      loopsTo: null,
+    });
+  });
+
+  test("names the person a loop comes back to, and a chain that runs out", () => {
+    const directory = directoryOf([
+      { id: 1, name: "Sam Example", away: true, backupPersonId: 2 },
+      { id: 2, name: "Bob Example", away: true, backupPersonId: 3 },
+      { id: 3, name: "Bea Example", away: true, backupPersonId: 2 },
+      { id: 4, name: "Ivy Example", away: true },
+    ]);
+    expect(walked(walkChain(directory, 1))).toEqual({
+      steps: [
+        [1, "AWAY"],
+        [2, "AWAY"],
+        [3, "AWAY"],
+      ],
+      end: "LOOP",
+      loopsTo: 2,
+    });
+    expect(walked(walkChain(directory, 4))).toEqual({
+      steps: [[4, "AWAY"]],
+      end: "RUNS_OUT",
+      loopsTo: null,
+    });
+    expect(walked(walkChain(directory, 99))).toEqual({
+      steps: [],
+      end: "RUNS_OUT",
+      loopsTo: null,
     });
   });
 });

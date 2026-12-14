@@ -1899,6 +1899,211 @@
           "more"
         ]
       },
+      "SitePeople": {
+        "type": "object",
+        "properties": {
+          "siteId": {
+            "type": "integer"
+          },
+          "today": {
+            "type": "string",
+            "description": "Today at the site's location, YYYY-MM-DD: the day away periods are counted from"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SitePerson"
+            },
+            "description": "Everyone HRT places at the site's location, active or not, by name"
+          }
+        },
+        "required": [
+          "siteId",
+          "today",
+          "people"
+        ]
+      },
+      "SitePerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "description": "Preferred first and last name"
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "jobTitle": {
+            "type": "string",
+            "description": "HRT's job title"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "False once HRT lists them as inactive or finished"
+          },
+          "email": {
+            "type": "string",
+            "description": "The address emails go to: the override, else the derived one"
+          },
+          "derivedEmail": {
+            "type": "string",
+            "description": "The address HRT's rule makes"
+          },
+          "emailOverridden": {
+            "type": "boolean",
+            "description": "An override replaces the derived address"
+          },
+          "away": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "firstDay": {
+                "type": "string",
+                "description": "The first day away, YYYY-MM-DD"
+              },
+              "lastDay": {
+                "type": "string",
+                "description": "The last day away, YYYY-MM-DD"
+              },
+              "setVia": {
+                "type": "string",
+                "enum": [
+                  "DASHBOARD",
+                  "EMAIL_LINK"
+                ],
+                "description": "From the dashboard, or an email's I'm away link"
+              },
+              "setBy": {
+                "type": "string",
+                "description": "The email of whoever set it"
+              }
+            },
+            "required": [
+              "firstDay",
+              "lastDay",
+              "setVia",
+              "setBy"
+            ],
+            "description": "Today's or a coming away period; null when there's none, or it has ended"
+          },
+          "unavailable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "INACTIVE",
+              "AWAY",
+              "NO_EMAIL",
+              null
+            ],
+            "description": "Why they can't be told now: INACTIVE in HRT, AWAY today, or NO_EMAIL (no usable address); null when they can"
+          },
+          "backupPersonId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Their backup; null for none"
+          },
+          "backupName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The backup's name, as HRT has it"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "departmentName",
+          "jobTitle",
+          "isActive",
+          "email",
+          "derivedEmail",
+          "emailOverridden",
+          "away",
+          "unavailable",
+          "backupPersonId",
+          "backupName"
+        ]
+      },
+      "EmailChain": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "integer"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChainStep"
+            },
+            "description": "The person, then each backup in turn, as far as the chain goes"
+          },
+          "end": {
+            "type": "string",
+            "enum": [
+              "TOLD",
+              "LOOP",
+              "RUNS_OUT"
+            ],
+            "description": "TOLD: the last step gets the email. LOOP: the last step's backup is someone already passed (loopsTo). RUNS_OUT: the last step has no backup. Either of the last two sends a visit's email to its button's fallback group instead"
+          },
+          "loopsTo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "For a LOOP, the person the chain comes back to"
+          }
+        },
+        "required": [
+          "personId",
+          "steps",
+          "end",
+          "loopsTo"
+        ]
+      },
+      "ChainStep": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "unavailable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "INACTIVE",
+              "AWAY",
+              "NO_EMAIL",
+              null
+            ],
+            "description": "Why they're passed by: INACTIVE in HRT, AWAY today or NO_EMAIL; null for the one told"
+          },
+          "awayUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "While away, their last day away, YYYY-MM-DD"
+          }
+        },
+        "required": [
+          "person",
+          "unavailable",
+          "awayUntil"
+        ]
+      },
       "CopyButtonRequest": {
         "type": "object",
         "properties": {
@@ -5793,6 +5998,199 @@
           },
           "403": {
             "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites/{id}/people": {
+      "get": {
+        "operationId": "getSitePeople",
+        "summary": "A site's people, for the People page",
+        "description": "Everyone HRT places at the site's location, active or not, by name: their email (derived or overridden), today's or a coming away period, their backup, and why they can't be told now, worked out as routing does (D88).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The site's id"
+            },
+            "required": true,
+            "description": "The site's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The site's people",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SitePeople"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No site has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/{id}/chain": {
+      "get": {
+        "operationId": "getPersonChain",
+        "summary": "Who gets someone's emails now",
+        "description": "Who gets the person's emails now: them, or down their backup chain past anyone inactive, away today or with no address, as routing follows it (D88). A chain that loops or runs out sends a visit's email to its button's fallback group instead. Anyone HRT lists, active or not.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The person's id"
+            },
+            "required": true,
+            "description": "The person's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Their chain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChain"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No person has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/chain": {
+      "get": {
+        "operationId": "getMyChain",
+        "summary": "Who gets your emails now",
+        "description": "Who gets the person's emails now: them, or down their backup chain past anyone inactive, away today or with no address, as routing follows it (D88). A chain that loops or runs out sends a visit's email to its button's fallback group instead.",
+        "responses": {
+          "200": {
+            "description": "Your chain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChain"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your email doesn't match anyone active in HRT",
             "content": {
               "application/json": {
                 "schema": {
