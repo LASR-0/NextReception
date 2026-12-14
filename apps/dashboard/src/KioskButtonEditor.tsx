@@ -1,0 +1,884 @@
+import {
+  type Button,
+  BUTTON_LIST_LIMITS,
+  BUTTON_TEXT_LIMITS,
+  type ButtonFieldInput,
+  type ButtonInput,
+  ButtonType,
+  type KioskConfig,
+} from "@nextreception/contract";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronLeftIcon,
+} from "@primer/octicons-react";
+import {
+  ActionList,
+  ActionMenu,
+  Button as PrimerButton,
+  Checkbox,
+  FormControl,
+  Label,
+  Link,
+  Textarea,
+  TextInput,
+} from "@primer/react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  Link as RouterLink,
+  useBlocker,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router";
+import {
+  type ApiResult,
+  type NotFound,
+  type Refusal,
+  type SendResult,
+  createButton,
+  deleteButton,
+  fetchButton,
+  fetchKioskPreview,
+  saveButton,
+} from "./api.js";
+import {
+  blanks,
+  editorPaths,
+  FIELD_TYPES,
+  HOST_SCOPES,
+  ICON_CHOICES,
+  inputOf,
+  newQuestion,
+  questionsToAdd,
+  showsHostScope,
+  showsQuestions,
+  showsVisitLength,
+  starter,
+  TYPED,
+  visitLengths,
+} from "./button-editor.js";
+import { BUTTON_TYPES } from "./button-view.js";
+import { Confirm } from "./Confirm.js";
+import { type KioskOutlet, useKioskSetup } from "./KioskSetupPage.js";
+import { KioskButtonsPreview, type PreviewTile } from "./KioskPreview.js";
+import { MenuSelect } from "./MenuSelect.js";
+import { problemAbove, problemAt } from "./problems.js";
+import { Empty, Loading, ProblemWith, Refused } from "./states.js";
+import styles from "./KioskSetup.module.css";
+
+// Kiosk setup's button editor (brief 5, G2), at /kiosk/buttons/7, or
+// /kiosk/buttons/new?type=CHECK_IN for a new one: what the button shows,
+// what it asks and its Thanks screen, saved whole with Save, as brief 2's
+// rules are checked on the whole button; each refusal against the field it
+// names. Beside it, the button screen with this button's tile marked.
+
+export function KioskButtonEditor() {
+  const outlet = useKioskSetup();
+  const { buttonId = "" } = useParams();
+  const { search } = useLocation();
+  const back = backTo(search);
+
+  if (buttonId === "new") {
+    const type = ButtonType.safeParse(new URLSearchParams(search).get("type"));
+    if (!type.success) {
+      return <Gone back={back} title="Pick a type of button to add" />;
+    }
+    return (
+      <Editor
+        key={`${String(outlet.version)} new ${type.data}`}
+        outlet={outlet}
+        saved={null}
+        start={starter(type.data)}
+      />
+    );
+  }
+  const id = Number(buttonId);
+  if (!Number.isInteger(id) || id < 1) {
+    return <Gone back={back} title="There's no such button" />;
+  }
+  return (
+    <SavedButton
+      key={`${String(outlet.version)} ${buttonId}`}
+      outlet={outlet}
+      id={id}
+    />
+  );
+}
+
+// Back to the list, keeping the site in the address.
+function backTo(search: string): string {
+  const query = new URLSearchParams(search);
+  query.delete("type");
+  const rest = query.toString();
+  return `/kiosk/buttons${rest === "" ? "" : `?${rest}`}`;
+}
+
+function Gone({ back, title }: { back: string; title: string }) {
+  return (
+    <Empty
+      title={title}
+      action={
+        <Link as={RouterLink} to={back}>
+          Back to the buttons
+        </Link>
+      }
+    />
+  );
+}
+
+function SavedButton({ outlet, id }: { outlet: KioskOutlet; id: number }) {
+  const { search } = useLocation();
+  const [loaded, setLoaded] = useState<ApiResult<Button> | NotFound | null>(
+    null,
+  );
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchButton(id, controller.signal).then(setLoaded, () => {
+      // Aborted: the page closed.
+    });
+    return () => {
+      controller.abort();
+    };
+  }, [id]);
+
+  if (loaded === null) return <Loading what="the button" />;
+  if (
+    loaded.state === "not-found" ||
+    (loaded.state === "ok" && loaded.data.siteId !== outlet.site.id)
+  ) {
+    return (
+      <Gone
+        back={backTo(search)}
+        title={`There's no such button at ${outlet.site.displayName}`}
+      />
+    );
+  }
+  if (loaded.state !== "ok") return <ProblemWith result={loaded} />;
+  return (
+    <Editor outlet={outlet} saved={loaded.data} start={inputOf(loaded.data)} />
+  );
+}
+
+type Failed = Exclude<SendResult<unknown>, { state: "ok" }>;
+
+const NEW_BUTTON: Record<ButtonType, string> = {
+  CHECK_IN: "New sign-in button",
+  NOTIFY: "New notify-only button",
+  DELIVERY: "New delivery button",
+  SIGN_OUT: "New sign-out button",
+};
+
+// The button being edited, with a key for each question that stays with it
+// as questions move, are added and are removed.
+interface Draft {
+  input: ButtonInput;
+  keys: number[];
+}
+
+let nextKey = 0;
+const keysFor = (count: number) =>
+  Array.from({ length: count }, () => (nextKey += 1));
+
+function Editor({
+  outlet,
+  saved: first,
+  start,
+}: {
+  outlet: KioskOutlet;
+  saved: Button | null;
+  start: ButtonInput;
+}) {
+  const { site, refreshSite, saving } = outlet;
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const back = backTo(search);
+  const [saved, setSaved] = useState(first);
+  const [savedInput, setSavedInput] = useState(start);
+  const [draft, setDraft] = useState<Draft>(() => ({
+    input: start,
+    keys: keysFor(start.fields.length),
+  }));
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<Failed | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [preview, setPreview] = useState<ApiResult<KioskConfig> | null>(null);
+  const [previewVersion, setPreviewVersion] = useState(0);
+  // Set once saved or deleted, so leaving isn't asked about.
+  const leaving = useRef(false);
+
+  const input = draft.input;
+  const changed =
+    saved === null || JSON.stringify(input) !== JSON.stringify(savedInput);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      changed &&
+      !leaving.current &&
+      currentLocation.pathname !== nextLocation.pathname,
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchKioskPreview(site.id, controller.signal).then(setPreview, () => {
+      // Aborted: the page closed, or a newer one is being fetched.
+    });
+    return () => {
+      controller.abort();
+    };
+  }, [site.id, previewVersion]);
+
+  const set = (change: Partial<ButtonInput>) => {
+    setDraft((current) => ({
+      ...current,
+      input: { ...current.input, ...change },
+    }));
+  };
+  const setFields = (
+    change: (fields: ButtonFieldInput[], keys: number[]) => void,
+  ) => {
+    setDraft((current) => {
+      const fields = [...current.input.fields];
+      const keys = [...current.keys];
+      change(fields, keys);
+      return { input: { ...current.input, fields }, keys };
+    });
+  };
+
+  async function save() {
+    const missing = blanks(input);
+    const [first] = missing;
+    if (first !== undefined) {
+      setFailed({
+        state: "refused",
+        status: 400,
+        code: "bad_request",
+        message: first.message,
+        details: missing.map(({ path }) => ({ path, rule: "required" })),
+      });
+      return;
+    }
+    setBusy(true);
+    setFailed(null);
+    saving(true);
+    try {
+      const result =
+        saved === null
+          ? await createButton(site.id, input)
+          : await saveButton(saved.id, input);
+      if (result.state !== "ok") {
+        setFailed(result);
+        return;
+      }
+      refreshSite();
+      if (saved === null) {
+        leaving.current = true;
+        await navigate(
+          `/kiosk/buttons/${String(result.data.id)}${back.slice("/kiosk/buttons".length)}`,
+          { replace: true },
+        );
+        return;
+      }
+      const now = inputOf(result.data);
+      setSaved(result.data);
+      setSavedInput(now);
+      setDraft({ input: now, keys: keysFor(now.fields.length) });
+      setPreviewVersion((v) => v + 1);
+    } finally {
+      saving(false);
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (saved === null) return;
+    saving(true);
+    try {
+      const result = await deleteButton(saved.id);
+      setDeleting(false);
+      if (result.state !== "ok") {
+        setFailed(result);
+        return;
+      }
+      refreshSite();
+      leaving.current = true;
+      await navigate(back);
+    } finally {
+      saving(false);
+    }
+  }
+
+  const refusal: Refusal | null = failed?.state === "refused" ? failed : null;
+  const at = (path: string) => problemAt(refusal, path);
+  const above = problemAbove(refusal, editorPaths(input));
+  const { type } = input;
+  const adding = questionsToAdd(type, input.fields);
+
+  // The button screen with this button's tile as it's being edited: in its
+  // place if it's on the kiosk, else at the end.
+  const tile: PreviewTile = {
+    id: saved?.id ?? "new",
+    label: input.label,
+    description: input.description,
+    iconPreset: input.iconPreset,
+  };
+  const tiles =
+    preview?.state === "ok"
+      ? preview.data.buttons.some((b) => b.id === tile.id)
+        ? preview.data.buttons.map((b) => (b.id === tile.id ? tile : b))
+        : [...preview.data.buttons, tile]
+      : [];
+  const offKiosk =
+    preview?.state === "ok" &&
+    !preview.data.buttons.some((b) => b.id === tile.id);
+
+  return (
+    <div className={styles.split}>
+      <form
+        className={styles.form}
+        aria-label={saved === null ? "New button" : `Edit ${saved.label}`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <Link as={RouterLink} to={back} className={styles.back}>
+          <ChevronLeftIcon /> All buttons
+        </Link>
+        <div className={styles.editorTitle}>
+          <h3 className={styles.heading}>
+            {saved === null ? NEW_BUTTON[type] : saved.label}
+          </h3>
+          <Label variant="secondary">{BUTTON_TYPES[type]}</Label>
+          {saved !== null && !saved.isActive && <Label>Off</Label>}
+        </div>
+
+        {failed !== null && failed.state !== "refused" && (
+          <ProblemWith result={failed} />
+        )}
+        {above !== null && <Refused message={above} />}
+
+        <Field
+          label="Label on the kiosk"
+          problem={at("label")}
+          input={
+            <TextInput
+              value={input.label}
+              maxLength={BUTTON_TEXT_LIMITS.label}
+              onChange={(event) => {
+                set({ label: event.target.value });
+              }}
+              block
+            />
+          }
+        />
+        <Field
+          label="Description"
+          caption={
+            type === "SIGN_OUT"
+              ? "The line under the label. A sign-out button can go without."
+              : "The line under the label, saying when to use this button."
+          }
+          problem={at("description")}
+          input={
+            <TextInput
+              value={input.description ?? ""}
+              maxLength={BUTTON_TEXT_LIMITS.description}
+              onChange={(event) => {
+                const text = event.target.value;
+                set({
+                  description: type === "SIGN_OUT" && text === "" ? null : text,
+                });
+              }}
+              block
+            />
+          }
+        />
+        <div>
+          <MenuSelect
+            label="Icon"
+            options={ICON_CHOICES}
+            value={input.iconPreset ?? ""}
+            onChange={(icon) => {
+              set({ iconPreset: icon === "" ? null : icon });
+            }}
+          />
+          <Problem text={at("iconPreset")} />
+        </div>
+        <Field
+          label="Name in the visit log"
+          caption="Shown in the visit log and exports, never on the kiosk."
+          problem={at("internalName")}
+          input={
+            <TextInput
+              value={input.internalName}
+              maxLength={BUTTON_TEXT_LIMITS.internalName}
+              onChange={(event) => {
+                set({ internalName: event.target.value });
+              }}
+              block
+            />
+          }
+        />
+
+        {showsHostScope(input) && (
+          <div>
+            <MenuSelect
+              label="Visitors can pick"
+              options={HOST_SCOPES}
+              value={input.hostScope}
+              empty="Choose who"
+              onChange={(hostScope) => {
+                set({ hostScope });
+              }}
+            />
+            <Problem text={at("hostScope")} />
+          </div>
+        )}
+        {showsVisitLength(type) && (
+          <div>
+            <MenuSelect
+              label="Visit length"
+              options={visitLengths(input.defaultVisitMinutes)}
+              value={
+                input.defaultVisitMinutes === null
+                  ? ""
+                  : String(input.defaultVisitMinutes)
+              }
+              onChange={(minutes) => {
+                set({
+                  defaultVisitMinutes: minutes === "" ? null : Number(minutes),
+                });
+              }}
+            />
+            <p className={styles.muted}>
+              When the visitor is signed out, unless their host changes it.
+            </p>
+            <Problem text={at("defaultVisitMinutes")} />
+          </div>
+        )}
+        {showsQuestions(type) && (
+          <div>
+            <FormControl>
+              <Checkbox
+                checked={input.returningVisitors}
+                onChange={(event) => {
+                  set({ returningVisitors: event.target.checked });
+                }}
+              />
+              <FormControl.Label>
+                Recognise returning visitors
+              </FormControl.Label>
+              <FormControl.Caption>
+                Visitors give their email first; someone who has signed in
+                before has their details filled in.
+              </FormControl.Caption>
+            </FormControl>
+            <Problem text={at("returningVisitors")} />
+          </div>
+        )}
+
+        {!showsQuestions(type) ? (
+          <p className={styles.muted}>
+            A sign-out button asks nothing: visitors pick their name from who is
+            signed in.
+          </p>
+        ) : (
+          <section className={styles.questions} aria-labelledby="questions">
+            <div className={styles.editorTitle}>
+              <h4 id="questions" className={styles.subheading}>
+                Questions, in order
+              </h4>
+              <ActionMenu>
+                <ActionMenu.Button
+                  size="small"
+                  disabled={
+                    adding.length === 0 ||
+                    input.fields.length >= BUTTON_LIST_LIMITS.fields
+                  }
+                >
+                  Add question
+                </ActionMenu.Button>
+                <ActionMenu.Overlay>
+                  <ActionList>
+                    {adding.map((field) => (
+                      <ActionList.Item
+                        key={field}
+                        onSelect={() => {
+                          setFields((fields, keys) => {
+                            fields.push(newQuestion(field));
+                            keys.push(...keysFor(1));
+                          });
+                        }}
+                      >
+                        {FIELD_TYPES[field]}
+                      </ActionList.Item>
+                    ))}
+                  </ActionList>
+                </ActionMenu.Overlay>
+              </ActionMenu>
+            </div>
+            <Problem text={at("fields")} />
+            {input.fields.length === 0 ? (
+              <p className={styles.muted}>No questions yet.</p>
+            ) : (
+              <ol className={styles.questionList}>
+                {input.fields.map((field, index) => (
+                  <Question
+                    key={draft.keys[index]}
+                    field={field}
+                    index={index}
+                    count={input.fields.length}
+                    at={(part) => at(`fields[${String(index)}]${part}`)}
+                    onChange={(next) => {
+                      setFields((fields) => {
+                        fields[index] = next;
+                      });
+                    }}
+                    onMove={(by) => {
+                      setFields((fields, keys) => {
+                        const to = index + by;
+                        const [moved] = fields.splice(index, 1);
+                        const [key] = keys.splice(index, 1);
+                        if (moved !== undefined && key !== undefined) {
+                          fields.splice(to, 0, moved);
+                          keys.splice(to, 0, key);
+                        }
+                      });
+                    }}
+                    onRemove={() => {
+                      setFields((fields, keys) => {
+                        fields.splice(index, 1);
+                        keys.splice(index, 1);
+                      });
+                    }}
+                  />
+                ))}
+              </ol>
+            )}
+          </section>
+        )}
+
+        <Field
+          label="Thanks heading"
+          caption="The last screen, once they're done."
+          problem={at("thanksHeader")}
+          input={
+            <TextInput
+              value={input.thanksHeader}
+              maxLength={BUTTON_TEXT_LIMITS.thanksHeader}
+              onChange={(event) => {
+                set({ thanksHeader: event.target.value });
+              }}
+              block
+            />
+          }
+        />
+        <Field
+          label="Thanks message"
+          problem={at("thanksBody")}
+          input={
+            <Textarea
+              value={input.thanksBody}
+              maxLength={BUTTON_TEXT_LIMITS.thanksBody}
+              onChange={(event) => {
+                set({ thanksBody: event.target.value });
+              }}
+              rows={3}
+              block
+            />
+          }
+        />
+
+        <div className={styles.saveBar}>
+          <PrimerButton
+            type="submit"
+            variant="primary"
+            disabled={busy || !changed}
+          >
+            {saved === null ? "Add button" : "Save"}
+          </PrimerButton>
+          {saved !== null && (
+            <PrimerButton
+              disabled={busy || !changed}
+              onClick={() => {
+                setFailed(null);
+                setDraft({
+                  input: savedInput,
+                  keys: keysFor(savedInput.fields.length),
+                });
+              }}
+            >
+              Undo changes
+            </PrimerButton>
+          )}
+          {saved !== null && (
+            <PrimerButton
+              variant="danger"
+              className={styles.deleteButton}
+              disabled={busy}
+              onClick={() => {
+                setDeleting(true);
+              }}
+            >
+              Delete button
+            </PrimerButton>
+          )}
+        </div>
+        {refusal !== null && above === null ? (
+          <p className={styles.failed} role="alert">
+            Not saved: change what's marked above.
+          </p>
+        ) : (
+          <p className={styles.muted}>
+            Saved changes go to the iPads when you publish.
+          </p>
+        )}
+      </form>
+
+      <section className={styles.preview} aria-labelledby="preview-heading">
+        <div className={styles.previewTop}>
+          <h3 id="preview-heading" className={styles.heading}>
+            Preview
+          </h3>
+        </div>
+        {preview === null ? (
+          <Loading what="the preview" />
+        ) : preview.state !== "ok" ? (
+          <ProblemWith result={preview} />
+        ) : (
+          <KioskButtonsPreview
+            site={preview.data.site}
+            buttons={tiles}
+            selected={tile.id}
+          />
+        )}
+        <p className={styles.muted}>
+          {saved === null
+            ? "A new button goes at the end of the list. It's marked here as you write it."
+            : offKiosk
+              ? "This button is off, so visitors don't see it. It's shown at the end, marked, to see how it looks."
+              : "The button screen, with this button marked as you change it."}
+        </p>
+      </section>
+
+      {deleting && saved !== null && (
+        <Confirm
+          title={`Delete "${saved.label}"?`}
+          action="Delete button"
+          danger
+          onClose={() => {
+            setDeleting(false);
+          }}
+          onConfirm={remove}
+        >
+          It goes from this site's setup now, and from the iPads when you
+          publish. Visits made with it keep what it showed and asked.
+        </Confirm>
+      )}
+      {blocker.state === "blocked" && (
+        <Confirm
+          title="Leave without saving?"
+          action="Leave"
+          danger
+          onClose={() => {
+            blocker.reset();
+          }}
+          onConfirm={() => {
+            blocker.proceed();
+            return Promise.resolve();
+          }}
+        >
+          {saved === null
+            ? "This button hasn't been added yet."
+            : "Your changes to this button haven't been saved."}
+        </Confirm>
+      )}
+    </div>
+  );
+}
+
+// A labelled text, its caption, and its problem.
+function Field({
+  label,
+  caption,
+  problem,
+  input,
+}: {
+  label: string;
+  caption?: string;
+  problem: string | null;
+  input: ReactNode;
+}) {
+  return (
+    <FormControl>
+      <FormControl.Label>{label}</FormControl.Label>
+      {input}
+      {caption !== undefined && (
+        <FormControl.Caption>{caption}</FormControl.Caption>
+      )}
+      {problem !== null && (
+        <FormControl.Validation variant="error">
+          {problem}
+        </FormControl.Validation>
+      )}
+    </FormControl>
+  );
+}
+
+// A problem under something FormControl shows none for: a menu, a
+// checkbox, a list.
+function Problem({ text }: { text: string | null }) {
+  return text === null ? null : (
+    <p className={styles.failed} role="alert">
+      {text}
+    </p>
+  );
+}
+
+function Question({
+  field,
+  index,
+  count,
+  at,
+  onChange,
+  onMove,
+  onRemove,
+}: {
+  field: ButtonFieldInput;
+  index: number;
+  count: number;
+  at: (part: string) => string | null;
+  onChange: (field: ButtonFieldInput) => void;
+  onMove: (by: -1 | 1) => void;
+  onRemove: () => void;
+}) {
+  // The answers as typed, a line each, so a new line can be started.
+  const [answers, setAnswers] = useState((field.options ?? []).join("\n"));
+  const name = field.title === "" ? FIELD_TYPES[field.type] : field.title;
+  const set = (change: Partial<ButtonFieldInput>) => {
+    onChange({ ...field, ...change });
+  };
+  const whole = at("") ?? at(".type") ?? at(".id");
+  return (
+    <li
+      className={field.isActive ? styles.question : styles.questionOff}
+      aria-label={`Question ${String(index + 1)}: ${name}`}
+    >
+      <div className={styles.editorTitle}>
+        <span className={styles.questionType}>
+          {String(index + 1)}. {FIELD_TYPES[field.type]}
+        </span>
+        {!field.isActive && <Label variant="secondary">Not asked</Label>}
+        <div className={styles.rowButtons}>
+          <PrimerButton
+            size="small"
+            aria-label={`Move ${name} up`}
+            disabled={index === 0}
+            onClick={() => {
+              onMove(-1);
+            }}
+          >
+            <ArrowUpIcon />
+          </PrimerButton>
+          <PrimerButton
+            size="small"
+            aria-label={`Move ${name} down`}
+            disabled={index === count - 1}
+            onClick={() => {
+              onMove(1);
+            }}
+          >
+            <ArrowDownIcon />
+          </PrimerButton>
+          <PrimerButton
+            size="small"
+            aria-label={`Remove ${name}`}
+            onClick={onRemove}
+          >
+            Remove
+          </PrimerButton>
+        </div>
+      </div>
+      <Problem text={whole} />
+      <Field
+        label="Question"
+        problem={at(".title")}
+        input={
+          <TextInput
+            value={field.title}
+            maxLength={BUTTON_TEXT_LIMITS.fieldTitle}
+            onChange={(event) => {
+              set({ title: event.target.value });
+            }}
+            block
+          />
+        }
+      />
+      {TYPED.has(field.type) && (
+        <Field
+          label="Hint in the box"
+          caption="Optional: an example of what to type."
+          problem={at(".placeholder")}
+          input={
+            <TextInput
+              value={field.placeholder ?? ""}
+              maxLength={BUTTON_TEXT_LIMITS.placeholder}
+              onChange={(event) => {
+                const text = event.target.value;
+                set({ placeholder: text === "" ? null : text });
+              }}
+              block
+            />
+          }
+        />
+      )}
+      {field.type === "CHOICE" && (
+        <Field
+          label="Answers to pick from"
+          caption="One on each line."
+          problem={at(".options")}
+          input={
+            <Textarea
+              value={answers}
+              onChange={(event) => {
+                setAnswers(event.target.value);
+                set({
+                  options: event.target.value
+                    .split("\n")
+                    .map((line) => line.trim())
+                    .filter((line) => line !== ""),
+                });
+              }}
+              rows={4}
+              block
+            />
+          }
+        />
+      )}
+      <div className={styles.checks}>
+        <FormControl>
+          <Checkbox
+            checked={field.required}
+            onChange={(event) => {
+              set({ required: event.target.checked });
+            }}
+          />
+          <FormControl.Label>Visitors must answer it</FormControl.Label>
+        </FormControl>
+        <FormControl>
+          <Checkbox
+            checked={field.isActive}
+            onChange={(event) => {
+              set({ isActive: event.target.checked });
+            }}
+          />
+          <FormControl.Label>Ask it</FormControl.Label>
+          <FormControl.Caption>
+            Off keeps it here without asking it.
+          </FormControl.Caption>
+        </FormControl>
+      </div>
+      <Problem text={at(".required") ?? at(".isActive")} />
+    </li>
+  );
+}

@@ -188,7 +188,7 @@ export interface ButtonProblem {
 
 // Field types a button may ask more than once (brief 2, section 4). The
 // rest identify the visitor or the visit, so they come once.
-const REPEATABLE_FIELDS: ReadonlySet<FieldType> = new Set([
+export const REPEATABLE_FIELDS: ReadonlySet<FieldType> = new Set([
   "TEXT",
   "YES_NO",
   "CHOICE",

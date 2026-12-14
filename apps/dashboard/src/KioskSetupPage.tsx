@@ -152,8 +152,8 @@ function SiteKioskSetup({
         </PageHeader.TitleArea>
         <PageHeader.Description>
           <Text className={styles.muted}>
-            What visitors see on the iPads at {site.displayName}. Changes save
-            as you make them, and go to the iPads when you publish.
+            What visitors see on the iPads at {site.displayName}. Saved changes
+            go to the iPads when you publish.
           </Text>
         </PageHeader.Description>
         <PageHeader.Actions>

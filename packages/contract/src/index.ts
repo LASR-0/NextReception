@@ -35,6 +35,7 @@ export {
   RecipientDepartment,
   RecipientInput,
   recipientKey,
+  REPEATABLE_FIELDS,
   ReorderButtonsRequest,
   SaveButtonRequest,
 } from "./schemas/button.js";

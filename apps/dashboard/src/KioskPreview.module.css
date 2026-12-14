@@ -219,7 +219,8 @@
   list-style: none;
 }
 
-.tile {
+.tile,
+.selectedTile {
   display: flex;
   box-sizing: border-box;
   min-height: calc(196 * var(--pt));
@@ -250,4 +251,10 @@
   color: var(--fgColor-muted);
   font-size: calc(17 * var(--pt));
   line-height: 1.35;
+}
+
+/* The tile being edited, as the kiosk shows a pressed one. */
+.selectedTile {
+  border: calc(2 * var(--pt)) solid var(--borderColor-accent-emphasis);
+  background: var(--bgColor-accent-muted);
 }

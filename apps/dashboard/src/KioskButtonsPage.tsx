@@ -6,14 +6,18 @@ import {
 } from "@nextreception/contract";
 import { ArrowDownIcon, ArrowUpIcon } from "@primer/octicons-react";
 import {
+  ActionList,
+  ActionMenu,
   Banner,
   Button,
   FormControl,
   Label,
+  Link,
   Text,
   TextInput,
 } from "@primer/react";
 import { useEffect, useState } from "react";
+import { Link as RouterLink, useLocation, useNavigate } from "react-router";
 import {
   type ApiResult,
   type SendResult,
@@ -24,7 +28,7 @@ import {
   setButtonActive,
   updateSite,
 } from "./api.js";
-import { BUTTON_TYPES, moved } from "./button-view.js";
+import { ADDABLE, BUTTON_TYPES, moved } from "./button-view.js";
 import { Confirm } from "./Confirm.js";
 import { useFrame } from "./frame-context.js";
 import { ICONS } from "./icons.js";
@@ -38,7 +42,8 @@ import styles from "./KioskSetup.module.css";
 // Kiosk setup's buttons (brief 5, G1): the site's buttons in kiosk order,
 // moved up and down (D110), copied to another site, turned off and on; the
 // message above them; and the preview of the button screen. Each change
-// saves to the setup, like the home screen's.
+// saves to the setup, like the home screen's. A button's label opens it in
+// the editor, and Add button starts a new one there (G2).
 
 export function KioskButtonsPage() {
   const outlet = useKioskSetup();
@@ -60,6 +65,8 @@ function Buttons({ outlet }: { outlet: KioskOutlet }) {
   const [copying, setCopying] = useState<KioskSetupButton | null>(null);
   const [message, setMessage] = useState(site.buttonScreenText);
   const [messageProblem, setMessageProblem] = useState<string | null>(null);
+  const { search } = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -118,6 +125,20 @@ function Buttons({ outlet }: { outlet: KioskOutlet }) {
 
   const buttons = list?.state === "ok" ? list.data.buttons : null;
   const ids = buttons?.map((button) => button.id) ?? [];
+  // A site has one sign-out button at most.
+  const addable = ADDABLE.filter(
+    (type) =>
+      type !== "SIGN_OUT" ||
+      !(buttons ?? []).some((button) => button.type === "SIGN_OUT"),
+  );
+  const editorAt = (path: string, query?: Record<string, string>) => {
+    const params = new URLSearchParams(search);
+    for (const [name, value] of Object.entries(query ?? {})) {
+      params.set(name, value);
+    }
+    const rest = params.toString();
+    return `/kiosk/buttons/${path}${rest === "" ? "" : `?${rest}`}`;
+  };
 
   return (
     <div className={styles.split}>
@@ -154,6 +175,29 @@ function Buttons({ outlet }: { outlet: KioskOutlet }) {
           )}
         </FormControl>
 
+        <div className={styles.editorTitle}>
+          <h3 className={styles.heading}>Buttons</h3>
+          <ActionMenu>
+            <ActionMenu.Button size="small" disabled={buttons === null}>
+              Add button
+            </ActionMenu.Button>
+            <ActionMenu.Overlay>
+              <ActionList>
+                {addable.map((type) => (
+                  <ActionList.Item
+                    key={type}
+                    onSelect={() => {
+                      void navigate(editorAt("new", { type }));
+                    }}
+                  >
+                    {BUTTON_TYPES[type]}
+                  </ActionList.Item>
+                ))}
+              </ActionList>
+            </ActionMenu.Overlay>
+          </ActionMenu>
+        </div>
+
         {list === null ? (
           <Loading what="the buttons" />
         ) : buttons === null ? (
@@ -161,7 +205,7 @@ function Buttons({ outlet }: { outlet: KioskOutlet }) {
         ) : buttons.length === 0 ? (
           <Empty
             title="No buttons yet"
-            description="Visitors pick one of these after they tap to sign in."
+            description="Visitors pick one of these after they tap to sign in. Start one with Add button."
           />
         ) : (
           <ol
@@ -172,6 +216,7 @@ function Buttons({ outlet }: { outlet: KioskOutlet }) {
               <ButtonRow
                 key={button.id}
                 button={button}
+                editor={editorAt(String(button.id))}
                 first={index === 0}
                 last={index === buttons.length - 1}
                 busy={busy}
@@ -241,6 +286,7 @@ function Buttons({ outlet }: { outlet: KioskOutlet }) {
 
 function ButtonRow({
   button,
+  editor,
   first,
   last,
   busy,
@@ -249,6 +295,8 @@ function ButtonRow({
   onActive,
 }: {
   button: KioskSetupButton;
+  // Where it's edited.
+  editor: string;
   first: boolean;
   last: boolean;
   busy: boolean;
@@ -264,9 +312,14 @@ function ButtonRow({
         {Icon !== null && <Icon />}
       </span>
       <div className={styles.buttonText}>
-        <span id={headingId} className={styles.buttonLabel}>
+        <Link
+          as={RouterLink}
+          to={editor}
+          id={headingId}
+          className={styles.buttonLabel}
+        >
           {button.label}
-        </span>
+        </Link>
         <Text className={styles.muted}>
           {BUTTON_TYPES[button.type]}
           {button.internalName !== button.label && ` · ${button.internalName}`}

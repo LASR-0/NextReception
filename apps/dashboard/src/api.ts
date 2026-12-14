@@ -2,6 +2,7 @@ import {
   AwayStatus,
   BackupStatus,
   Button,
+  type ButtonInput,
   ButtonList,
   Device,
   DeviceList,
@@ -227,6 +228,22 @@ export const setButtonActive = (id: number, isActive: boolean) =>
     `/api/buttons/${String(id)}/${isActive ? "reactivate" : "deactivate"}`,
     Button,
   );
+
+// One button, whole, to edit.
+export const fetchButton = (id: number, signal?: AbortSignal) =>
+  getJsonOrNotFound(`/api/buttons/${String(id)}`, Button, signal);
+
+// A new button at the end of a site's list, or a button saved whole: each
+// refused with every rule it breaks.
+export const createButton = (siteId: number, button: ButtonInput) =>
+  send("POST", `/api/sites/${String(siteId)}/buttons`, Button, button);
+
+export const saveButton = (id: number, button: ButtonInput) =>
+  send("PUT", `/api/buttons/${String(id)}`, Button, button);
+
+// Visits made with it keep what it showed (data model rule 1).
+export const deleteButton = (id: number) =>
+  send("DELETE", `/api/buttons/${String(id)}`, NoContent);
 
 // A copy at the end of a site's list; the same site makes a duplicate.
 export const copyButton = (id: number, siteId: number) =>

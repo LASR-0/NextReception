@@ -129,3 +129,79 @@
   flex-wrap: wrap;
   gap: var(--base-size-4);
 }
+
+/* The button editor (G2). */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--base-size-4);
+  align-self: flex-start;
+}
+
+/* A heading with what goes beside it: labels, a menu. */
+.editorTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--base-size-8);
+}
+
+.editorTitle > :last-child:is(button, .rowButtons) {
+  margin-left: auto;
+}
+
+.subheading {
+  margin: 0;
+  font-size: var(--text-title-size-small);
+}
+
+.questions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-12);
+}
+
+.questionList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.question,
+.questionOff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-12);
+  padding: var(--base-size-16);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+}
+
+/* A question kept but not asked. */
+.questionOff {
+  border-style: dashed;
+  background: var(--bgColor-muted);
+}
+
+.questionType {
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--base-size-8) var(--base-size-24);
+}
+
+.saveBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--base-size-8);
+}
+
+.deleteButton {
+  margin-left: auto;
+}

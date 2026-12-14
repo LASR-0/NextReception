@@ -1,4 +1,4 @@
-import type { KioskButton, KioskSite } from "@nextreception/contract";
+import type { IconPreset, KioskSite } from "@nextreception/contract";
 import { ChevronLeftIcon } from "@primer/octicons-react";
 import { ICONS } from "./icons.js";
 import { layoutParts } from "./kiosk-view.js";
@@ -94,14 +94,24 @@ function Middle({ site }: { site: KioskSite }) {
   );
 }
 
+// A button's tile: a kiosk configuration's button, or one being edited.
+export interface PreviewTile {
+  id: number | "new";
+  label: string;
+  description: string | null;
+  iconPreset?: IconPreset | null;
+}
+
 // The button screen: the site's message over its buttons, three across, as
-// visitors see it after tapping to sign in.
+// visitors see it after tapping to sign in; the one being edited marked.
 export function KioskButtonsPreview({
   site,
   buttons,
+  selected,
 }: {
   site: KioskSite;
-  buttons: readonly KioskButton[];
+  buttons: readonly PreviewTile[];
+  selected?: PreviewTile["id"];
 }) {
   const mode = site.themeMode === "DARK" ? "dark" : "light";
   return (
@@ -127,9 +137,17 @@ export function KioskButtonsPreview({
         <ul className={styles.tiles}>
           {buttons.map((button) => {
             const Icon =
-              button.iconPreset === undefined ? null : ICONS[button.iconPreset];
+              button.iconPreset === undefined || button.iconPreset === null
+                ? null
+                : ICONS[button.iconPreset];
             return (
-              <li key={button.id} className={styles.tile}>
+              <li
+                key={button.id}
+                className={
+                  button.id === selected ? styles.selectedTile : styles.tile
+                }
+                aria-current={button.id === selected ? "true" : undefined}
+              >
                 {Icon !== null && <Icon className={styles.tileIcon} />}
                 <span className={styles.tileLabel}>{button.label}</span>
                 {button.description !== null && button.description !== "" && (
