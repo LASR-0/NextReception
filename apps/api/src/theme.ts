@@ -83,7 +83,8 @@ const declarations = (colours: ThemeFile["light"], indent: string) =>
 // The stylesheet. Its selectors are Primer's own for the light and dark
 // themes (index.html picks them, following the person's system setting),
 // each with "html" added, so the theme wins over Primer's colours whichever
-// stylesheet loads last.
+// stylesheet loads last. An element inside the page set to light or dark
+// (the kiosk's preview, in the site's theme) gets the theme's colours too.
 export function themeCss(file: ThemeFile): string {
   const light = declarations(file.light, "  ");
   const dark = declarations(file.dark, "  ");
@@ -91,10 +92,12 @@ export function themeCss(file: ThemeFile): string {
   return [
     "/* The organisation's theme (ORGANISATION_THEME_FILE), over Primer's colours. */",
     'html[data-color-mode="light"][data-light-theme="light"],',
-    'html[data-color-mode="auto"][data-light-theme="light"] {',
+    'html[data-color-mode="auto"][data-light-theme="light"],',
+    'html [data-color-mode="light"][data-light-theme="light"] {',
     light,
     "}",
-    'html[data-color-mode="dark"][data-dark-theme="dark"] {',
+    'html[data-color-mode="dark"][data-dark-theme="dark"],',
+    'html [data-color-mode="dark"][data-dark-theme="dark"] {',
     dark,
     "}",
     "@media (prefers-color-scheme: dark) {",
