@@ -18,8 +18,10 @@ import { ConfigError } from "./config.js";
 //   }
 //
 // The colours a theme may change: the accent and the primary button, and
-// nothing else (the design system). Each is one of Primer's CSS variables,
-// so the theme changes variables and restyles no component.
+// nothing else (the design system), the button pressed and disabled
+// included so it never shows Primer's green (Luke, 14 Dec). Each is one of
+// Primer's CSS variables, so the theme changes variables and restyles no
+// component; the disabled button's border follows its background.
 export const THEME_COLOURS = [
   "fgColor-accent",
   "bgColor-accent-emphasis",
@@ -27,6 +29,8 @@ export const THEME_COLOURS = [
   "borderColor-accent-emphasis",
   "button-primary-bgColor-rest",
   "button-primary-bgColor-hover",
+  "button-primary-bgColor-active",
+  "button-primary-bgColor-disabled",
 ] as const;
 
 export interface Theme {
