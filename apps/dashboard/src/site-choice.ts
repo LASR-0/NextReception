@@ -14,6 +14,15 @@ export function startingSite(
   return find(remembered) ?? find(own) ?? sites[0] ?? null;
 }
 
+// The site a page's address names (?site=3), if it's one of theirs.
+export function addressedSite(
+  sites: readonly SiteChoice[],
+  search: URLSearchParams,
+): SiteChoice | null {
+  const id = Number(search.get("site"));
+  return sites.find((site) => site.id === id) ?? null;
+}
+
 const KEY = "nextreception.site";
 
 // The site last chosen in this browser. A browser that won't keep it

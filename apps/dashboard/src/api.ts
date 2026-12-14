@@ -5,6 +5,7 @@ import {
   HrtSyncStatus,
   Me,
   Organisation,
+  VisitList,
 } from "@nextreception/contract";
 
 // The dashboard's calls to the API, all same-origin under /api. Each answer
@@ -58,6 +59,17 @@ export const fetchMe = (signal?: AbortSignal) => getJson("/api/me", Me, signal);
 
 export const fetchOrganisation = (signal?: AbortSignal) =>
   getJson("/api/organisation", Organisation, signal);
+
+// A site's visits on a day (YYYY-MM-DD in its zone), or today there.
+export function fetchVisits(
+  siteId: number,
+  date: string | null,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams({ siteId: String(siteId) });
+  if (date !== null) query.set("date", date);
+  return getJson(`/api/visits?${query.toString()}`, VisitList, signal);
+}
 
 export const fetchHrtSync = (signal?: AbortSignal) =>
   getJson("/api/hrt-sync", HrtSyncStatus, signal);

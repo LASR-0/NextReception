@@ -10,11 +10,21 @@ import {
   Text,
 } from "@primer/react";
 import { useEffect, useState } from "react";
-import { Link as RouterLink, Outlet, useMatch } from "react-router";
+import {
+  Link as RouterLink,
+  Outlet,
+  useMatch,
+  useSearchParams,
+} from "react-router";
 import { type ApiResult, fetchMe, fetchOrganisation } from "./api.js";
 import type { FrameContext } from "./frame-context.js";
 import styles from "./Frame.module.css";
-import { rememberSite, rememberedSite, startingSite } from "./site-choice.js";
+import {
+  addressedSite,
+  rememberSite,
+  rememberedSite,
+  startingSite,
+} from "./site-choice.js";
 import { ProblemWith } from "./states.js";
 
 // The dashboard's frame (brief 5, A): the header (the organisation's logo
@@ -32,6 +42,7 @@ interface MenuEntry {
   forAdmins: boolean;
 }
 const MENU: readonly MenuEntry[] = [
+  { to: "/visits", label: "Visits", forAdmins: false },
   { to: "/people", label: "People", forAdmins: true },
 ];
 
@@ -39,6 +50,7 @@ export function Frame() {
   const [me, setMe] = useState<ApiResult<Me> | "loading">("loading");
   const [organisation, setOrganisation] = useState<Organisation | null>(null);
   const [chosenSite, setChosenSite] = useState(rememberedSite);
+  const [search, setSearch] = useSearchParams();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -63,13 +75,33 @@ export function Frame() {
   }, [organisation]);
 
   const signedIn = me !== "loading" && me.state === "ok" ? me.data : null;
+  // A page whose address names its site (?site=3, so a link to it opens
+  // the same site) shows that one; any other, the picker's.
+  const addressed =
+    signedIn === null ? null : addressedSite(signedIn.sites, search);
   const site =
     signedIn === null
       ? null
-      : startingSite(signedIn.sites, chosenSite, signedIn.siteId);
+      : (addressed ??
+        startingSite(signedIn.sites, chosenSite, signedIn.siteId));
+  // A site opened from a link becomes the picker's choice.
+  const addressedId = addressed?.id ?? null;
+  useEffect(() => {
+    if (addressedId !== null) {
+      rememberSite(addressedId);
+      setChosenSite(addressedId);
+    }
+  }, [addressedId]);
   const chooseSite = (id: number) => {
     rememberSite(id);
     setChosenSite(id);
+    if (search.has("site")) {
+      setSearch((current) => {
+        const next = new URLSearchParams(current);
+        next.set("site", String(id));
+        return next;
+      });
+    }
   };
   const menu =
     signedIn === null

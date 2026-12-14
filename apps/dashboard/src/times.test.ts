@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
   dayIn,
+  formatDate,
   formatDay,
   formatMoment,
   formatTime,
+  zoneCity,
   zoneName,
 } from "./times.js";
 
@@ -41,5 +43,15 @@ describe("times in a site's zone", () => {
     expect(zoneName("Australia/Sydney", MONDAY)).toBe("AEDT");
     expect(zoneName("Australia/Sydney", "2026-07-01T00:00:00Z")).toBe("AEST");
     expect(zoneName("Australia/Perth", MONDAY)).toBe("AWST");
+  });
+
+  test("write out a day for a header, whatever the browser's zone", () => {
+    expect(formatDate("2026-12-14")).toBe("Monday 14 December 2026");
+  });
+
+  test("name the place a zone is named after", () => {
+    expect(zoneCity("Australia/Perth")).toBe("Perth");
+    expect(zoneCity("Australia/Broken_Hill")).toBe("Broken Hill");
+    expect(zoneCity("UTC")).toBe("UTC");
   });
 });

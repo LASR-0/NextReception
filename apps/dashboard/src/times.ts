@@ -47,3 +47,22 @@ export function dayIn(timeZone: string, at: string | Date): string {
     parts.find((p) => p.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
+
+// A calendar day as YYYY-MM-DD, written out for a page's header, e.g.
+// "Monday 14 December 2026". It's a day, not a moment, so no zone applies.
+export function formatDate(date: string): string {
+  return new Intl.DateTimeFormat("en-AU", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  })
+    .format(new Date(`${date}T12:00:00Z`))
+    .replace(",", "");
+}
+
+// The place a zone is named after, for "times in Perth time":
+// "Australia/Broken_Hill" is "Broken Hill".
+export const zoneCity = (timeZone: string): string =>
+  (timeZone.split("/").at(-1) ?? timeZone).replaceAll("_", " ");

@@ -49,32 +49,37 @@ const currentInMenu = () =>
     .getAllByRole("link")
     .filter((link) => link.getAttribute("aria-current") === "page")
     .map((link) => link.textContent);
+const menuLinks = () =>
+  within(screen.getByRole("navigation", { name: "Menu" }))
+    .getAllByRole("link")
+    .map((link) => link.textContent);
 const header = () => screen.getByRole("banner");
 const sitePicker = () =>
   within(header()).getByRole<HTMLSelectElement>("combobox", { name: "Site" });
 
 // The pages
 
-test("for an admin, the start opens People, marked in the menu", async () => {
+test("the start opens Visits, marked in the menu, with People for admins", async () => {
   signedInAs(admin);
   renderAt("/");
 
   await waitFor(() => {
-    expect(window.location.pathname).toBe("/people");
+    expect(window.location.pathname).toBe("/visits");
   });
-  expect(await screen.findByRole("heading", { name: "People" })).toBeDefined();
-  expect(currentInMenu()).toEqual(["People"]);
+  expect(await screen.findByRole("heading", { name: "Visits" })).toBeDefined();
+  expect(currentInMenu()).toEqual(["Visits"]);
+  expect(menuLinks()).toEqual(["Visits", "People"]);
 });
 
-test("for anyone else, the start opens You, and People isn't in the menu", async () => {
+test("for anyone else, the start opens Visits too, and People isn't in the menu", async () => {
   signedInAs(staff);
   renderAt("/");
 
   await waitFor(() => {
-    expect(window.location.pathname).toBe("/you");
+    expect(window.location.pathname).toBe("/visits");
   });
-  expect(await screen.findByRole("heading", { name: "You" })).toBeDefined();
-  expect(screen.queryByRole("link", { name: "People" })).toBeNull();
+  expect(await screen.findByRole("heading", { name: "Visits" })).toBeDefined();
+  expect(menuLinks()).toEqual(["Visits"]);
 });
 
 test("who is signed in, in the header, opens the You page", async () => {
@@ -127,12 +132,13 @@ test("an admins' page opened by anyone else says so, and shows nothing else", as
   ).toBeDefined();
   expect(screen.queryByRole("heading", { name: "People" })).toBeNull();
   expect(asked).not.toContain("/api/hrt-sync");
-  expect(menu()).toBeNull();
+  expect(menuLinks()).toEqual(["Visits"]);
+  expect(currentInMenu()).toEqual([]);
 });
 
 test("an address with no page says so, with a way back to the start", async () => {
   signedInAs(admin);
-  renderAt("/visits/no-such-thing");
+  renderAt("/no-such-page");
 
   expect(
     await screen.findByRole("heading", { name: "There's no page here" }),
@@ -142,7 +148,7 @@ test("an address with no page says so, with a way back to the start", async () =
   const user = userEvent.setup();
   await user.click(screen.getByRole("link", { name: "Go to the start" }));
   await waitFor(() => {
-    expect(window.location.pathname).toBe("/people");
+    expect(window.location.pathname).toBe("/visits");
   });
 });
 

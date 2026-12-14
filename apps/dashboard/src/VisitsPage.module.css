@@ -1,0 +1,65 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-24);
+}
+
+.muted {
+  color: var(--fgColor-muted);
+}
+
+/* The day's counts: four boxes in a row, wrapping on a narrow screen. */
+.counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--base-size-16);
+  margin: 0;
+}
+
+.count {
+  padding: var(--base-size-16);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background-color: var(--bgColor-default);
+}
+
+.count dt {
+  font-size: var(--text-body-size-small);
+}
+
+.count dd {
+  margin: var(--base-size-4) 0 0;
+  font-size: var(--text-title-size-medium);
+  font-weight: var(--base-text-weight-semibold);
+}
+
+/* The filters: in a row, the search taking what's left. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--base-size-16);
+}
+
+.search {
+  flex: 1 1 16rem;
+}
+
+.visitor {
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-8);
+}
+
+/* Keeps the names in line when a visit has no photo. */
+.noPhoto {
+  flex: none;
+  width: var(--base-size-32);
+  height: var(--base-size-32);
+}
+
+/* The visitor's cell is the row's header, which Primer sets in bold: the
+   company under the name is secondary. */
+.visitor .muted {
+  font-weight: var(--base-text-weight-normal);
+}

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { startingSite } from "./site-choice.js";
+import { addressedSite, startingSite } from "./site-choice.js";
 
 const north = {
   id: 2,
@@ -32,4 +32,14 @@ test("else at the first site by name", () => {
 
 test("is none when there are no sites", () => {
   expect(startingSite([], 1, 1)).toBeNull();
+});
+
+test("an address names one of their sites by its id", () => {
+  const named = (query: string) =>
+    addressedSite(sites, new URLSearchParams(query));
+  expect(named("site=1")).toBe(south);
+  expect(named("date=2026-12-14&site=2")).toBe(north);
+  for (const query of ["", "site=", "site=99", "site=x", "site=0"]) {
+    expect(named(query)).toBeNull();
+  }
 });

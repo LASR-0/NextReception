@@ -6,6 +6,7 @@ import { Frame } from "./Frame.js";
 import { NotAllowed } from "./NotAllowed.js";
 import { NotFound } from "./NotFound.js";
 import { PeoplePage } from "./PeoplePage.js";
+import { VisitsPage } from "./VisitsPage.js";
 import { YouPage } from "./YouPage.js";
 
 // Every page's address (D106). The frame holds them all; an address with no
@@ -17,6 +18,7 @@ export const routes: RouteObject[] = [
     element: <Frame />,
     children: [
       { index: true, element: <Start /> },
+      { path: "visits", element: <VisitsPage /> },
       {
         path: "people",
         element: (
@@ -31,19 +33,12 @@ export const routes: RouteObject[] = [
   },
 ];
 
-// The start goes to the first page someone can use: People for admins and
-// You for anyone else, until the Visits page (brief 5, C1) is everyone's.
-// Brief 1's dashboard lived at the start, its pages at #people and
-// #account: a bookmark to one opens its page.
+// The start is the Visits page, which everyone can use (D112). Brief 1's
+// dashboard lived at the start, its pages at #people and #account: a
+// bookmark to one opens its page.
 function Start() {
   const { hash } = useLocation();
-  const { me } = useFrame();
-  return (
-    <Navigate
-      to={addressForHash(hash) ?? (me.isAdmin ? "/people" : "/you")}
-      replace
-    />
-  );
+  return <Navigate to={addressForHash(hash) ?? "/visits"} replace />;
 }
 
 function AdminsOnly({ children }: { children: ReactNode }) {

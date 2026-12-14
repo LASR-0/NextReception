@@ -15,8 +15,9 @@ export interface FakeAnswer {
 
 export const ok = (body: unknown): FakeAnswer => ({ status: 200, body });
 
-// Replaces fetch with a fake API that answers each path from `answers`, and
-// anything else with a 404. Returns the paths asked for, in order.
+// Replaces fetch with a fake API that answers each path from `answers`, by
+// its path and query if listed so, else by its path alone; anything else
+// with a 404. Returns the paths asked for, with their queries, in order.
 export function fakeApi(answers: Record<string, FakeAnswer>): string[] {
   const asked: string[] = [];
   vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
@@ -24,8 +25,9 @@ export function fakeApi(answers: Record<string, FakeAnswer>): string[] {
       input instanceof Request ? input.url : input.toString(),
       window.location.href,
     );
-    asked.push(url.pathname);
-    const answer = answers[url.pathname] ?? { status: 404 };
+    const asking = url.pathname + url.search;
+    asked.push(asking);
+    const answer = answers[asking] ?? answers[url.pathname] ?? { status: 404 };
     return Promise.resolve(
       new Response(
         answer.body === undefined ? null : JSON.stringify(answer.body),
