@@ -1,4 +1,28 @@
-/* The last sync's summary: secondary text under the page header. */
-.summary {
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-24);
+}
+
+.muted {
   color: var(--fgColor-muted);
+}
+
+/* The filters: in a row, the search taking what's left. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--base-size-16);
+}
+
+.search {
+  flex: 1 1 16rem;
+}
+
+/* The name's cell is the row's header, which Primer sets in bold: the
+   email under the name is secondary. */
+.name .muted {
+  font-weight: var(--base-text-weight-normal);
+  overflow-wrap: anywhere;
 }

@@ -62,6 +62,19 @@ export function formatDate(date: string): string {
     .replace(",", "");
 }
 
+// A calendar day as YYYY-MM-DD, short, for a status or a note, e.g.
+// "Fri 18 Dec".
+export function formatShortDate(date: string): string {
+  return new Intl.DateTimeFormat("en-AU", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  })
+    .format(new Date(`${date}T12:00:00Z`))
+    .replace(",", "");
+}
+
 // The place a zone is named after, for "times in Perth time":
 // "Australia/Broken_Hill" is "Broken Hill".
 export const zoneCity = (timeZone: string): string =>

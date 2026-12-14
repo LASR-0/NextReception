@@ -28,7 +28,7 @@ export const routes: RouteObject[] = [
         path: "people",
         element: (
           <AdminsOnly>
-            <PeoplePage isAdmin />
+            <PeoplePage />
           </AdminsOnly>
         ),
       },

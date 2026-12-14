@@ -5,6 +5,7 @@ import {
   HrtSyncStatus,
   Me,
   Organisation,
+  SitePeople,
   VisitClaim,
   VisitDetail,
   VisitList,
@@ -104,6 +105,10 @@ export const signOutVisit = (id: number) =>
 // When the visitor will leave: a time of day today in the site's zone.
 export const setVisitWindow = (id: number, until: string) =>
   send("PATCH", `/api/visits/${String(id)}/window`, VisitDetail, { until });
+
+// A site's people, for the People page (admins).
+export const fetchSitePeople = (siteId: number, signal?: AbortSignal) =>
+  getJson(`/api/sites/${String(siteId)}/people`, SitePeople, signal);
 
 export const fetchHrtSync = (signal?: AbortSignal) =>
   getJson("/api/hrt-sync", HrtSyncStatus, signal);

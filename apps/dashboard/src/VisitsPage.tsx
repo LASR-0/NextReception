@@ -28,6 +28,7 @@ import { DatePicker } from "./DatePicker.js";
 import { useFrame } from "./frame-context.js";
 import { POLL_MS, useLiveVisits } from "./live-visits.js";
 import { MenuSelect } from "./MenuSelect.js";
+import { useSiteInAddress } from "./site-address.js";
 import { type VisitsOutlet, visitLinkId } from "./VisitPanel.js";
 import { Empty, Loading, ProblemWith, SignedOut } from "./states.js";
 import {
@@ -145,19 +146,7 @@ function SiteVisits({ site, version }: { site: SiteChoice; version: number }) {
   const date = asked !== null && isDate(asked) && asked < today ? asked : today;
 
   // The address always names the site shown.
-  const named = search.get("site");
-  useEffect(() => {
-    if (named !== String(site.id)) {
-      setSearch(
-        (current) => {
-          const next = new URLSearchParams(current);
-          next.set("site", String(site.id));
-          return next;
-        },
-        { replace: true },
-      );
-    }
-  }, [named, site.id, setSearch]);
+  useSiteInAddress(site.id);
 
   const showDay = (day: string) => {
     setSearch((current) => {

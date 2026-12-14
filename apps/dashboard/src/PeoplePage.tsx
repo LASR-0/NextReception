@@ -1,16 +1,64 @@
-import type { HrtSyncStatus } from "@nextreception/contract";
-import { Banner, Button, PageHeader, Spinner, Text } from "@primer/react";
-import { useEffect, useState } from "react";
-import { type ApiResult, fetchHrtSync, startHrtSync } from "./api.js";
-import styles from "./PeoplePage.module.css";
+import type {
+  HrtSyncStatus,
+  SiteChoice,
+  SitePeople,
+  SitePerson,
+} from "@nextreception/contract";
+import { SearchIcon } from "@primer/octicons-react";
+import {
+  Banner,
+  Button,
+  FormControl,
+  Label,
+  PageHeader,
+  Text,
+  TextInput,
+} from "@primer/react";
+import { DataTable, Table } from "@primer/react/experimental";
+import { useEffect, useRef, useState } from "react";
+import {
+  type ApiResult,
+  fetchHrtSync,
+  fetchSitePeople,
+  startHrtSync,
+} from "./api.js";
+import { useFrame } from "./frame-context.js";
+import { MenuSelect } from "./MenuSelect.js";
+import {
+  NO_PEOPLE_FILTERS,
+  PEOPLE_SHOWING,
+  type PeopleFilters,
+  comingAway,
+  departmentsOf,
+  filterPeople,
+  statusOf,
+} from "./people-view.js";
+import { useSiteInAddress } from "./site-address.js";
+import { Empty, Loading, ProblemWith } from "./states.js";
 import { formatWhen, lastSyncLine, startedBy } from "./sync-text.js";
+import styles from "./PeoplePage.module.css";
 
-// The People page. For now it holds the HRT sync: when it last ran, how it
-// went, and "Sync now" for admins. The people themselves (status, email,
-// backup) come in a later brief.
+// The People page (brief 5, D2), for admins (D112): a site's people as HRT
+// syncs them, with their email, whether they can be told now, and their
+// backup; and the HRT sync, with "Sync now". The address names the site
+// (/people?site=3). The table is filtered in the browser: a site has tens
+// of people, not thousands (lead 7).
 
 // How often to check on a running sync.
 const POLL_MS = 2000;
+
+export function PeoplePage() {
+  const { site } = useFrame();
+  if (site === null) {
+    return (
+      <Empty
+        title="No sites yet"
+        description="People show here once an admin has set up a site, from its location in HRT."
+      />
+    );
+  }
+  return <SitePeoplePage site={site} />;
+}
 
 interface Notice {
   variant: "info" | "warning" | "critical";
@@ -18,16 +66,18 @@ interface Notice {
   description?: string;
 }
 
-export function PeoplePage({ isAdmin }: { isAdmin: boolean }) {
-  const [status, setStatus] = useState<ApiResult<HrtSyncStatus> | "loading">(
-    "loading",
-  );
+function SitePeoplePage({ site }: { site: SiteChoice }) {
+  useSiteInAddress(site.id);
+  const [sync, setSync] = useState<ApiResult<HrtSyncStatus> | null>(null);
   const [pressing, setPressing] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [filters, setFilters] = useState<PeopleFilters>(NO_PEOPLE_FILTERS);
+  // Bumped to list the people again.
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchHrtSync(controller.signal).then(setStatus, () => {
+    fetchHrtSync(controller.signal).then(setSync, () => {
       // Aborted because the page closed: nothing to show.
     });
     return () => {
@@ -35,38 +85,63 @@ export function PeoplePage({ isAdmin }: { isAdmin: boolean }) {
     };
   }, []);
 
-  // While a sync runs, check on it until it finishes.
-  const running =
-    status !== "loading" && status.state === "ok" && status.data.running;
+  // While a sync runs, check on it until it finishes; then list the
+  // people again, as it may have changed them.
+  const running = sync?.state === "ok" && sync.data.running;
+  const wasRunning = useRef(false);
   useEffect(() => {
+    if (wasRunning.current && !running) setVersion((v) => v + 1);
+    wasRunning.current = running;
     if (!running) return;
     const timer = setInterval(() => {
-      void fetchHrtSync().then(setStatus);
+      void fetchHrtSync().then(setSync);
     }, POLL_MS);
     return () => {
       clearInterval(timer);
     };
   }, [running]);
 
+  // The site's people; another site's while it loads.
+  const [loaded, setLoaded] = useState<{
+    siteId: number;
+    result: ApiResult<SitePeople>;
+  } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchSitePeople(site.id, controller.signal).then(
+      (result) => {
+        setLoaded({ siteId: site.id, result });
+      },
+      () => {
+        // Aborted: the site changed, or the page closed.
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [site.id, version]);
+  const result = loaded?.siteId === site.id ? loaded.result : null;
+  const people = result?.state === "ok" ? result.data : null;
+
   async function syncNow() {
     setPressing(true);
     setNotice(null);
-    const result = await startHrtSync();
+    const started = await startHrtSync();
     setPressing(false);
-    switch (result.state) {
+    switch (started.state) {
       case "ok":
       case "signed-out":
-        setStatus(result);
+        setSync(started);
         return;
       case "already-running":
         setNotice({ variant: "info", title: "A sync is already running" });
-        setStatus(await fetchHrtSync());
+        setSync(await fetchHrtSync());
         return;
       case "refused":
         setNotice({
           variant: "warning",
           title: "Couldn't start the sync",
-          description: result.message,
+          description: started.message,
         });
         return;
       case "unavailable":
@@ -79,30 +154,39 @@ export function PeoplePage({ isAdmin }: { isAdmin: boolean }) {
     }
   }
 
+  const active = people?.people.filter((p) => p.isActive).length ?? null;
+  const description = [
+    sync?.state === "ok" ? lastSyncLine(sync.data).replace(/\.$/, "") : null,
+    active === null
+      ? null
+      : `${String(active)} active ${active === 1 ? "person" : "people"} at ${site.displayName}`,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+
   return (
-    <>
+    <div className={styles.page}>
       <PageHeader>
         <PageHeader.TitleArea>
           <PageHeader.Title as="h2">People</PageHeader.Title>
         </PageHeader.TitleArea>
-        {status !== "loading" && status.state === "ok" && (
+        {description !== "" && (
           <PageHeader.Description>
-            <Text>{lastSyncLine(status.data)}</Text>
+            <Text className={styles.muted}>{description}</Text>
           </PageHeader.Description>
         )}
-        {isAdmin && (
-          <PageHeader.Actions>
-            <Button
-              variant="primary"
-              loading={pressing || running}
-              loadingAnnouncement="Syncing from HRT"
-              onClick={() => void syncNow()}
-            >
-              Sync now
-            </Button>
-          </PageHeader.Actions>
-        )}
+        <PageHeader.Actions>
+          <Button
+            variant="primary"
+            loading={pressing || running}
+            loadingAnnouncement="Syncing from HRT"
+            onClick={() => void syncNow()}
+          >
+            Sync now
+          </Button>
+        </PageHeader.Actions>
       </PageHeader>
+
       {notice && (
         <Banner
           variant={notice.variant}
@@ -113,53 +197,160 @@ export function PeoplePage({ isAdmin }: { isAdmin: boolean }) {
           }}
         />
       )}
-      <SyncDetails status={status} />
-    </>
+      {sync !== null && <SyncProblem sync={sync} />}
+
+      <div className={styles.filters}>
+        <MenuSelect
+          label="Status"
+          options={PEOPLE_SHOWING}
+          value={filters.showing}
+          onChange={(showing) => {
+            setFilters({ ...filters, showing });
+          }}
+        />
+        <MenuSelect
+          label="Department"
+          options={[
+            { value: "", label: "All departments" },
+            ...departmentsOf(people?.people ?? []).map((name) => ({
+              value: name,
+              label: name,
+            })),
+          ]}
+          value={filters.department ?? ""}
+          onChange={(department) => {
+            setFilters({
+              ...filters,
+              department: department === "" ? null : department,
+            });
+          }}
+        />
+        <FormControl className={styles.search}>
+          <FormControl.Label>Search</FormControl.Label>
+          <TextInput
+            type="search"
+            leadingVisual={SearchIcon}
+            placeholder="Name or email"
+            value={filters.search}
+            onChange={(event) => {
+              setFilters({ ...filters, search: event.target.value });
+            }}
+            block
+          />
+        </FormControl>
+      </div>
+
+      {result === null ? (
+        <Loading what="people" />
+      ) : people === null ? (
+        <ProblemWith result={result} />
+      ) : (
+        <PeopleTable people={people} filters={filters} site={site} />
+      )}
+    </div>
   );
 }
 
-function SyncDetails({
-  status,
+// The sync's own trouble: a last run that failed. A sync that went well is
+// in the line under the title.
+function SyncProblem({ sync }: { sync: ApiResult<HrtSyncStatus> }) {
+  if (sync.state !== "ok") return null;
+  const { lastRun, running } = sync.data;
+  if (lastRun === null || running || lastRun.succeeded) return null;
+  return (
+    <Banner
+      variant="critical"
+      title="The last HRT sync failed"
+      description={`${lastRun.summary} ${formatWhen(lastRun.at)}, started by ${startedBy(lastRun.by)}.`}
+    />
+  );
+}
+
+function PeopleTable({
+  people,
+  filters,
+  site,
 }: {
-  status: ApiResult<HrtSyncStatus> | "loading";
+  people: SitePeople;
+  filters: PeopleFilters;
+  site: SiteChoice;
 }) {
-  if (status === "loading") {
-    return <Spinner size="medium" srText="Checking the HRT sync" />;
+  if (people.people.length === 0) {
+    return (
+      <Empty
+        title="No one at this site"
+        description={`HRT lists nobody at ${site.displayName}'s location. People show here after a sync.`}
+      />
+    );
   }
-  switch (status.state) {
-    case "signed-out":
-      return (
-        <Banner
-          variant="warning"
-          title="You're signed out"
-          description="Your sign-in has ended. Reload the page to sign in again."
-        />
-      );
-    case "unavailable":
-      return (
-        <Banner
-          variant="critical"
-          title="We couldn't reach the server"
-          description="Check your connection, then reload the page. If it keeps happening, tell an admin."
-        />
-      );
-    case "ok": {
-      const { lastRun, running } = status.data;
-      if (lastRun === null || running) return null;
-      const when = `${formatWhen(lastRun.at)}, started by ${startedBy(lastRun.by)}.`;
-      return lastRun.succeeded ? (
-        <p>
-          <Text size="small" className={styles.summary}>
-            {lastRun.summary} {when}
-          </Text>
-        </p>
-      ) : (
-        <Banner
-          variant="critical"
-          title="The last HRT sync failed"
-          description={`${lastRun.summary} ${when}`}
-        />
-      );
-    }
+  const shown = filterPeople(people.people, filters);
+  if (shown.length === 0) {
+    return (
+      <Empty
+        title="No one matches"
+        description="Try another filter, or clear the search."
+      />
+    );
   }
+  return (
+    <Table.Container>
+      <Table.Title as="h3" id="people-shown">
+        {shown.length === 1 ? "1 person" : `${String(shown.length)} people`}
+      </Table.Title>
+      <DataTable
+        aria-labelledby="people-shown"
+        data={shown}
+        columns={[
+          {
+            id: "name",
+            header: "Name",
+            rowHeader: true,
+            width: "growCollapse",
+            renderCell: (person) => <Name person={person} />,
+          },
+          {
+            header: "Department",
+            field: "departmentName",
+            width: "growCollapse",
+          },
+          {
+            id: "status",
+            header: "Status",
+            width: "auto",
+            renderCell: (person) => (
+              <Status person={person} today={people.today} />
+            ),
+          },
+          {
+            id: "backup",
+            header: "Backup",
+            width: "growCollapse",
+            renderCell: (person) =>
+              person.backupName ?? <Text className={styles.muted}>None</Text>,
+          },
+        ]}
+      />
+    </Table.Container>
+  );
+}
+
+// The name, and the address emails go to under it.
+function Name({ person }: { person: SitePerson }) {
+  return (
+    <div className={styles.name}>
+      <div>{person.name}</div>
+      <div className={styles.muted}>{person.email}</div>
+    </div>
+  );
+}
+
+function Status({ person, today }: { person: SitePerson; today: string }) {
+  const status = statusOf(person);
+  const coming = comingAway(person, today);
+  return (
+    <div>
+      <Label variant={status.variant}>{status.label}</Label>
+      {coming !== null && <div className={styles.muted}>{coming}</div>}
+    </div>
+  );
 }
