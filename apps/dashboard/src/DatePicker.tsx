@@ -10,8 +10,9 @@ import { dayIn, formatDay } from "./times.js";
 // A day, picked from a calendar (brief 5, C4; Luke, 14 Dec):
 // react-day-picker in Primer's AnchoredOverlay, in Primer's colours, in
 // place of the browser's own date field. Days are the site's (its zone),
-// weeks start on Monday, and no day after `max` can be picked. Values are
-// YYYY-MM-DD, as the Visits page's address and the API have them.
+// weeks start on Monday, and no day before `min` or after `max` can be
+// picked; a Today button picks `today`. Values are YYYY-MM-DD, as the
+// pages' addresses and the API have them.
 
 // Noon on a day in a zone, so the calendar shows that day whatever the
 // browser's own zone.
@@ -23,13 +24,18 @@ const noonOn = (day: string, timeZone: string) => {
 export function DatePicker({
   label,
   value,
+  min,
   max,
+  today,
   timeZone,
   onChange,
 }: {
   label: string;
   value: string;
+  min?: string;
   max: string;
+  // Today in the zone, which the Today button picks.
+  today: string;
   timeZone: string;
   onChange: (day: string) => void;
 }) {
@@ -38,6 +44,7 @@ export function DatePicker({
   const buttonId = useId();
   const selected = noonOn(value, timeZone);
   const last = noonOn(max, timeZone);
+  const first = min === undefined ? undefined : noonOn(min, timeZone);
   const pick = (day: string) => {
     setOpen(false);
     onChange(day);
@@ -78,18 +85,23 @@ export function DatePicker({
             weekStartsOn={1}
             selected={selected}
             defaultMonth={selected}
+            startMonth={first}
             endMonth={last}
-            disabled={{ after: last }}
+            disabled={
+              first === undefined
+                ? { after: last }
+                : [{ before: first }, { after: last }]
+            }
             autoFocus
             onSelect={(day) => {
               pick(dayIn(timeZone, day));
             }}
           />
-          {value !== max && (
+          {value !== today && (
             <Button
               size="small"
               onClick={() => {
-                pick(max);
+                pick(today);
               }}
             >
               Today

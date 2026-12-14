@@ -75,6 +75,14 @@ export function formatShortDate(date: string): string {
     .replace(",", "");
 }
 
+// A calendar day as YYYY-MM-DD, some days on (or back, for a negative
+// number).
+export function addDays(date: string, days: number): string {
+  const at = new Date(`${date}T12:00:00Z`);
+  at.setUTCDate(at.getUTCDate() + days);
+  return at.toISOString().slice(0, 10);
+}
+
 // The place a zone is named after, for "times in Perth time":
 // "Australia/Broken_Hill" is "Broken Hill".
 export const zoneCity = (timeZone: string): string =>

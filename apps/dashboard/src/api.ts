@@ -1,10 +1,15 @@
 import {
+  AwayStatus,
+  BackupStatus,
+  EmailChain,
   type ErrorCode,
   type ErrorDetail,
   ErrorResponse,
   HrtSyncStatus,
   Me,
   Organisation,
+  PeopleSearchResult,
+  PersonEmail,
   SitePeople,
   VisitClaim,
   VisitDetail,
@@ -109,6 +114,43 @@ export const setVisitWindow = (id: number, until: string) =>
 // A site's people, for the People page (admins).
 export const fetchSitePeople = (siteId: number, signal?: AbortSignal) =>
   getJson(`/api/sites/${String(siteId)}/people`, SitePeople, signal);
+
+// Who gets someone's emails now, down their backup chain.
+export const fetchChain = (personId: number, signal?: AbortSignal) =>
+  getJsonOrNotFound(
+    `/api/people/${String(personId)}/chain`,
+    EmailChain,
+    signal,
+  );
+
+// People to choose from, by words in their name; the site's own first.
+export function searchPeople(query: string, siteId: number) {
+  const search = new URLSearchParams({ query, siteId: String(siteId) });
+  return getJson(`/api/people?${search.toString()}`, PeopleSearchResult);
+}
+
+// Someone's email override, away period and backup (brief 4, G1 to G3),
+// for admins.
+const personPath = (personId: number, part: string) =>
+  `/api/people/${String(personId)}/${part}`;
+
+export const setEmailOverride = (personId: number, emailOverride: string) =>
+  send("PUT", personPath(personId, "email"), PersonEmail, { emailOverride });
+
+export const clearEmailOverride = (personId: number) =>
+  send("DELETE", personPath(personId, "email"), PersonEmail);
+
+export const setAway = (personId: number, firstDay: string, lastDay: string) =>
+  send("PUT", personPath(personId, "away"), AwayStatus, { firstDay, lastDay });
+
+export const endAway = (personId: number) =>
+  send("DELETE", personPath(personId, "away"), AwayStatus);
+
+export const setBackup = (personId: number, backupPersonId: number) =>
+  send("PUT", personPath(personId, "backup"), BackupStatus, { backupPersonId });
+
+export const removeBackup = (personId: number) =>
+  send("DELETE", personPath(personId, "backup"), BackupStatus);
 
 export const fetchHrtSync = (signal?: AbortSignal) =>
   getJson("/api/hrt-sync", HrtSyncStatus, signal);

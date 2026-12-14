@@ -244,6 +244,7 @@ function SiteVisits({ site, version }: { site: SiteChoice; version: number }) {
           label="Date"
           value={date}
           max={today}
+          today={today}
           timeZone={site.timezone}
           onChange={showDay}
         />

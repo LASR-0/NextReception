@@ -10,19 +10,21 @@ import {
   Button,
   FormControl,
   Label,
+  Link,
   PageHeader,
   Text,
   TextInput,
 } from "@primer/react";
 import { DataTable, Table } from "@primer/react/experimental";
 import { useEffect, useRef, useState } from "react";
+import { Outlet, Link as RouterLink, useLocation } from "react-router";
 import {
   type ApiResult,
   fetchHrtSync,
   fetchSitePeople,
   startHrtSync,
 } from "./api.js";
-import { useFrame } from "./frame-context.js";
+import { type FrameContext, useFrame } from "./frame-context.js";
 import { MenuSelect } from "./MenuSelect.js";
 import {
   NO_PEOPLE_FILTERS,
@@ -33,6 +35,7 @@ import {
   filterPeople,
   statusOf,
 } from "./people-view.js";
+import { type PeopleOutlet, personLinkId } from "./PersonPanel.js";
 import { useSiteInAddress } from "./site-address.js";
 import { Empty, Loading, ProblemWith } from "./states.js";
 import { formatWhen, lastSyncLine, startedBy } from "./sync-text.js";
@@ -41,14 +44,16 @@ import styles from "./PeoplePage.module.css";
 // The People page (brief 5, D2), for admins (D112): a site's people as HRT
 // syncs them, with their email, whether they can be told now, and their
 // backup; and the HRT sync, with "Sync now". The address names the site
-// (/people?site=3). The table is filtered in the browser: a site has tens
+// (/people?site=3); a person's name opens their panel (PersonPanel.tsx) at
+// their own address. The table is filtered in the browser: a site has tens
 // of people, not thousands (lead 7).
 
 // How often to check on a running sync.
 const POLL_MS = 2000;
 
 export function PeoplePage() {
-  const { site } = useFrame();
+  const frame = useFrame();
+  const { site } = frame;
   if (site === null) {
     return (
       <Empty
@@ -57,7 +62,7 @@ export function PeoplePage() {
       />
     );
   }
-  return <SitePeoplePage site={site} />;
+  return <SitePeoplePage frame={frame} site={site} />;
 }
 
 interface Notice {
@@ -66,7 +71,13 @@ interface Notice {
   description?: string;
 }
 
-function SitePeoplePage({ site }: { site: SiteChoice }) {
+function SitePeoplePage({
+  frame,
+  site,
+}: {
+  frame: FrameContext;
+  site: SiteChoice;
+}) {
   useSiteInAddress(site.id);
   const [sync, setSync] = useState<ApiResult<HrtSyncStatus> | null>(null);
   const [pressing, setPressing] = useState(false);
@@ -122,6 +133,14 @@ function SitePeoplePage({ site }: { site: SiteChoice }) {
   }, [site.id, version]);
   const result = loaded?.siteId === site.id ? loaded.result : null;
   const people = result?.state === "ok" ? result.data : null;
+  const outlet: PeopleOutlet = {
+    ...frame,
+    people,
+    personChanged: () => {
+      setVersion((v) => v + 1);
+    },
+    version,
+  };
 
   async function syncNow() {
     setPressing(true);
@@ -247,6 +266,7 @@ function SitePeoplePage({ site }: { site: SiteChoice }) {
       ) : (
         <PeopleTable people={people} filters={filters} site={site} />
       )}
+      <Outlet context={outlet} />
     </div>
   );
 }
@@ -275,6 +295,7 @@ function PeopleTable({
   filters: PeopleFilters;
   site: SiteChoice;
 }) {
+  const { search } = useLocation();
   if (people.people.length === 0) {
     return (
       <Empty
@@ -306,7 +327,7 @@ function PeopleTable({
             header: "Name",
             rowHeader: true,
             width: "growCollapse",
-            renderCell: (person) => <Name person={person} />,
+            renderCell: (person) => <Name person={person} search={search} />,
           },
           {
             header: "Department",
@@ -334,11 +355,17 @@ function PeopleTable({
   );
 }
 
-// The name, and the address emails go to under it.
-function Name({ person }: { person: SitePerson }) {
+// The name, opening their panel, and the address emails go to under it.
+function Name({ person, search }: { person: SitePerson; search: string }) {
   return (
     <div className={styles.name}>
-      <div>{person.name}</div>
+      <Link
+        as={RouterLink}
+        id={personLinkId(person.id)}
+        to={`/people/${String(person.id)}${search}`}
+      >
+        {person.name}
+      </Link>
       <div className={styles.muted}>{person.email}</div>
     </div>
   );

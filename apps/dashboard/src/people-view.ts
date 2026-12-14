@@ -1,4 +1,9 @@
-import type { SitePerson } from "@nextreception/contract";
+import type {
+  AwayPeriod,
+  ChainStep,
+  EmailChain,
+  SitePerson,
+} from "@nextreception/contract";
 import { formatShortDate } from "./times.js";
 
 // What the People page (brief 5, D2) makes of a site's people: each one's
@@ -110,3 +115,45 @@ export const departmentsOf = (people: readonly SitePerson[]): string[] =>
   [...new Set(people.map((p) => p.departmentName))].sort((a, b) =>
     a.localeCompare(b, "en-AU"),
   );
+
+// An away period in words, e.g. "Away until Fri 18 Dec", "Away from Mon 21
+// Dec to Wed 23 Dec", "Away on Mon 21 Dec".
+export function awayText(
+  away: Pick<AwayPeriod, "firstDay" | "lastDay">,
+  today: string,
+): string {
+  const last = formatShortDate(away.lastDay);
+  if (away.firstDay <= today) return `Away until ${last}`;
+  if (away.firstDay === away.lastDay) return `Away on ${last}`;
+  return `Away from ${formatShortDate(away.firstDay)} to ${last}`;
+}
+
+// Why someone in a chain is passed by; null for the one told.
+export function whyPassed(step: ChainStep): string | null {
+  switch (step.unavailable) {
+    case "AWAY":
+      return step.awayUntil === null
+        ? "away"
+        : `away until ${formatShortDate(step.awayUntil)}`;
+    case "INACTIVE":
+      return "no longer active in HRT";
+    case "NO_EMAIL":
+      return "no email address";
+    case null:
+      return null;
+  }
+}
+
+const TO_FALLBACK =
+  "A visitor's email goes to the button's fallback group instead.";
+
+// What a chain that reaches nobody means; null when someone is told.
+export function chainEnding(chain: EmailChain): string | null {
+  const last = chain.steps.at(-1);
+  if (chain.end === "TOLD" || last === undefined) return null;
+  if (chain.end === "LOOP") {
+    const back = chain.steps.find((s) => s.person.id === chain.loopsTo);
+    return `Nobody down this chain can be told now: ${last.person.name}'s backup is ${back?.person.name ?? "someone already passed"}, so it comes back round. ${TO_FALLBACK}`;
+  }
+  return `Nobody down this chain can be told now, and ${last.person.name} has no backup. ${TO_FALLBACK}`;
+}

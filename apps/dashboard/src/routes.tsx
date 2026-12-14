@@ -6,6 +6,7 @@ import { Frame } from "./Frame.js";
 import { NotAllowed } from "./NotAllowed.js";
 import { NotFound } from "./NotFound.js";
 import { PeoplePage } from "./PeoplePage.js";
+import { PersonPanel } from "./PersonPanel.js";
 import { VisitPanel } from "./VisitPanel.js";
 import { VisitsPage } from "./VisitsPage.js";
 import { YouPage } from "./YouPage.js";
@@ -31,6 +32,7 @@ export const routes: RouteObject[] = [
             <PeoplePage />
           </AdminsOnly>
         ),
+        children: [{ path: ":personId", element: <PersonPanel /> }],
       },
       { path: "you", element: <YouPage /> },
       { path: "*", element: <NotFound /> },

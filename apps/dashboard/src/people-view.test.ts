@@ -1,10 +1,14 @@
 import { describe, expect, test } from "vitest";
+import type { ChainStep, EmailChain } from "@nextreception/contract";
 import {
   NO_PEOPLE_FILTERS,
+  awayText,
+  chainEnding,
   comingAway,
   departmentsOf,
   filterPeople,
   statusOf,
+  whyPassed,
 } from "./people-view.js";
 import { aPerson, awayFor } from "./test/people.js";
 import { formatShortDate } from "./times.js";
@@ -106,4 +110,75 @@ test("departmentsOf lists each department once, by name", () => {
       aPerson({ departmentName: "Workshop" }),
     ]),
   ).toEqual(["Finance", "Workshop"]);
+});
+
+test("awayText says when someone is away, from today's point of view", () => {
+  expect(awayText(awayFor(TODAY, "2026-12-18"), TODAY)).toBe(
+    "Away until Fri 18 Dec",
+  );
+  expect(awayText(awayFor("2026-12-21", "2026-12-23"), TODAY)).toBe(
+    "Away from Mon 21 Dec to Wed 23 Dec",
+  );
+  expect(awayText(awayFor("2026-12-21", "2026-12-21"), TODAY)).toBe(
+    "Away on Mon 21 Dec",
+  );
+});
+
+describe("a chain in words", () => {
+  const step = (
+    id: number,
+    name: string,
+    unavailable: ChainStep["unavailable"],
+    awayUntil: string | null = null,
+  ): ChainStep => ({
+    person: {
+      id,
+      name,
+      departmentName: "Workshop",
+      locationName: "Example North",
+      isActive: unavailable !== "INACTIVE",
+    },
+    unavailable,
+    awayUntil,
+  });
+
+  test("whyPassed says why each was passed by", () => {
+    expect(whyPassed(step(1, "Sam Example", "AWAY", "2026-12-18"))).toBe(
+      "away until Fri 18 Dec",
+    );
+    expect(whyPassed(step(1, "Sam Example", "INACTIVE"))).toBe(
+      "no longer active in HRT",
+    );
+    expect(whyPassed(step(1, "Sam Example", "NO_EMAIL"))).toBe(
+      "no email address",
+    );
+    expect(whyPassed(step(1, "Sam Example", null))).toBeNull();
+  });
+
+  test("chainEnding explains a chain that reaches nobody, and nothing else", () => {
+    const chain = (
+      steps: ChainStep[],
+      end: EmailChain["end"],
+      loopsTo: number | null = null,
+    ): EmailChain => ({ personId: 1, steps, end, loopsTo });
+    expect(chainEnding(chain([step(1, "Sam Example", null)], "TOLD"))).toBe(
+      null,
+    );
+    expect(
+      chainEnding(
+        chain(
+          [step(1, "Sam Example", "AWAY"), step(2, "Bea Example", "AWAY")],
+          "LOOP",
+          1,
+        ),
+      ),
+    ).toBe(
+      "Nobody down this chain can be told now: Bea Example's backup is Sam Example, so it comes back round. A visitor's email goes to the button's fallback group instead.",
+    );
+    expect(
+      chainEnding(chain([step(1, "Sam Example", "NO_EMAIL")], "RUNS_OUT")),
+    ).toBe(
+      "Nobody down this chain can be told now, and Sam Example has no backup. A visitor's email goes to the button's fallback group instead.",
+    );
+  });
 });

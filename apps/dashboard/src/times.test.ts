@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  addDays,
   dayIn,
   formatDate,
   formatDay,
@@ -65,4 +66,10 @@ describe("times in a site's zone", () => {
       "00:00",
     );
   });
+});
+
+test("addDays counts calendar days, across months and years", () => {
+  expect(addDays("2026-12-14", 90)).toBe("2027-03-14");
+  expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+  expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
 });

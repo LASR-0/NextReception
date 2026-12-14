@@ -1,0 +1,83 @@
+/* In the page's own text size, not the dialog body's larger one. */
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-24);
+  font-size: var(--text-body-size-medium);
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--base-size-8);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-8);
+}
+
+.muted {
+  color: var(--fgColor-muted);
+}
+
+.failed {
+  margin: 0;
+  color: var(--fgColor-danger);
+}
+
+.email {
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-12);
+}
+
+.form p {
+  margin: 0;
+}
+
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--base-size-16);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--base-size-8);
+}
+
+/* The chain: one person under another, an arrow between. */
+.chain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arrow {
+  display: block;
+  margin: 0 0 var(--base-size-4) var(--base-size-8);
+  color: var(--fgColor-muted);
+}
+
+.told {
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.passed {
+  color: var(--fgColor-muted);
+}
+
+.struck {
+  text-decoration: line-through;
+}
