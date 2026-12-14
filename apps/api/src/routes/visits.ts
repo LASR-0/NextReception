@@ -69,7 +69,7 @@ export function visitRoutes(
       visitEvents.publish({
         visitId: id,
         siteId: signOut.visit.siteId,
-        change: "signed_out",
+        change: "SIGNED_OUT",
       });
     }
     sendValid(res, VisitSignOut, signOut);
@@ -93,7 +93,7 @@ export function visitRoutes(
       visitEvents.publish({
         visitId: id,
         siteId: claim.visit.siteId,
-        change: "claimed",
+        change: "CLAIMED",
       });
     }
     sendValid(res, VisitClaim, claim);
@@ -117,7 +117,7 @@ export function visitRoutes(
     visitEvents.publish({
       visitId: id,
       siteId: visit.siteId,
-      change: "window_set",
+      change: "WINDOW_SET",
     });
     sendValid(res, VisitDetail, visit);
   });

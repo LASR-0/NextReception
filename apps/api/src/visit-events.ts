@@ -1,3 +1,4 @@
+import type { VisitEvent } from "@nextreception/contract";
 import { errorFields, type Logger } from "./logger.js";
 
 // The live updates' event bus (brief 5, B1; D107): in process, as there's
@@ -13,13 +14,7 @@ import { errorFields, type Logger } from "./logger.js";
 // sign-outs at a window's end or the end of the day. A change that changed
 // nothing (signed out twice, claimed already) publishes nothing.
 
-export type VisitChange = "signed_in" | "claimed" | "window_set" | "signed_out";
-
-export interface VisitEvent {
-  visitId: number;
-  siteId: number;
-  change: VisitChange;
-}
+export type { VisitChange, VisitEvent } from "@nextreception/contract";
 
 export type VisitListener = (event: VisitEvent) => void;
 

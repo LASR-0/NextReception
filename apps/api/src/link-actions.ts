@@ -176,7 +176,7 @@ function claimAction({
         visitEvents.publish({
           visitId,
           siteId: result.siteId,
-          change: "claimed",
+          change: "CLAIMED",
         });
       }
       const visit = await linkVisit(db, visitId);
@@ -253,7 +253,7 @@ function signOutAction({
       visitEvents.publish({
         visitId,
         siteId: signedOut.siteId,
-        change: "signed_out",
+        change: "SIGNED_OUT",
       });
       const visit = await linkVisit(db, visitId);
       if (visit === null) return UNKNOWN_LINK;
@@ -350,7 +350,7 @@ function setWindowAction({
         visitEvents.publish({
           visitId,
           siteId: result.siteId,
-          change: "window_set",
+          change: "WINDOW_SET",
         });
       }
       const visit = await linkVisit(db, visitId);

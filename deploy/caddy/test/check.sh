@@ -8,6 +8,12 @@
 #
 #   deploy/caddy/test/check.sh
 #
+# It also holds the live updates stream open through Caddy for
+# STREAM_CHECK_SECONDS (28 by default, for one heartbeat). Set it to 610 to
+# hold it ten minutes, past Node's five-minute requestTimeout (lead 1):
+#
+#   STREAM_CHECK_SECONDS=610 deploy/caddy/test/check.sh
+#
 # Needs Docker (for Caddy, on the host network) and curl. Uses local ports
 # 13000 (the API), 13001 (the echo), 15844 (the stand-in SSO service) and
 # 18443 (Caddy).
@@ -19,6 +25,7 @@ SECRET="$(openssl rand -hex 32)"
 ORIGIN="https://reception.example.org:18443"
 WORK="$(mktemp -d)"
 API_PID=""
+STREAM_CHECK_SECONDS="${STREAM_CHECK_SECONDS:-28}"
 
 cleanup() {
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
@@ -202,6 +209,45 @@ check "Caddy forwards a link with its secret and no identity, even signed in" \
   "200 for=127.0.0.1 secret=$SECRET email=" \
   "$(via_echo -b session=sam -H 'X-Proxy-Secret: forged' \
     -H 'X-User-Email: admin@example.org' /links/x)"
+
+echo "The live updates stream, through Caddy (${STREAM_CHECK_SECONDS}s)"
+# Each line as it arrives, after the moment it did. curl gives up after
+# STREAM_CHECK_SECONDS (exit 28) if nothing closed the stream first.
+started="$EPOCHREALTIME"
+set +e
+curl -sk --http2 --no-buffer --resolve reception.example.org:18443:127.0.0.1 \
+  -b session=sam -D "$WORK/stream-headers" --max-time "$STREAM_CHECK_SECONDS" \
+  "$ORIGIN/api/events" |
+  while IFS= read -r line; do
+    if [[ -n "$line" ]]; then echo "$EPOCHREALTIME $line"; fi
+  done >"$WORK/stream"
+stream_exit="${PIPESTATUS[0]}"
+set -e
+check "it comes to the browser over HTTP/2" \
+  "HTTP/2 200" "$(head -n 1 "$WORK/stream-headers" | tr -d '\r' | sed 's/ *$//')"
+check "as an event stream" \
+  "content-type: text/event-stream; charset=utf-8" \
+  "$(grep -i '^content-type:' "$WORK/stream-headers" | tr -d '\r' |
+    tr '[:upper:]' '[:lower:]')"
+check "it says it's ready at once: Caddy doesn't hold it back" \
+  "event: ready, within a second" \
+  "$(awk -v s="$started" 'NR == 1 {
+    printf "%s %s, %s", $2, $3, ($1 - s < 1 ? "within a second" : "after " $1 - s "s")
+  }' "$WORK/stream")"
+# One every 25 seconds after it's ready, each within a second of its time.
+check "a heartbeat comes every 25 seconds, as it's sent" \
+  "$((STREAM_CHECK_SECONDS / 25)) heartbeat(s), none late" \
+  "$(awk '
+    NR == 1 { ready = $1 }
+    $3 == "heartbeat" {
+      n++
+      late = $1 - ready - 25 * n
+      if (late > 1 || late < -1) bad = bad " #" n " off by " late "s"
+    }
+    END { printf "%d heartbeat(s), %s", n, (bad == "" ? "none late" : bad) }
+  ' "$WORK/stream")"
+check "it stays open until the browser leaves" \
+  "28" "$stream_exit"
 
 echo "Straight to the API, skipping Caddy"
 check "refused, even with identity headers" \

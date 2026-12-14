@@ -469,10 +469,10 @@ describe("POST /api/kiosk/sign-out", () => {
     const first = await db.visit.findUniqueOrThrow({ where: { id: visitId } });
     const signedOutEvents = () =>
       heard.filter(
-        (event) => event.change === "signed_out" && event.visitId >= visitId,
+        (event) => event.change === "SIGNED_OUT" && event.visitId >= visitId,
       );
     expect(signedOutEvents()).toEqual([
-      { visitId, siteId: first.siteId, change: "signed_out" },
+      { visitId, siteId: first.siteId, change: "SIGNED_OUT" },
     ]);
     expect(await signedOut(visitId, tokens.side)).toEqual({
       shortName: "Pat T.",

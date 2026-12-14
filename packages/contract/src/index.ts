@@ -89,6 +89,11 @@ export {
   ThemeMode,
 } from "./schemas/kiosk-enums.js";
 export { Me, SiteChoice } from "./schemas/me.js";
+export {
+  HEARTBEAT_SECONDS,
+  VisitChange,
+  VisitEvent,
+} from "./schemas/events.js";
 export { Organisation } from "./schemas/organisation.js";
 export { SiteDepartment, SiteDepartmentList } from "./schemas/department.js";
 export {

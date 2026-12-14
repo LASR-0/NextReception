@@ -349,7 +349,7 @@ describe("claiming by link", () => {
       personId: person("Sam"),
       via: "HOST_LINK",
     });
-    expect(heard).toEqual([{ visitId: visit.id, siteId, change: "claimed" }]);
+    expect(heard).toEqual([{ visitId: visit.id, siteId, change: "CLAIMED" }]);
     // Used: it says so.
     expect((await openLink(visit.sam)).status).toBe(410);
   });
@@ -437,7 +437,7 @@ describe("POST /api/visits/{id}/claim", () => {
     expect(audit.summary).toBe(
       `Visit ${String(visit.id)} claimed from the dashboard`,
     );
-    expect(heard).toEqual([{ visitId: visit.id, siteId, change: "claimed" }]);
+    expect(heard).toEqual([{ visitId: visit.id, siteId, change: "CLAIMED" }]);
 
     // Again: nothing changes, and it says so.
     const again = VisitClaim.parse(
@@ -560,7 +560,7 @@ describe("signing out by link (D4)", () => {
     });
     expect(audit.details).toEqual({ siteId, method: "HOST_LINK" });
     expect(heard).toEqual([
-      { visitId: visit.id, siteId, change: "signed_out" },
+      { visitId: visit.id, siteId, change: "SIGNED_OUT" },
     ]);
 
     // Doing it again is harmless: the visit has ended, and nothing changes.
@@ -590,7 +590,7 @@ describe("signing out by link (D4)", () => {
       }),
     ).toBe(1);
     expect(heard).toEqual([
-      { visitId: visit.id, siteId, change: "signed_out" },
+      { visitId: visit.id, siteId, change: "SIGNED_OUT" },
     ]);
   });
 });
@@ -646,7 +646,7 @@ describe("when they'll leave (F1)", () => {
       via: "HOST_LINK",
     });
     expect(heard).toEqual([
-      { visitId: visit.id, siteId, change: "window_set" },
+      { visitId: visit.id, siteId, change: "WINDOW_SET" },
     ]);
 
     // Again, later: the page shows the time set, and it moves.
@@ -684,7 +684,7 @@ describe("when they'll leave (F1)", () => {
     expect(audit.actor).toBe("bea@example.org");
     expect(audit.summary).toContain("from the dashboard");
     expect(heard).toEqual([
-      { visitId: visit.id, siteId, change: "window_set" },
+      { visitId: visit.id, siteId, change: "WINDOW_SET" },
     ]);
   });
 

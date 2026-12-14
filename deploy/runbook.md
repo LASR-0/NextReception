@@ -205,8 +205,9 @@ In a browser, at NextReception's address:
 3. The People page says when HRT was last synced. As an admin, press **Sync now**: it should finish with the counts of what changed.
 4. Signed in as someone who isn't an admin, there's no **Sync now**.
 5. In the browser's developer tools, the console shows no content security policy errors.
+6. The live updates come through Caddy: in the console, run `new EventSource("/api/events").addEventListener("heartbeat", () => console.log(new Date()))`. It prints the time every 25 seconds, for as long as the page stays open. Nothing printed after a minute means something between the browser and the API is holding the stream back; times in bunches, that it's buffering it.
 
-To check the Caddy block itself against a real Caddy, with forged headers, run `deploy/caddy/test/check.sh` on a development machine (see the comment at its top).
+To check the Caddy block itself against a real Caddy, with forged headers, run `deploy/caddy/test/check.sh` on a development machine (see the comment at its top). It holds the live updates stream open for 28 seconds; `STREAM_CHECK_SECONDS=610` holds it for ten minutes.
 
 ## Setting a site up
 

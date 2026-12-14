@@ -39,6 +39,7 @@ import { createScheduler } from "./scheduler.js";
 import { seedSettings } from "./settings.js";
 import { loadTheme } from "./theme.js";
 import { VisitEvents } from "./visit-events.js";
+import { createEventStreams } from "./event-streams.js";
 
 // Before the logger exists, so problems go to stderr as plain text.
 const config = loadConfigOrExit(process.env);
@@ -171,6 +172,8 @@ const outbox =
 // Every change to a visit, once committed, for the live updates (brief 5,
 // B1).
 const visitEvents = new VisitEvents(logger);
+// GET /api/events: those changes, to each open page (B2).
+const eventStreams = createEventStreams({ db, visitEvents, logger });
 
 // The minute scheduler (brief 4): visits whose window or day has ended,
 // the daily reminders, and kiosk iPads that have gone quiet.
@@ -193,6 +196,7 @@ const server = createApp(config, {
     hrtSync,
     onNotificationsQueued: () => outbox?.wake(),
     visitEvents,
+    eventStreams,
   }),
   kiosk: kioskRoutes({
     branding,
@@ -258,6 +262,9 @@ const server = createApp(config, {
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
     logger.info("Stopping", { signal });
+    // Open streams would keep the server from closing; pages reconnect
+    // once it's back.
+    eventStreams.closeAll();
     const requestsDone = new Promise<void>((resolve) => {
       server.close(() => {
         resolve();

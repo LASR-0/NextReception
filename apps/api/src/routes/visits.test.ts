@@ -739,7 +739,7 @@ describe("POST /api/visits/{id}/sign-out", () => {
     expect(await db.visit.findUniqueOrThrow({ where: { id } })).toEqual(first);
     expect(await signOutEvents(id)).toHaveLength(1);
     expect(heardFor(id)).toEqual([
-      { visitId: id, siteId: first.siteId, change: "signed_out" },
+      { visitId: id, siteId: first.siteId, change: "SIGNED_OUT" },
     ]);
 
     // Two at once: one signs out, the other is told it's done.

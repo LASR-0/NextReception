@@ -192,7 +192,7 @@ export function kioskRoutes({
         visitEvents.publish({
           visitId: outcome.answer.visitId,
           siteId: deviceOf(res).siteId,
-          change: "signed_in",
+          change: "SIGNED_IN",
         });
       }
       sendValid(res, KioskSignIn, outcome.answer, 201);
@@ -211,7 +211,7 @@ export function kioskRoutes({
       visitEvents.publish({
         visitId,
         siteId: deviceOf(res).siteId,
-        change: "signed_out",
+        change: "SIGNED_OUT",
       });
     }
     sendValid(res, KioskSignOut, answer);

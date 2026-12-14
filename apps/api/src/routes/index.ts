@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { Branding } from "../branding.js";
 import type { Database } from "../db.js";
+import type { EventStreams } from "../event-streams.js";
 import type { SyncRunner } from "../hrt/runner.js";
 import type { Theme } from "../theme.js";
 import type { VisitEvents } from "../visit-events.js";
@@ -34,6 +35,8 @@ export interface RouteDependencies {
   now?: () => Date;
   // Told of each change to a visit once it's committed (B1).
   visitEvents?: VisitEvents;
+  // GET /api/events, the live updates (B2); absent, there's no stream.
+  eventStreams?: EventStreams;
 }
 
 // Every dashboard route under /api. Each work package adds its routes here.
@@ -46,9 +49,11 @@ export function apiRoutes({
   onNotificationsQueued,
   now,
   visitEvents,
+  eventStreams,
 }: RouteDependencies): Router {
   const router = Router();
   router.use(meRoutes(db));
+  if (eventStreams !== undefined) router.use(eventStreams.router);
   router.use(awayRoutes(db, now));
   router.use(backupRoutes(db));
   router.use(personEmailRoutes(db));

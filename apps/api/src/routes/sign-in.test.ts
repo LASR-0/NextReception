@@ -840,7 +840,7 @@ describe("POST /api/kiosk/sign-in", () => {
     expect(heard.at(-1)).toEqual({
       visitId: visit.id,
       siteId,
-      change: "signed_in",
+      change: "SIGNED_IN",
     });
   });
 
@@ -928,7 +928,7 @@ describe("POST /api/kiosk/sign-in", () => {
     expect(heard.at(-1)).toEqual({
       visitId: firstAnswer.visitId,
       siteId,
-      change: "signed_in",
+      change: "SIGNED_IN",
     });
 
     // Sent again, even changed, it's the same sign-in.

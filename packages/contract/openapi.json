@@ -704,6 +704,35 @@
           "logoUrl"
         ]
       },
+      "VisitEvent": {
+        "type": "object",
+        "properties": {
+          "visitId": {
+            "type": "integer"
+          },
+          "siteId": {
+            "type": "integer"
+          },
+          "change": {
+            "$ref": "#/components/schemas/VisitChange"
+          }
+        },
+        "required": [
+          "visitId",
+          "siteId",
+          "change"
+        ]
+      },
+      "VisitChange": {
+        "type": "string",
+        "enum": [
+          "SIGNED_IN",
+          "CLAIMED",
+          "WINDOW_SET",
+          "SIGNED_OUT"
+        ],
+        "description": "What happened: signed in (a delivery too, when recorded), claimed, its window set, or signed out"
+      },
       "HrtSyncStatus": {
         "type": "object",
         "properties": {
@@ -3868,6 +3897,97 @@
           },
           "401": {
             "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/organisation/theme.css": {
+      "get": {
+        "operationId": "getOrganisationTheme",
+        "summary": "The organisation's colours over Primer's, as a stylesheet",
+        "description": "From ORGANISATION_THEME_FILE; an empty stylesheet when none is set. Revalidated by its ETag.",
+        "responses": {
+          "200": {
+            "description": "The stylesheet",
+            "content": {
+              "text/css": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the ETag sent"
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events": {
+      "get": {
+        "operationId": "getEvents",
+        "summary": "The live updates: a server-sent events stream",
+        "description": "Stays open. Sends `ready` once (data `{}`), `visit` for each change to a visit the caller may see (data a VisitEvent: ids and what happened, never what a visitor typed), and `heartbeat` every 25 seconds (data `{}`). No replay: after reconnecting, fetch the list again.",
+        "responses": {
+          "200": {
+            "description": "The stream; each `visit` message's data is a VisitEvent",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many of the caller's pages have the stream open",
             "content": {
               "application/json": {
                 "schema": {

@@ -34,6 +34,7 @@ import {
   KioskConfigVersion,
 } from "./schemas/kiosk-config.js";
 import { Me } from "./schemas/me.js";
+import { VisitEvent } from "./schemas/events.js";
 import { Organisation } from "./schemas/organisation.js";
 import { PeopleQuery, PeopleSearchResult } from "./schemas/person.js";
 import {
@@ -130,6 +131,43 @@ export function buildOpenApiDocument(): OpenApiDocument {
 
   // The image itself, in whichever of the four types the file is.
   const image = { schema: { type: "string" as const, format: "binary" } };
+  registry.registerPath({
+    method: "get",
+    path: "/api/organisation/theme.css",
+    operationId: "getOrganisationTheme",
+    summary: "The organisation's colours over Primer's, as a stylesheet",
+    description:
+      "From ORGANISATION_THEME_FILE; an empty stylesheet when none is set. Revalidated by its ETag.",
+    responses: {
+      200: {
+        description: "The stylesheet",
+        content: { "text/css": { schema: { type: "string" } } },
+      },
+      304: { description: "Unchanged since the ETag sent" },
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/events",
+    operationId: "getEvents",
+    summary: "The live updates: a server-sent events stream",
+    description:
+      "Stays open. Sends `ready` once (data `{}`), `visit` for each change to a visit the caller may see (data a VisitEvent: ids and what happened, never what a visitor typed), and `heartbeat` every 25 seconds (data `{}`). No replay: after reconnecting, fetch the list again.",
+    responses: {
+      200: {
+        description: "The stream; each `visit` message's data is a VisitEvent",
+        content: { "text/event-stream": { schema: VisitEvent } },
+      },
+      429: {
+        description: "Too many of the caller's pages have the stream open",
+        content: json(ErrorResponse),
+      },
+      ...errorResponses,
+    },
+  });
+
   registry.registerPath({
     method: "get",
     path: "/api/organisation/logo",

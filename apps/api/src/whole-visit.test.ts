@@ -657,15 +657,15 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
   // nothing else: ids and what happened only.
   const at = site.id;
   expect(heard).toEqual([
-    { visitId: signedIn.visitId, siteId: at, change: "signed_in" },
-    { visitId: signedIn.visitId, siteId: at, change: "claimed" },
-    { visitId: signedIn.visitId, siteId: at, change: "signed_out" },
-    { visitId: second.visitId, siteId: at, change: "signed_in" },
-    { visitId: second.visitId, siteId: at, change: "signed_out" },
-    { visitId: third.visitId, siteId: at, change: "signed_in" },
-    { visitId: third.visitId, siteId: at, change: "window_set" },
-    { visitId: third.visitId, siteId: at, change: "signed_out" },
-    { visitId: fourth.visitId, siteId: at, change: "signed_in" },
-    { visitId: fourth.visitId, siteId: at, change: "signed_out" },
+    { visitId: signedIn.visitId, siteId: at, change: "SIGNED_IN" },
+    { visitId: signedIn.visitId, siteId: at, change: "CLAIMED" },
+    { visitId: signedIn.visitId, siteId: at, change: "SIGNED_OUT" },
+    { visitId: second.visitId, siteId: at, change: "SIGNED_IN" },
+    { visitId: second.visitId, siteId: at, change: "SIGNED_OUT" },
+    { visitId: third.visitId, siteId: at, change: "SIGNED_IN" },
+    { visitId: third.visitId, siteId: at, change: "WINDOW_SET" },
+    { visitId: third.visitId, siteId: at, change: "SIGNED_OUT" },
+    { visitId: fourth.visitId, siteId: at, change: "SIGNED_IN" },
+    { visitId: fourth.visitId, siteId: at, change: "SIGNED_OUT" },
   ]);
 });

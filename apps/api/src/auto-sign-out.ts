@@ -72,7 +72,7 @@ export async function signOutDueVisits(
       visitEvents.publish({
         visitId: visit.id,
         siteId: visit.siteId,
-        change: "signed_out",
+        change: "SIGNED_OUT",
       });
       if (byWindow) counts.windowEnded += 1;
       else counts.endOfDay += 1;

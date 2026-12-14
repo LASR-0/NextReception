@@ -4,8 +4,8 @@ import { type VisitEvent, VisitEvents } from "./visit-events.js";
 
 // The live updates' event bus (brief 5, B1).
 
-const signedIn: VisitEvent = { visitId: 7, siteId: 1, change: "signed_in" };
-const claimed: VisitEvent = { visitId: 7, siteId: 1, change: "claimed" };
+const signedIn: VisitEvent = { visitId: 7, siteId: 1, change: "SIGNED_IN" };
+const claimed: VisitEvent = { visitId: 7, siteId: 1, change: "CLAIMED" };
 
 describe("the visit event bus", () => {
   test("tells every listener of each event, in order", () => {
@@ -74,7 +74,7 @@ describe("the visit event bus", () => {
       msg: "A visit event listener failed",
       errorMessage: "the stream closed",
       visitId: 7,
-      change: "signed_in",
+      change: "SIGNED_IN",
     });
   });
 
