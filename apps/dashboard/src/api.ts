@@ -5,7 +5,10 @@ import {
   HrtSyncStatus,
   Me,
   Organisation,
+  VisitClaim,
+  VisitDetail,
   VisitList,
+  VisitSignOut,
 } from "@nextreception/contract";
 
 // The dashboard's calls to the API, all same-origin under /api. Each answer
@@ -27,11 +30,26 @@ interface Schema<T> {
   ) => { success: true; data: T } | { success: false };
 }
 
+// What a page addressed to one thing (a visit) shows when the API has no
+// such thing, or none the person may see.
+export interface NotFound {
+  state: "not-found";
+}
+
 async function getJson<T>(
   path: string,
   schema: Schema<T>,
   signal?: AbortSignal,
 ): Promise<ApiResult<T>> {
+  const result = await getJsonOrNotFound(path, schema, signal);
+  return result.state === "not-found" ? { state: "unavailable" } : result;
+}
+
+async function getJsonOrNotFound<T>(
+  path: string,
+  schema: Schema<T>,
+  signal?: AbortSignal,
+): Promise<ApiResult<T> | NotFound> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -47,6 +65,7 @@ async function getJson<T>(
   if (response.type === "opaqueredirect" || response.status === 401) {
     return { state: "signed-out" };
   }
+  if (response.status === 404) return { state: "not-found" };
   if (!response.ok) return { state: "unavailable" };
 
   const parsed = schema.safeParse(await response.json().catch(() => null));
@@ -70,6 +89,21 @@ export function fetchVisits(
   if (date !== null) query.set("date", date);
   return getJson(`/api/visits?${query.toString()}`, VisitList, signal);
 }
+
+// One visit, with its answers and who was told.
+export const fetchVisit = (id: number, signal?: AbortSignal) =>
+  getJsonOrNotFound(`/api/visits/${String(id)}`, VisitDetail, signal);
+
+// A visit's actions (D69, D96): the API decides who may.
+export const claimVisit = (id: number) =>
+  send("POST", `/api/visits/${String(id)}/claim`, VisitClaim);
+
+export const signOutVisit = (id: number) =>
+  send("POST", `/api/visits/${String(id)}/sign-out`, VisitSignOut);
+
+// When the visitor will leave: a time of day today in the site's zone.
+export const setVisitWindow = (id: number, until: string) =>
+  send("PATCH", `/api/visits/${String(id)}/window`, VisitDetail, { until });
 
 export const fetchHrtSync = (signal?: AbortSignal) =>
   getJson("/api/hrt-sync", HrtSyncStatus, signal);

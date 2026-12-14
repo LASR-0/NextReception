@@ -214,7 +214,15 @@ test("shows what a visitor typed as text, never as markup or a link", async () =
   ]);
   const shown = await table();
   expect(shown.querySelector("b")).toBeNull();
-  expect(within(shown).queryByRole("link")).toBeNull();
+  // The only link is ours, to the visit's details: the address typed
+  // isn't made one.
+  await waitFor(() => {
+    expect(
+      within(shown)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual([expect.stringMatching(/^\/visits\/\d+\?site=1$/)]);
+  });
 });
 
 test("shows those on site or those gone", async () => {

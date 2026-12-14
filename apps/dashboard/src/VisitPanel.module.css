@@ -1,0 +1,73 @@
+/* In the page's own text size, not the dialog body's larger one. */
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-24);
+  font-size: var(--text-body-size-medium);
+}
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--base-size-16);
+}
+
+.muted {
+  color: var(--fgColor-muted);
+}
+
+.failed {
+  color: var(--fgColor-danger);
+}
+
+.heading {
+  margin-bottom: var(--base-size-8);
+}
+
+/* Each fact: its name, then its value. */
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-8);
+  margin: 0;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: var(--base-size-16);
+}
+
+.fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.told {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-16);
+  padding: var(--base-size-16);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+}
+
+.actions p {
+  margin: var(--base-size-4) 0 0;
+}
+
+.window {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--base-size-8);
+}

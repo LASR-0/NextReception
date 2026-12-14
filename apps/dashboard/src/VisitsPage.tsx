@@ -8,6 +8,7 @@ import {
   Avatar,
   FormControl,
   Label,
+  Link,
   PageHeader,
   SegmentedControl,
   Select,
@@ -16,9 +17,15 @@ import {
 } from "@primer/react";
 import { DataTable, Table } from "@primer/react/experimental";
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import {
+  Link as RouterLink,
+  Outlet,
+  useLocation,
+  useSearchParams,
+} from "react-router";
 import { type ApiResult, fetchVisits } from "./api.js";
 import { useFrame } from "./frame-context.js";
+import { type VisitsOutlet, visitLinkId } from "./VisitPanel.js";
 import { Empty, Loading, ProblemWith } from "./states.js";
 import {
   dayIn,
@@ -47,7 +54,16 @@ import styles from "./VisitsPage.module.css";
 // the day left out for today), so a link opens the same list.
 
 export function VisitsPage() {
-  const { site } = useFrame();
+  const frame = useFrame();
+  const { site } = frame;
+  // Bumped when the panel changes a visit, to list it again.
+  const [version, setVersion] = useState(0);
+  const outlet: VisitsOutlet = {
+    ...frame,
+    visitChanged: () => {
+      setVersion((v) => v + 1);
+    },
+  };
   if (site === null) {
     return (
       <Empty
@@ -56,7 +72,12 @@ export function VisitsPage() {
       />
     );
   }
-  return <SiteVisits site={site} />;
+  return (
+    <>
+      <SiteVisits site={site} version={version} />
+      <Outlet context={outlet} />
+    </>
+  );
 }
 
 const SHOWING: readonly { value: Showing; label: string }[] = [
@@ -67,7 +88,7 @@ const SHOWING: readonly { value: Showing; label: string }[] = [
 
 const isDate = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
 
-function SiteVisits({ site }: { site: SiteChoice }) {
+function SiteVisits({ site, version }: { site: SiteChoice; version: number }) {
   const [search, setSearch] = useSearchParams();
   const [filters, setFilters] = useState<VisitFilters>(NO_FILTERS);
   const today = dayIn(site.timezone, new Date());
@@ -99,7 +120,8 @@ function SiteVisits({ site }: { site: SiteChoice }) {
     });
   };
 
-  // The list for the site and day; another's while it loads.
+  // The list for the site and day; another's while it loads. Listed again
+  // after a change keeps showing the last until the new one comes.
   const key = `${String(site.id)} ${date}`;
   const [loaded, setLoaded] = useState<{
     key: string;
@@ -118,7 +140,7 @@ function SiteVisits({ site }: { site: SiteChoice }) {
     return () => {
       controller.abort();
     };
-  }, [key, site.id, date]);
+  }, [key, site.id, date, version]);
   const result = loaded?.key === key ? loaded.result : null;
   const visits = result?.state === "ok" ? result.data.visits : null;
 
@@ -262,6 +284,7 @@ function VisitTable({
   isToday: boolean;
   timeZone: string;
 }) {
+  const { search } = useLocation();
   if (visits.length === 0) {
     return (
       <Empty
@@ -299,7 +322,7 @@ function VisitTable({
             header: "Visitor",
             rowHeader: true,
             width: "growCollapse",
-            renderCell: (visit) => <Visitor visit={visit} />,
+            renderCell: (visit) => <Visitor visit={visit} search={search} />,
           },
           { header: "Type", field: "buttonLabel", width: "growCollapse" },
           {
@@ -348,8 +371,9 @@ function VisitTable({
   );
 }
 
-// The photo, the name and the company. All as text: a visitor typed them.
-function Visitor({ visit }: { visit: VisitSummary }) {
+// The photo, the name (opening the visit's details, keeping the list's
+// site and day) and the company. All as text: a visitor typed them.
+function Visitor({ visit, search }: { visit: VisitSummary; search: string }) {
   const company =
     visit.visitorCompany ??
     (visit.visitorName !== "" ? visit.courierName : null);
@@ -366,7 +390,13 @@ function Visitor({ visit }: { visit: VisitSummary }) {
         <span className={styles.noPhoto} />
       )}
       <div>
-        <div>{nameOf(visit)}</div>
+        <Link
+          as={RouterLink}
+          id={visitLinkId(visit.id)}
+          to={`/visits/${String(visit.id)}${search}`}
+        >
+          {nameOf(visit)}
+        </Link>
         {company !== null && <div className={styles.muted}>{company}</div>}
       </div>
     </div>

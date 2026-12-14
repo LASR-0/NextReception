@@ -66,3 +66,11 @@ export function formatDate(date: string): string {
 // "Australia/Broken_Hill" is "Broken Hill".
 export const zoneCity = (timeZone: string): string =>
   (timeZone.split("/").at(-1) ?? timeZone).replaceAll("_", " ");
+
+// A moment as a time field's value in the zone, 24-hour HH:MM, e.g.
+// "17:00": what a time input shows and the API's window takes.
+export const timeField = (at: string | Date, timeZone: string): string =>
+  formatter(
+    { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+    timeZone,
+  ).format(asDate(at));

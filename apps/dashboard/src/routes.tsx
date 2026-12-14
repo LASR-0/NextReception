@@ -6,6 +6,7 @@ import { Frame } from "./Frame.js";
 import { NotAllowed } from "./NotAllowed.js";
 import { NotFound } from "./NotFound.js";
 import { PeoplePage } from "./PeoplePage.js";
+import { VisitPanel } from "./VisitPanel.js";
 import { VisitsPage } from "./VisitsPage.js";
 import { YouPage } from "./YouPage.js";
 
@@ -18,7 +19,11 @@ export const routes: RouteObject[] = [
     element: <Frame />,
     children: [
       { index: true, element: <Start /> },
-      { path: "visits", element: <VisitsPage /> },
+      {
+        path: "visits",
+        element: <VisitsPage />,
+        children: [{ path: ":visitId", element: <VisitPanel /> }],
+      },
       {
         path: "people",
         element: (

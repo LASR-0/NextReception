@@ -1,4 +1,4 @@
-import type { VisitSummary } from "@nextreception/contract";
+import type { VisitDetail, VisitSummary } from "@nextreception/contract";
 
 // Visits for the dashboard's tests. Every visitor, host and company is
 // invented.
@@ -30,6 +30,17 @@ export function aVisit(fields: Partial<VisitSummary> = {}): VisitSummary {
     anyoneTold: true,
     hasPhoto: false,
     canAct: true,
+    ...fields,
+  };
+}
+
+// A visit's details, as GET /api/visits/{id} gives them.
+export function aVisitDetail(fields: Partial<VisitDetail> = {}): VisitDetail {
+  return {
+    ...aVisit(),
+    deviceName: "Front desk",
+    told: [],
+    answers: [],
     ...fields,
   };
 }

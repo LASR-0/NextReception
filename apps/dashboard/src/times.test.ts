@@ -5,6 +5,7 @@ import {
   formatDay,
   formatMoment,
   formatTime,
+  timeField,
   zoneCity,
   zoneName,
 } from "./times.js";
@@ -53,5 +54,15 @@ describe("times in a site's zone", () => {
     expect(zoneCity("Australia/Perth")).toBe("Perth");
     expect(zoneCity("Australia/Broken_Hill")).toBe("Broken Hill");
     expect(zoneCity("UTC")).toBe("UTC");
+  });
+
+  test("give a time field's value, 24-hour, in the site's zone", () => {
+    expect(timeField(MONDAY, "Australia/Brisbane")).toBe("09:05");
+    expect(timeField("2026-12-14T07:00:00Z", "Australia/Brisbane")).toBe(
+      "17:00",
+    );
+    expect(timeField("2026-12-13T14:00:00Z", "Australia/Brisbane")).toBe(
+      "00:00",
+    );
   });
 });

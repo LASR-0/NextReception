@@ -15,19 +15,25 @@ export interface FakeAnswer {
 
 export const ok = (body: unknown): FakeAnswer => ({ status: 200, body });
 
-// Replaces fetch with a fake API that answers each path from `answers`, by
-// its path and query if listed so, else by its path alone; anything else
-// with a 404. Returns the paths asked for, with their queries, in order.
+// Replaces fetch with a fake API that answers each request from
+// `answers`: by its method, path and query ("POST /api/visits/5/claim"),
+// else by its path and query, else by its path alone; anything else with a
+// 404. Returns what was asked for, in order: a GET as its path and query,
+// anything else as its method, path and query, and its body if any.
 export function fakeApi(answers: Record<string, FakeAnswer>): string[] {
   const asked: string[] = [];
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(
       input instanceof Request ? input.url : input.toString(),
       window.location.href,
     );
+    const method = init?.method ?? "GET";
     const asking = url.pathname + url.search;
-    asked.push(asking);
-    const answer = answers[asking] ?? answers[url.pathname] ?? { status: 404 };
+    const body = typeof init?.body === "string" ? ` ${init.body}` : "";
+    asked.push(method === "GET" ? asking : `${method} ${asking}${body}`);
+    const answer = answers[`${method} ${asking}`] ??
+      answers[asking] ??
+      answers[url.pathname] ?? { status: 404 };
     return Promise.resolve(
       new Response(
         answer.body === undefined ? null : JSON.stringify(answer.body),
