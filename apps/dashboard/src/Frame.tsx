@@ -1,11 +1,9 @@
 import type { Me, Organisation, SiteChoice } from "@nextreception/contract";
 import {
-  FormControl,
   Heading,
   Link,
   NavList,
   PageLayout,
-  Select,
   Spinner,
   Text,
 } from "@primer/react";
@@ -19,6 +17,7 @@ import {
 import { type ApiResult, fetchMe, fetchOrganisation } from "./api.js";
 import type { FrameContext } from "./frame-context.js";
 import styles from "./Frame.module.css";
+import { MenuSelect } from "./MenuSelect.js";
 import {
   addressedSite,
   rememberSite,
@@ -204,21 +203,18 @@ function SitePicker({
     return <Text className={styles.site}>{site.displayName}</Text>;
   }
   return (
-    <FormControl className={styles.site}>
-      <FormControl.Label visuallyHidden>Site</FormControl.Label>
-      <Select
-        value={String(site.id)}
-        onChange={(event) => {
-          onChoose(Number(event.target.value));
-        }}
-      >
-        {sites.map((choice) => (
-          <Select.Option key={choice.id} value={String(choice.id)}>
-            {choice.displayName}
-          </Select.Option>
-        ))}
-      </Select>
-    </FormControl>
+    <MenuSelect
+      label="Site"
+      labelHidden
+      options={sites.map((choice) => ({
+        value: String(choice.id),
+        label: choice.displayName,
+      }))}
+      value={String(site.id)}
+      onChange={(id) => {
+        onChoose(Number(id));
+      }}
+    />
   );
 }
 

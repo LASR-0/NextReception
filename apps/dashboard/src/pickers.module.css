@@ -1,0 +1,54 @@
+/* A picker with its label above, as Primer's FormControl lays out a
+   field. */
+.field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--base-size-4);
+}
+
+.label {
+  font-size: var(--text-body-size-medium);
+  font-weight: var(--base-text-weight-semibold);
+}
+
+/* react-day-picker's calendar in Primer's colours, sizes and type: its
+   own variables, set from Primer's tokens, so it follows light and dark
+   and the organisation's theme. */
+.calendar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--base-size-8);
+  padding: var(--base-size-12);
+  font-family: inherit;
+  font-size: var(--text-body-size-medium);
+  color: var(--fgColor-default);
+
+  --rdp-accent-color: var(--bgColor-accent-emphasis);
+  --rdp-accent-background-color: var(--bgColor-accent-muted);
+  --rdp-today-color: var(--fgColor-accent);
+  --rdp-day-height: var(--base-size-40);
+  --rdp-day-width: var(--base-size-40);
+  --rdp-day_button-height: var(--base-size-36);
+  --rdp-day_button-width: var(--base-size-36);
+  --rdp-day_button-border-radius: var(--borderRadius-medium);
+  --rdp-selected-border: var(--borderWidth-thick) solid
+    var(--borderColor-accent-emphasis);
+  --rdp-nav-height: var(--base-size-40);
+}
+
+/* The day chosen: filled, as Primer marks what's selected. */
+.calendar :global(.rdp-selected) :global(.rdp-day_button) {
+  background-color: var(--bgColor-accent-emphasis);
+  color: var(--fgColor-onEmphasis);
+}
+
+.calendar :global(.rdp-chevron) {
+  fill: var(--fgColor-muted);
+}
+
+.calendar :global(.rdp-day_button):focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: calc(-1 * var(--borderWidth-thick));
+}

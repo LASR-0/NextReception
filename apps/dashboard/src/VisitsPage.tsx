@@ -12,7 +12,6 @@ import {
   Link,
   PageHeader,
   SegmentedControl,
-  Select,
   Text,
   TextInput,
 } from "@primer/react";
@@ -25,8 +24,10 @@ import {
   useSearchParams,
 } from "react-router";
 import { type ApiResult, fetchVisits } from "./api.js";
+import { DatePicker } from "./DatePicker.js";
 import { useFrame } from "./frame-context.js";
 import { POLL_MS, useLiveVisits } from "./live-visits.js";
+import { MenuSelect } from "./MenuSelect.js";
 import { type VisitsOutlet, visitLinkId } from "./VisitPanel.js";
 import { Empty, Loading, ProblemWith, SignedOut } from "./states.js";
 import {
@@ -236,34 +237,27 @@ function SiteVisits({ site, version }: { site: SiteChoice; version: number }) {
             </SegmentedControl.Button>
           ))}
         </SegmentedControl>
-        <FormControl>
-          <FormControl.Label>Type</FormControl.Label>
-          <Select
-            value={filters.type ?? ""}
-            onChange={(event) => {
-              const type = event.target.value;
-              setFilters({ ...filters, type: type === "" ? null : type });
-            }}
-          >
-            <Select.Option value="">All types</Select.Option>
-            {typesOf(visits ?? []).map((type) => (
-              <Select.Option key={type} value={type}>
-                {type}
-              </Select.Option>
-            ))}
-          </Select>
-        </FormControl>
-        <FormControl>
-          <FormControl.Label>Date</FormControl.Label>
-          <TextInput
-            type="date"
-            value={date}
-            max={today}
-            onChange={(event) => {
-              showDay(event.target.value);
-            }}
-          />
-        </FormControl>
+        <MenuSelect
+          label="Type"
+          options={[
+            { value: "", label: "All types" },
+            ...typesOf(visits ?? []).map((type) => ({
+              value: type,
+              label: type,
+            })),
+          ]}
+          value={filters.type ?? ""}
+          onChange={(type) => {
+            setFilters({ ...filters, type: type === "" ? null : type });
+          }}
+        />
+        <DatePicker
+          label="Date"
+          value={date}
+          max={today}
+          timeZone={site.timezone}
+          onChange={showDay}
+        />
         <FormControl className={styles.search}>
           <FormControl.Label>Search this day</FormControl.Label>
           <TextInput

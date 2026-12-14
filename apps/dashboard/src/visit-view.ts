@@ -124,3 +124,33 @@ export const typesOf = (visits: readonly VisitSummary[]): string[] =>
   [...new Set(visits.map((v) => v.buttonLabel))].sort((a, b) =>
     a.localeCompare(b, "en-AU"),
   );
+
+const QUARTER_MS = 15 * 60_000;
+
+// The times a visit's window can be set to end (C4): each quarter hour
+// after now up to `latest` (the API's latestLeave), `latest` itself, and
+// the time it ends now if that's still to come, in order. Australia's
+// zones are all whole quarter hours from UTC, so a quarter hour in UTC is
+// one in the site's zone. None when it can't be set (`latest` is null).
+export function leaveTimes(
+  now: Date,
+  latest: string | null,
+  current: string | null,
+): Date[] {
+  if (latest === null) return [];
+  const end = new Date(latest).getTime();
+  const times = new Set<number>();
+  for (
+    let at = Math.floor(now.getTime() / QUARTER_MS) * QUARTER_MS + QUARTER_MS;
+    at <= end;
+    at += QUARTER_MS
+  ) {
+    times.add(at);
+  }
+  if (end > now.getTime()) times.add(end);
+  if (current !== null) {
+    const at = new Date(current).getTime();
+    if (at > now.getTime() && at <= end) times.add(at);
+  }
+  return [...times].sort((a, b) => a - b).map((at) => new Date(at));
+}

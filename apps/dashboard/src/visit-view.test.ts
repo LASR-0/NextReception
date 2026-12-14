@@ -4,6 +4,7 @@ import {
   NO_FILTERS,
   countsOf,
   filterVisits,
+  leaveTimes,
   nameOf,
   statusOf,
   typesOf,
@@ -143,4 +144,44 @@ describe("the filters", () => {
 test("a delivery without a visitor's name goes by its courier", () => {
   expect(nameOf(delivery)).toBe("Example Couriers");
   expect(nameOf(aVisit({ visitorName: "Alex Sample" }))).toBe("Alex Sample");
+});
+
+describe("the times a visit's window can end", () => {
+  // 10:07 am in Brisbane; the latest it can end is 11:00 am.
+  const now = new Date("2026-12-14T00:07:00Z");
+  const times = (latest: string | null, current: string | null = null) =>
+    leaveTimes(now, latest, current).map((at) => at.toISOString());
+
+  test("are each quarter hour from now up to the latest", () => {
+    expect(times("2026-12-14T01:00:00Z")).toEqual([
+      "2026-12-14T00:15:00.000Z",
+      "2026-12-14T00:30:00.000Z",
+      "2026-12-14T00:45:00.000Z",
+      "2026-12-14T01:00:00.000Z",
+    ]);
+  });
+
+  test("end at the latest, on a quarter hour or not", () => {
+    expect(times("2026-12-14T00:40:00Z")).toEqual([
+      "2026-12-14T00:15:00.000Z",
+      "2026-12-14T00:30:00.000Z",
+      "2026-12-14T00:40:00.000Z",
+    ]);
+  });
+
+  test("include the time it ends now, if still to come", () => {
+    expect(times("2026-12-14T00:30:00Z", "2026-12-14T00:22:00Z")).toEqual([
+      "2026-12-14T00:15:00.000Z",
+      "2026-12-14T00:22:00.000Z",
+      "2026-12-14T00:30:00.000Z",
+    ]);
+    expect(times("2026-12-14T00:30:00Z", "2026-12-14T00:05:00Z")).toHaveLength(
+      2,
+    );
+  });
+
+  test("are none when it can't be set, or it's too late", () => {
+    expect(times(null)).toEqual([]);
+    expect(times("2026-12-14T00:07:00Z")).toEqual([]);
+  });
 });

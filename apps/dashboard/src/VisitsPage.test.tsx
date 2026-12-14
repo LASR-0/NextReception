@@ -1,8 +1,17 @@
 import type { Me, VisitList, VisitSummary } from "@nextreception/contract";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { type FakeAnswer, fakeApi, ok, renderAt } from "./test/render.js";
+import {
+  type FakeAnswer,
+  chosenIn,
+  choose,
+  fakeApi,
+  menuButton,
+  ok,
+  optionsIn,
+  renderAt,
+} from "./test/render.js";
 import { aVisit } from "./test/visits.js";
 
 // The Visits page (brief 5, C1). Invented organisation, people, sites and
@@ -119,6 +128,9 @@ async function rows() {
 // A count by its label.
 const count = (label: string) =>
   screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
+// A day in the date picker's calendar, by its date ("11 December 2026").
+const dayButton = (calendar: HTMLElement, day: string) =>
+  within(calendar).getByRole("button", { name: (name) => name.includes(day) });
 const visitorsShown = async () => (await rows()).map((cells) => cells[0]);
 
 test("lists the site's visits today, in its zone, saying so", async () => {
@@ -252,15 +264,15 @@ test("shows one type, from those the day has", async () => {
   const user = userEvent.setup();
   await table();
 
-  const type = screen.getByRole<HTMLSelectElement>("combobox", {
-    name: "Type",
-  });
-  expect(
-    within(type)
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual(["All types", "Contractor", "Delivery", "Here for a meeting"]);
-  await user.selectOptions(type, "Contractor");
+  expect(chosenIn("Type")).toBe("All types");
+  expect(await optionsIn(user, "Type")).toEqual([
+    "All types",
+    "Contractor",
+    "Delivery",
+    "Here for a meeting",
+  ]);
+  await choose(user, "Type", "Contractor");
+  expect(chosenIn("Type")).toBe("Contractor");
   expect(await visitorsShown()).toEqual(["Riley ExampleCoastal Example"]);
   expect(screen.getByRole("heading", { name: "1 visit" })).toBeDefined();
 });
@@ -288,13 +300,22 @@ test("opens another day, in the address, and counts it as that day", async () =>
     ),
   });
   renderAt("/visits");
+  const user = userEvent.setup();
   await table();
 
-  const date = screen.getByLabelText<HTMLInputElement>("Date");
-  expect(date.value).toBe("2026-12-14");
-  expect(date.max).toBe("2026-12-14");
-  // As a browser's date picker sets it: all at once.
-  fireEvent.change(date, { target: { value: "2026-12-11" } });
+  expect(chosenIn("Date")).toBe("Mon, 14 Dec 2026");
+  await user.click(menuButton("Date"));
+  const calendar = await screen.findByRole("dialog", { name: "Date" });
+  // Weeks start on Monday, and no day after today can be picked.
+  // (The weekdays' header is hidden from screen readers, as each day's
+  // button names its weekday.)
+  expect(calendar.querySelector("th")?.getAttribute("aria-label")).toBe(
+    "Monday",
+  );
+  expect(dayButton(calendar, "15 December 2026").hasAttribute("disabled")).toBe(
+    true,
+  );
+  await user.click(dayButton(calendar, "11 December 2026"));
 
   expect(await screen.findByText("Still on site")).toBeDefined();
   expect(
@@ -324,12 +345,7 @@ test("opens the site and day its address names", async () => {
   ).toBeDefined();
   expect(await visitorsShown()).toHaveLength(1);
   // The picker follows, and remembers it.
-  expect(
-    within(screen.getByRole("banner")).getByRole<HTMLSelectElement>(
-      "combobox",
-      { name: "Site" },
-    ).value,
-  ).toBe("2");
+  expect(chosenIn("Site", screen.getByRole("banner"))).toBe("Example South");
   expect(window.localStorage.getItem("nextreception.site")).toBe("2");
 });
 
@@ -348,10 +364,7 @@ test("picking another site lists its visits, and the address follows", async () 
   const user = userEvent.setup();
   await table();
 
-  await user.selectOptions(
-    within(screen.getByRole("banner")).getByRole("combobox", { name: "Site" }),
-    "Example South",
-  );
+  await choose(user, "Site", "Example South", screen.getByRole("banner"));
   await waitFor(async () => {
     expect(await visitorsShown()).toEqual(["Morgan SouthExample Pty Ltd"]);
   });

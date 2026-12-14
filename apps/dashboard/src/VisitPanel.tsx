@@ -8,11 +8,9 @@ import {
   Banner,
   Button,
   Dialog,
-  FormControl,
   Heading,
   Label,
   Spinner,
-  TextInput,
 } from "@primer/react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
@@ -34,7 +32,8 @@ import type { FrameContext } from "./frame-context.js";
 import { problemAbove, problemAt } from "./problems.js";
 import { ProblemWith, Refused } from "./states.js";
 import { dayIn, formatMoment, formatTime, timeField } from "./times.js";
-import { nameOf, statusOf } from "./visit-view.js";
+import { leaveTimes, nameOf, statusOf } from "./visit-view.js";
+import { MenuSelect } from "./MenuSelect.js";
 import styles from "./VisitPanel.module.css";
 
 // A visit's details (brief 5, C2), in a panel over the Visits page at its
@@ -315,11 +314,16 @@ function Actions({
   onSignOut: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
-  const [until, setUntil] = useState(
-    visit.expectedOutAt === null
-      ? ""
-      : timeField(visit.expectedOutAt, timeZone),
-  );
+  // The times it can be set to: quarter hours from now to the latest the
+  // API takes, and the time it's set to now.
+  const times = leaveTimes(
+    new Date(),
+    visit.latestLeave,
+    visit.expectedOutAt,
+  ).map((at) => ({
+    value: timeField(at, timeZone),
+    label: formatTime(at, timeZone),
+  }));
   const [confirming, setConfirming] = useState(false);
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -350,35 +354,32 @@ function Actions({
         </div>
       )}
 
-      <form
-        className={styles.window}
-        onSubmit={(event) => {
-          event.preventDefault();
-          void run(() => onWindow(until));
-        }}
-      >
-        <FormControl>
-          <FormControl.Label>Leaving at</FormControl.Label>
-          <FormControl.Caption>
-            They'll be signed out then, unless they sign out first.
-          </FormControl.Caption>
-          <TextInput
-            type="time"
-            value={until}
-            onChange={(event) => {
-              setUntil(event.target.value);
-            }}
-          />
-          {untilProblem !== null && (
-            <FormControl.Validation variant="error">
-              {untilProblem}
-            </FormControl.Validation>
-          )}
-        </FormControl>
-        <Button type="submit" disabled={busy || until === ""}>
-          Set the time
-        </Button>
-      </form>
+      <div className={styles.window}>
+        <MenuSelect
+          label="Leaving at"
+          options={times}
+          value={
+            visit.expectedOutAt === null
+              ? null
+              : timeField(visit.expectedOutAt, timeZone)
+          }
+          onChange={(until) => {
+            void run(() => onWindow(until));
+          }}
+          disabled={busy || times.length === 0}
+          empty="Not set"
+        />
+        <p className={styles.muted}>
+          {times.length === 0
+            ? "It's too late to change it today."
+            : "They'll be signed out then, unless they sign out first."}
+        </p>
+        {untilProblem !== null && (
+          <p className={styles.failed} role="alert">
+            {untilProblem}
+          </p>
+        )}
+      </div>
 
       <div>
         <Button

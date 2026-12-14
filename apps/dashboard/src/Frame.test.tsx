@@ -2,7 +2,15 @@ import type { Me } from "@nextreception/contract";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { expect, test } from "vitest";
-import { type FakeAnswer, fakeApi, ok, renderAt } from "./test/render.js";
+import {
+  type FakeAnswer,
+  chosenIn,
+  choose,
+  fakeApi,
+  ok,
+  optionsIn,
+  renderAt,
+} from "./test/render.js";
 
 // The frame (brief 5, A): each page at its own address, the menu by role,
 // the header (organisation, site picker, who is signed in) and what shows
@@ -54,8 +62,12 @@ const menuLinks = () =>
     .getAllByRole("link")
     .map((link) => link.textContent);
 const header = () => screen.getByRole("banner");
-const sitePicker = () =>
-  within(header()).getByRole<HTMLSelectElement>("combobox", { name: "Site" });
+// The site picked, as the header's menu shows it.
+const sitePicked = () => chosenIn("Site", header());
+const hasSitePicker = () =>
+  within(header()).queryByRole("button", {
+    name: (name) => name.startsWith("Site "),
+  }) !== null;
 
 // The pages
 
@@ -255,14 +267,14 @@ test("the site picker starts at the person's own site", async () => {
   signedInAs(staff);
   renderAt("/you");
 
+  const user = userEvent.setup();
   await waitFor(() => {
-    expect(sitePicker().value).toBe(String(south.id));
+    expect(sitePicked()).toBe("Example South");
   });
-  expect(
-    within(sitePicker())
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual(["Example North", "Example South"]);
+  expect(await optionsIn(user, "Site", header())).toEqual([
+    "Example North",
+    "Example South",
+  ]);
 });
 
 test("a site chosen is remembered in this browser", async () => {
@@ -271,15 +283,15 @@ test("a site chosen is remembered in this browser", async () => {
   const user = userEvent.setup();
 
   await waitFor(() => {
-    expect(sitePicker().value).toBe(String(south.id));
+    expect(sitePicked()).toBe("Example South");
   });
-  await user.selectOptions(sitePicker(), "Example North");
-  expect(sitePicker().value).toBe(String(north.id));
+  await choose(user, "Site", "Example North", header());
+  expect(sitePicked()).toBe("Example North");
   first.unmount();
 
   renderAt("/you");
   await waitFor(() => {
-    expect(sitePicker().value).toBe(String(north.id));
+    expect(sitePicked()).toBe("Example North");
   });
 });
 
@@ -288,7 +300,7 @@ test("with no site of their own, the picker starts at the first site", async () 
   renderAt("/you");
 
   await waitFor(() => {
-    expect(sitePicker().value).toBe(String(north.id));
+    expect(sitePicked()).toBe("Example North");
   });
 });
 
@@ -297,7 +309,7 @@ test("with one site, the header names it and offers no choice", async () => {
   renderAt("/you");
 
   expect(await within(header()).findByText("Example North")).toBeDefined();
-  expect(within(header()).queryByRole("combobox")).toBeNull();
+  expect(hasSitePicker()).toBe(false);
 });
 
 test("with no sites yet, there's no site picker", async () => {
@@ -305,5 +317,5 @@ test("with no sites yet, there's no site picker", async () => {
   renderAt("/you");
 
   expect(await screen.findByRole("heading", { name: "You" })).toBeDefined();
-  expect(within(header()).queryByRole("combobox")).toBeNull();
+  expect(hasSitePicker()).toBe(false);
 });

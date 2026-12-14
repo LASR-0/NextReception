@@ -4,10 +4,19 @@ import {
   type VisitList,
   VisitSummary,
 } from "@nextreception/contract";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { type FakeAnswer, fakeApi, ok, renderAt } from "./test/render.js";
+import {
+  type FakeAnswer,
+  chosenIn,
+  choose,
+  fakeApi,
+  menuButton,
+  ok,
+  optionsIn,
+  renderAt,
+} from "./test/render.js";
 import { aVisitDetail } from "./test/visits.js";
 
 // A visit's details and actions (brief 5, C2). Invented organisation,
@@ -239,11 +248,13 @@ test("sets when they'll leave, as a time in the site's zone", async () => {
   const user = userEvent.setup();
 
   const shown = await panel();
-  const time = within(shown).getByLabelText<HTMLInputElement>(/Leaving at/);
-  expect(time.value).toBe("17:00");
-  await user.clear(time);
-  await user.type(time, "15:00");
-  await user.click(within(shown).getByRole("button", { name: "Set the time" }));
+  expect(chosenIn("Leaving at", shown)).toBe("5:00 pm");
+  // Each quarter hour from now (10 am) to the latest the API takes.
+  const times = await optionsIn(user, "Leaving at", shown);
+  expect(times[0]).toBe("10:15 am");
+  expect(times.at(-1)).toBe("5:30 pm");
+  expect(times).toHaveLength(30);
+  await choose(user, "Leaving at", "3:00 pm", shown);
 
   expect(
     await within(shown).findByText("They're expected to leave at 3:00 pm."),
@@ -252,7 +263,28 @@ test("sets when they'll leave, as a time in the site's zone", async () => {
   expect(asked).toContain('PATCH /api/visits/5/window {"until":"15:00"}');
 });
 
-test("shows a refused time against the field", async () => {
+test("opens the times on the one already chosen", async () => {
+  signedInAs(staff, {});
+  renderAt("/visits/5?site=1");
+  const user = userEvent.setup();
+
+  const shown = await panel();
+  await user.click(menuButton("Leaving at", shown));
+  const times = await screen.findAllByRole("menuitemradio");
+  // In a browser, Primer focuses the first time when the menu opens;
+  // happy-dom lays nothing out, so do that here. Thirty times run from
+  // 10:15 am, so 5:00 pm is well down the list.
+  act(() => {
+    times[0]?.focus();
+  });
+
+  await waitFor(() => {
+    expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+  });
+  expect(document.activeElement?.textContent.trim()).toBe("5:00 pm");
+});
+
+test("shows a refused time beside its menu", async () => {
   signedInAs(staff, {
     "PATCH /api/visits/5/window": {
       status: 400,
@@ -270,17 +302,11 @@ test("shows a refused time against the field", async () => {
   const user = userEvent.setup();
 
   const shown = await panel();
-  const time = within(shown).getByLabelText<HTMLInputElement>(/Leaving at/);
-  await user.clear(time);
-  await user.type(time, "08:00");
-  await user.click(within(shown).getByRole("button", { name: "Set the time" }));
+  await choose(user, "Leaving at", "10:15 am", shown);
 
-  expect(
-    await within(shown).findByText(
-      "That time has passed. Pick a time later today.",
-    ),
-  ).toBeDefined();
-  expect(time.getAttribute("aria-invalid")).toBe("true");
+  expect((await within(shown).findByRole("alert")).textContent).toBe(
+    "That time has passed. Pick a time later today.",
+  );
   expect(within(shown).queryByText("That didn't work")).toBeNull();
 });
 
@@ -365,7 +391,11 @@ test("offers nothing to do to someone who may only see the visit", async () => {
     within(shown).queryByRole("button", { name: "Claim this visitor" }),
   ).toBeNull();
   expect(within(shown).queryByRole("button", { name: "Sign out" })).toBeNull();
-  expect(within(shown).queryByLabelText(/Leaving at/)).toBeNull();
+  expect(
+    within(shown).queryByRole("button", {
+      name: (name) => name.startsWith("Leaving at"),
+    }),
+  ).toBeNull();
   expect(
     within(shown).getByRole("heading", { name: "Who was told" }),
   ).toBeDefined();
@@ -403,4 +433,22 @@ test("an address that isn't a visit's says so, asking nothing", async () => {
 
   expect(await screen.findByText("There's no visit here")).toBeDefined();
   expect(asked.some((path) => path.startsWith("/api/visits/"))).toBe(false);
+});
+
+test("says when it's too late to change when they'll leave", async () => {
+  signedInAs(staff, {
+    // The latest it could end is already past.
+    "/api/visits/5": ok({ ...visit, latestLeave: "2026-12-13T23:59:00Z" }),
+  });
+  renderAt("/visits/5?site=1");
+
+  const shown = await panel();
+  expect(
+    within(shown).getByText("It's too late to change it today."),
+  ).toBeDefined();
+  expect(
+    within(shown)
+      .getByRole("button", { name: (name) => name.startsWith("Leaving at") })
+      .hasAttribute("disabled"),
+  ).toBe(true);
 });

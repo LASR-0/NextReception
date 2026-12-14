@@ -1,5 +1,6 @@
 import { BaseStyles } from "@primer/react";
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { vi } from "vitest";
@@ -58,4 +59,44 @@ export function renderAt(address: string) {
     </BaseStyles>,
   );
   return { ...result, router };
+}
+
+// A menu (MenuSelect) by its label: its button, which is named by the
+// label and what's chosen ("Type All types").
+export function menuButton(
+  label: string,
+  within_: HTMLElement = document.body,
+): HTMLElement {
+  return within(within_).getByRole("button", {
+    name: (name) => name === label || name.startsWith(`${label} `),
+  });
+}
+
+// What a menu shows as chosen.
+export const chosenIn = (label: string, within_?: HTMLElement) =>
+  menuButton(label, within_).textContent.trim();
+
+// Opens a menu by its label and chooses an option.
+export async function choose(
+  user: UserEvent,
+  label: string,
+  option: string,
+  within_?: HTMLElement,
+) {
+  await user.click(menuButton(label, within_));
+  await user.click(await screen.findByRole("menuitemradio", { name: option }));
+}
+
+// The options a menu offers, opening it and closing it again.
+export async function optionsIn(
+  user: UserEvent,
+  label: string,
+  within_?: HTMLElement,
+) {
+  await user.click(menuButton(label, within_));
+  const options = (await screen.findAllByRole("menuitemradio")).map((item) =>
+    item.textContent.trim(),
+  );
+  await user.keyboard("{Escape}");
+  return options;
 }
