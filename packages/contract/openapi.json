@@ -6091,6 +6091,79 @@
         }
       }
     },
+    "/api/me/backup-choices": {
+      "get": {
+        "operationId": "searchMyBackupChoices",
+        "summary": "Search for someone to be your backup",
+        "description": "For anyone HRT has (D117): active people only, never yourself, matched on preferred and legal names as the admins' search is, your own location's people first. Names, department and location only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "description": "Words from a person's preferred or legal name; each must be found in it"
+            },
+            "required": true,
+            "description": "Words from a person's preferred or legal name; each must be found in it",
+            "name": "query",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The people found, at most 20",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleSearchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No search text or too much (see details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your email doesn't match anyone active in HRT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/people/{id}/chain": {
       "get": {
         "operationId": "getPersonChain",

@@ -1,4 +1,5 @@
 import {
+  BackupChoicesQuery,
   EmailChain,
   PeopleQuery,
   PeopleSearchResult,
@@ -10,7 +11,7 @@ import type { Database } from "../db.js";
 import { HttpError } from "../errors.js";
 import { requireAdmin, staffOf } from "../identity.js";
 import { parseBody } from "../parse-body.js";
-import { searchPeople } from "../people.js";
+import { searchBackupChoices, searchPeople } from "../people.js";
 import { sendValid } from "../respond.js";
 import { emailChain, sitePeople } from "../site-people.js";
 import { NO_SITE, pathId } from "./path-id.js";
@@ -21,9 +22,10 @@ const NOT_IN_HRT =
 
 // People (brief 2, D5; brief 5, D1). Searching for people to choose as
 // recipients, a site's people for the People page and anyone's email chain
-// are for admins (D45, D112); your own chain, for the You page (D109), is
-// for anyone in HRT. The query string is read through its schema as a body
-// would be, so a problem is refused the same way.
+// are for admins (D45, D112); your own chain and people who could be your
+// backup, for the You page (D109, D117), are for anyone in HRT. A query
+// string is read through its schema as a body would be, so a problem is
+// refused the same way.
 export function peopleRoutes(
   db: Database,
   now: () => Date = () => new Date(),
@@ -47,9 +49,24 @@ export function peopleRoutes(
     sendValid(res, EmailChain, chain);
   });
 
-  router.get("/me/chain", async (_req, res) => {
-    const personId = await personForEmail(db, staffOf(res).email);
+  const yourself = async (email: string) => {
+    const personId = await personForEmail(db, email);
     if (personId === null) throw new HttpError("forbidden", NOT_IN_HRT);
+    return personId;
+  };
+
+  router.get("/me/backup-choices", async (req, res) => {
+    const personId = await yourself(staffOf(res).email);
+    const { query } = parseBody(BackupChoicesQuery, req.query);
+    sendValid(
+      res,
+      PeopleSearchResult,
+      await searchBackupChoices(db, query, personId),
+    );
+  });
+
+  router.get("/me/chain", async (_req, res) => {
+    const personId = await yourself(staffOf(res).email);
     const chain = await emailChain(db, personId, now());
     if (chain === null) throw new Error("A person found moments ago");
     sendValid(res, EmailChain, chain);

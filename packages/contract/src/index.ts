@@ -97,6 +97,7 @@ export {
 export { Organisation } from "./schemas/organisation.js";
 export { SiteDepartment, SiteDepartmentList } from "./schemas/department.js";
 export {
+  BackupChoicesQuery,
   PEOPLE_SEARCH,
   PeopleQuery,
   PeopleSearchResult,

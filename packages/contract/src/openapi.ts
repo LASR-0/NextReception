@@ -36,7 +36,11 @@ import {
 import { Me } from "./schemas/me.js";
 import { VisitEvent } from "./schemas/events.js";
 import { Organisation } from "./schemas/organisation.js";
-import { PeopleQuery, PeopleSearchResult } from "./schemas/person.js";
+import {
+  BackupChoicesQuery,
+  PeopleQuery,
+  PeopleSearchResult,
+} from "./schemas/person.js";
 import { EmailChain, SitePeople } from "./schemas/site-people.js";
 import {
   KioskReturningVisitor,
@@ -635,6 +639,31 @@ export function buildOpenApiDocument(): OpenApiDocument {
       200: { description: "The site's people", content: json(SitePeople) },
       ...adminOnly,
       ...noSite,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/me/backup-choices",
+    operationId: "searchMyBackupChoices",
+    summary: "Search for someone to be your backup",
+    description:
+      "For anyone HRT has (D117): active people only, never yourself, matched on preferred and legal names as the admins' search is, your own location's people first. Names, department and location only.",
+    request: { query: BackupChoicesQuery },
+    responses: {
+      200: {
+        description: "The people found, at most 20",
+        content: json(PeopleSearchResult),
+      },
+      400: {
+        description: "No search text or too much (see details)",
+        content: json(ErrorResponse),
+      },
+      403: {
+        description: "Your email doesn't match anyone active in HRT",
+        content: json(ErrorResponse),
+      },
       ...errorResponses,
     },
   });

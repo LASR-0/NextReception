@@ -43,6 +43,17 @@ export const PeopleQuery = z.strictObject({
 });
 export type PeopleQuery = z.infer<typeof PeopleQuery>;
 
+// GET /api/me/backup-choices?query=: people who could be the caller's
+// backup (brief 5, D3; D117), for anyone HRT has.
+export const BackupChoicesQuery = z.strictObject({
+  query: plainText({ max: PEOPLE_SEARCH.queryMax })
+    .min(1)
+    .describe(
+      "Words from a person's preferred or legal name; each must be found in it",
+    ),
+});
+export type BackupChoicesQuery = z.infer<typeof BackupChoicesQuery>;
+
 export const PeopleSearchResult = z
   .object({
     people: z

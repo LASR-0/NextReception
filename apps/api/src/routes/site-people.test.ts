@@ -1,7 +1,11 @@
 import { once } from "node:events";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { EmailChain, SitePeople } from "@nextreception/contract";
+import {
+  EmailChain,
+  PeopleSearchResult,
+  SitePeople,
+} from "@nextreception/contract";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createApp } from "../app.js";
 import type { Config } from "../config.js";
@@ -337,5 +341,43 @@ describe("who gets someone's emails now", () => {
       (await chainOf("/api/me/chain", "dan.example@example.net")).personId,
     ).toBe(id("Dan"));
     expect((await get("/api/me/chain", "nobody@example.org")).status).toBe(403);
+  });
+});
+
+describe("people who could be your backup (D117)", () => {
+  test("are active people other than you, your own location's first, for anyone in HRT", async () => {
+    const response = await get(
+      "/api/me/backup-choices?query=example",
+      "sam@example.org",
+    );
+    expect(response.status).toBe(200);
+    const body = PeopleSearchResult.parse(await response.json());
+    // Old has finished, and Sam is asking; Zed is at the other location.
+    expect(body.people.map((p) => p.name)).toEqual([
+      "Bea Example",
+      "Dan Example",
+      "Lou Example",
+      "Max Example",
+      "Ned Example",
+      "Zed Example",
+    ]);
+    expect(body.people[0]).toEqual({
+      id: id("Bea"),
+      name: "Bea Example",
+      departmentName: "Workshop",
+      locationName: "Example North",
+      isActive: true,
+    });
+    expect(body.more).toBe(false);
+  });
+
+  test("need search text, and someone in HRT asking", async () => {
+    expect(
+      (await get("/api/me/backup-choices?query=", "sam@example.org")).status,
+    ).toBe(400);
+    expect(
+      (await get("/api/me/backup-choices?query=sam", "nobody@example.org"))
+        .status,
+    ).toBe(403);
   });
 });

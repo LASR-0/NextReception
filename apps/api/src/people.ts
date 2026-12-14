@@ -90,7 +90,35 @@ export async function searchPeople(
     }
     ownLocationId = site.locationId;
   }
+  return findPeople(db, query, ownLocationId, () => true);
+}
 
+// People who could be someone's backup (D117), for anyone HRT has: active
+// people only, never themselves, their own location's first.
+export async function searchBackupChoices(
+  db: Database,
+  query: string,
+  personId: number,
+): Promise<PeopleSearchResult> {
+  const person = await db.person.findUnique({
+    where: { id: personId },
+    select: { locationId: true },
+  });
+  return findPeople(
+    db,
+    query,
+    person?.locationId ?? null,
+    (found) => found.isActive && found.id !== personId,
+  );
+}
+
+// The people whose names hold every word, among those `include` takes.
+async function findPeople(
+  db: Database,
+  query: string,
+  ownLocationId: number | null,
+  include: (person: { id: number; isActive: boolean }) => boolean,
+): Promise<PeopleSearchResult> {
   const words = folded(query)
     .split(/\s+/u)
     .filter((word) => word !== "");
@@ -103,6 +131,7 @@ export async function searchPeople(
     },
   });
   const found = people
+    .filter(include)
     .filter((person) => {
       const names = folded(
         [
