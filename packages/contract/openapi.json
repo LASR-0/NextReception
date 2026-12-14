@@ -2054,6 +2054,10 @@
             ],
             "format": "date-time"
           },
+          "anyoneTold": {
+            "type": "boolean",
+            "description": "Whether anyone was emailed of the arrival: a signed-in visit someone was told of and nobody has claimed is waiting for a host"
+          },
           "hasPhoto": {
             "type": "boolean",
             "description": "Whether GET /api/visits/{id}/photo has a photo to give"
@@ -2081,6 +2085,7 @@
           "signedOutBy",
           "claimedByName",
           "claimedAt",
+          "anyoneTold",
           "hasPhoto",
           "canAct"
         ]
@@ -2194,6 +2199,10 @@
             ],
             "format": "date-time"
           },
+          "anyoneTold": {
+            "type": "boolean",
+            "description": "Whether anyone was emailed of the arrival: a signed-in visit someone was told of and nobody has claimed is waiting for a host"
+          },
           "hasPhoto": {
             "type": "boolean",
             "description": "Whether GET /api/visits/{id}/photo has a photo to give"
@@ -2232,6 +2241,7 @@
           "signedOutBy",
           "claimedByName",
           "claimedAt",
+          "anyoneTold",
           "hasPhoto",
           "canAct",
           "deviceName",

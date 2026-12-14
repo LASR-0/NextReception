@@ -435,6 +435,8 @@ describe("GET /api/visits", () => {
       signedOutBy: null,
       claimedByName: null,
       claimedAt: null,
+      // The kiosk emailed the host.
+      anyoneTold: true,
       hasPhoto: true,
       canAct: true,
     });
@@ -502,6 +504,40 @@ describe("GET /api/visits", () => {
     expect(
       (await listed("admin@example.org", `${north()}&date=2026-11-01`)).visits,
     ).toEqual([]);
+  });
+
+  test("says whether anyone was told of each arrival", async () => {
+    const { id: deviceId } = await db.device.findFirstOrThrow({
+      where: { siteId: sites.north },
+    });
+    // Signed in without the kiosk's routing, so nobody was told.
+    const untold = await db.visit.create({
+      data: {
+        siteId: sites.north,
+        buttonName: "Contractors",
+        buttonLabel: "Contractor",
+        buttonType: "NOTIFY",
+        visitorName: "Nobody Told",
+        status: "SIGNED_IN",
+        signedInAt: new Date(),
+        signInDeviceId: deviceId,
+        signInKey: "nobody-told",
+        deleteAfter: new Date("2027-12-01T00:00:00Z"),
+      },
+    });
+    try {
+      const told = Object.fromEntries(
+        (await listed("admin@example.org", north())).visits.map((v) => [
+          v.id,
+          v.anyoneTold,
+        ]),
+      );
+      // The kiosk emailed the host.
+      expect(told[visits.hal]).toBe(true);
+      expect(told[untold.id]).toBe(false);
+    } finally {
+      await db.visit.delete({ where: { id: untold.id } });
+    }
   });
 
   test("gives each person what D69 lets them see, saying which they can act on", async () => {

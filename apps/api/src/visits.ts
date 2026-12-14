@@ -72,6 +72,9 @@ function toSummary(visit: VisitRow, canAct: boolean, now: Date): VisitSummary {
         ? null
         : `${visit.claimedByPerson.firstName} ${visit.claimedByPerson.lastName}`,
     claimedAt: iso(visit.claimedAt),
+    // The arrival notifications access reads (D96), sent or not: routing
+    // chose someone, so someone should come.
+    anyoneTold: visit.notifications.length > 0,
     // Kept while its row is short of deleteAfter; the photo route also
     // finds out if the file has gone.
     hasPhoto:

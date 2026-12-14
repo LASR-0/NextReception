@@ -84,6 +84,11 @@ const visitFields = {
       "Who claimed the visit, as HRT names them; null until someone does (brief 4, D96)",
     ),
   claimedAt: z.iso.datetime().nullable(),
+  anyoneTold: z
+    .boolean()
+    .describe(
+      "Whether anyone was emailed of the arrival: a signed-in visit someone was told of and nobody has claimed is waiting for a host",
+    ),
   hasPhoto: z
     .boolean()
     .describe("Whether GET /api/visits/{id}/photo has a photo to give"),
