@@ -27,6 +27,7 @@ The commands assume the checkout is at `/opt/nextreception` and that you run Doc
   - `nextreception_backups`: the daily backups.
   - `nextreception_files`: visitors' photos, one file each under a random name, readable only by the container's user. Not backed up (D75): a returning visitor whose photo is lost is asked for a new one.
 - **Caddy, on the host**, terminates TLS, signs staff in through HRT (forward auth), and passes requests to the container's port. Two kinds of request skip the sign-in: the kiosk iPads' (`/api/kiosk/...`, checked by device token) and the links in NextReception's emails (`/links/...`, checked by the link's own token), which hosts open on their phones. It adds a secret header to every request; the API refuses any request without it, so the port is useless to anyone who skips Caddy.
+- **The dashboard's live updates**: each open page keeps one request open to `/api/events` (server-sent events), through Caddy and its sign-in like any page. It carries only which visit changed; the page fetches the rest. A heartbeat every 25 seconds keeps it open, and the site block needs nothing extra for it. If it drops, the page says "Live updates have stopped" and checks the list every 30 seconds until it's back.
 - **HRT**, on the same server, is the source of people, departments and locations. The API reads it once a day with an API key.
 
 When the container starts, it applies any new database migrations, then serves. A backup is made once a day, and the HRT sync runs once a day.
@@ -206,6 +207,8 @@ In a browser, at NextReception's address:
 4. Signed in as someone who isn't an admin, there's no **Sync now**.
 5. In the browser's developer tools, the console shows no content security policy errors.
 6. The live updates come through Caddy: in the console, run `new EventSource("/api/events").addEventListener("heartbeat", () => console.log(new Date()))`. It prints the time every 25 seconds, for as long as the page stays open. Nothing printed after a minute means something between the browser and the API is holding the stream back; times in bunches, that it's buffering it.
+7. A page's address works on its own: open Kiosk setup, choose its Buttons tab and reload. The same tab, for the same site, opens again; so does the address pasted into a new tab.
+8. With `ORGANISATION_LOGO_FILE` and `ORGANISATION_THEME_FILE` set, the header shows the logo and the primary buttons and links take the organisation's colours, in light and dark (switch the computer's appearance; the page follows).
 
 To check the Caddy block itself against a real Caddy, with forged headers, run `deploy/caddy/test/check.sh` on a development machine (see the comment at its top). It holds the live updates stream open for 28 seconds; `STREAM_CHECK_SECONDS=610` holds it for ten minutes.
 
@@ -271,7 +274,7 @@ The iPads need two things from Caddy: the site block's `@staff` matcher, which l
 
 ## Trying a whole visit with curl
 
-Until the iPad app exists, this walks one visit through the kiosk API as an iPad would, with curl, and through the dashboard's routes in the browser: pair, check in, read the configuration, search for the host, sign a visitor in with a photo, claim them from the host's email, see who's on site, sign them out. Use it after a deploy, to check the kiosk's side end to end. The test suite runs the same visit (`apps/api/src/whole-visit.test.ts`).
+Until the iPad app exists, this walks one visit through the kiosk API as an iPad would, with curl, and through the dashboard in the browser: pair, check in, read the configuration, search for the host, sign a visitor in with a photo, watch them arrive on the Visits page, claim them from the host's email, see who's on site, sign them out. Use it after a deploy, to check the kiosk's side and the live updates end to end. The test suite runs the same visit (`apps/api/src/whole-visit.test.ts`), and the live updates' part of it, through open streams (`apps/api/src/live-visit.test.ts`).
 
 The visit is real: it's in the site's visits for the day and kept like any other, and the device stays in the list. So do it before the site's kiosk is in use, with an invented visitor. You need:
 
@@ -338,9 +341,11 @@ The visit is real: it's in the site's visits for the day and kept like any other
    kiosk -X POST -H 'Content-Type: application/json' --data-binary @sign-in.json "$NR/api/kiosk/sign-in"
    ```
 
+   Before you run it, open the **Visits** page for the site in a browser tab, signed in as an admin or the host, and leave it open. Within a few seconds of the answer, without reloading, the visitor appears on it, "Waiting for a host". If they take up to 30 seconds, and the page says "Live updates have stopped", the stream isn't getting through: see check 6 in [Check it works](#6-check-it-works).
+
    The answer is the `visitId` and the host's name, as the Thanks screen shows it. A refusal names the question (`path`) and the rule broken, and saves nothing. Sending the same file again gives the same answer and no second visit, as its `signInKey` is the same; running the block again writes a new key, for a second visitor.
 
-6. **Read the host's email, and claim the visitor.** Within a few seconds the host gets "Test Visitor has arrived at" the site's name, with four buttons; outside production it goes to `MAIL_REDIRECT_TO` instead, its subject starting `[For <the host's address>]`. On a phone, open **Claim this visitor** and press its button: the page says you've claimed them, and `/api/visits/<visitId>` (step 7) shows `claimedByName`. **Set when they'll leave** sets a time today: at that time the API signs the visitor out itself (`VISIT_WINDOW`), as it does anyone still signed in at the site's end-of-day sign-out (`END_OF_DAY`). No email means a problem to find in the log ([alert lines](#watching-the-logs-and-alert-lines)): `notification_failed` if the relay refused it, `visit_reached_nobody` if nobody could be told.
+6. **Read the host's email, and claim the visitor.** Within a few seconds the host gets "Test Visitor has arrived at" the site's name, with four buttons; outside production it goes to `MAIL_REDIRECT_TO` instead, its subject starting `[For <the host's address>]`. On a phone, open **Claim this visitor** and press its button: the page says you've claimed them, the Visits page shows "Claimed by" the host within a few seconds, and `/api/visits/<visitId>` (step 7) shows `claimedByName`. **Set when they'll leave** sets a time today: at that time the API signs the visitor out itself (`VISIT_WINDOW`), as it does anyone still signed in at the site's end-of-day sign-out (`END_OF_DAY`). No email means a problem to find in the log ([alert lines](#watching-the-logs-and-alert-lines)): `notification_failed` if the relay refused it, `visit_reached_nobody` if nobody could be told.
 
 7. **See who's on site**, as the kiosk's sign-out screen lists them:
 
@@ -357,13 +362,9 @@ The visit is real: it's in the site's visits for the day and kept like any other
    kiosk -X POST -H 'Content-Type: application/json' -d "{\"visitId\":$VISIT}" "$NR/api/kiosk/sign-out"
    ```
 
-   The answer says goodbye by short name, with `"alreadySignedOut":false`; again, it says `true` and changes nothing. `/api/visits/<visitId>` now shows `SIGNED_OUT`, by `KIOSK`, and the device's name.
+   The answer says goodbye by short name, with `"alreadySignedOut":false`; again, it says `true` and changes nothing. The Visits page shows them signed out within a few seconds, and `/api/visits/<visitId>` shows `SIGNED_OUT`, by `KIOSK`, and the device's name.
 
-   To try the dashboard's sign-out too, sign a second visitor in (step 5) and, in the console, as an admin or the host:
-
-   ```js
-   await (await fetch("/api/visits/18/sign-out", { method: "POST" })).json()
-   ```
+   To try the dashboard's own buttons too, sign a second visitor in (step 5), and on the Visits page, signed in as the host, open them: **Claim this visitor**, a time under **Leaving at**, then **Sign out**. Each shows on any other open Visits page within a few seconds. An admin who isn't in HRT can't claim (only people in HRT can), but can sign out.
 
 9. **Check the log, and tidy up.** On the server, from the checkout folder:
 
