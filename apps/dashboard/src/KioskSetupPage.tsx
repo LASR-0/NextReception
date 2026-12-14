@@ -50,6 +50,7 @@ const TABS = [
   { to: "/kiosk", label: "Home screen" },
   { to: "/kiosk/buttons", label: "Buttons" },
   { to: "/kiosk/departments", label: "Departments" },
+  { to: "/kiosk/settings", label: "Site settings" },
 ] as const;
 
 export function KioskSetupPage() {
@@ -130,7 +131,11 @@ function SiteKioskSetup({
     setConfirming(null);
     if (result.state === "ok") {
       siteChanged(result.data);
-      if (startAgain) setVersion((v) => v + 1);
+      if (startAgain) {
+        setVersion((v) => v + 1);
+        // Discard can put back the site's name or time zone.
+        frame.sitesChanged();
+      }
     } else {
       setFailed(result);
     }

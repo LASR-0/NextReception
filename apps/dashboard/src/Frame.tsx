@@ -7,7 +7,7 @@ import {
   Spinner,
   Text,
 } from "@primer/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Link as RouterLink,
   Outlet,
@@ -67,6 +67,28 @@ export function Frame() {
     return () => {
       controller.abort();
     };
+  }, []);
+
+  // Fetched again when a site's name or time zone changes. What's shown
+  // stays if that fails: the page in front of it says what went wrong.
+  const [meVersion, setMeVersion] = useState(0);
+  useEffect(() => {
+    if (meVersion === 0) return;
+    const controller = new AbortController();
+    fetchMe(controller.signal).then(
+      (result) => {
+        if (result.state === "ok") setMe(result);
+      },
+      () => {
+        // Aborted: fetched again, or the frame closed.
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [meVersion]);
+  const sitesChanged = useCallback(() => {
+    setMeVersion((v) => v + 1);
   }, []);
 
   useEffect(() => {
@@ -139,7 +161,11 @@ export function Frame() {
         {signedIn === null ? (
           <NotSignedIn me={me} />
         ) : (
-          <Outlet context={{ me: signedIn, site } satisfies FrameContext} />
+          <Outlet
+            context={
+              { me: signedIn, site, sitesChanged } satisfies FrameContext
+            }
+          />
         )}
       </PageLayout.Content>
     </PageLayout>

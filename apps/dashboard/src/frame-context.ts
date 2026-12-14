@@ -9,6 +9,9 @@ export interface FrameContext {
   // The site chosen in the header's site picker; null when there are no
   // sites yet.
   site: SiteChoice | null;
+  // A site's name or time zone changed (Site settings, Discard): fetch
+  // who is signed in again, for the header's sites.
+  sitesChanged: () => void;
 }
 
 export const useFrame = () => useOutletContext<FrameContext>();
