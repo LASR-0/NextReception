@@ -139,6 +139,7 @@ describe("the OpenAPI document", () => {
       "VisitSummary",
       "VisitTold",
       "VisitWindowRequest",
+      "WarnedPerson",
     ]);
   });
 

@@ -116,6 +116,7 @@ export {
   DepartmentRoutingWarning,
   RoutingDeadEnd,
   RoutingWarnings,
+  WarnedPerson,
 } from "./schemas/routing-warnings.js";
 export {
   CreateSiteRequest,

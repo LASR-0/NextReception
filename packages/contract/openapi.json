@@ -2880,7 +2880,7 @@
           "people": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PersonSummary"
+              "$ref": "#/components/schemas/WarnedPerson"
             },
             "description": "Each person's backup is the next one's, and the last one's is the first"
           }
@@ -2889,11 +2889,48 @@
           "people"
         ]
       },
+      "WarnedPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "description": "Preferred first and last name"
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "locationName": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "False once HRT lists them as inactive or finished"
+          },
+          "siteId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The site at their HRT location; null if it has none"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "departmentName",
+          "locationName",
+          "isActive",
+          "siteId"
+        ]
+      },
       "RoutingDeadEnd": {
         "type": "object",
         "properties": {
           "person": {
-            "$ref": "#/components/schemas/PersonSummary"
+            "$ref": "#/components/schemas/WarnedPerson"
           },
           "reason": {
             "type": "string",

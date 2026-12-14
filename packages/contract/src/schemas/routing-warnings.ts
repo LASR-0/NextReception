@@ -6,10 +6,21 @@ import { PersonSummary } from "./person.js";
 // from HRT's people as synced, today's away periods and each site's
 // published setup, as the emails themselves are (D88).
 
+// A person in a warning, with the site their HRT location is, where the
+// dashboard opens them (brief 5, I1).
+export const WarnedPerson = PersonSummary.extend({
+  siteId: z
+    .number()
+    .int()
+    .nullable()
+    .describe("The site at their HRT location; null if it has none"),
+}).meta({ id: "WarnedPerson" });
+export type WarnedPerson = z.infer<typeof WarnedPerson>;
+
 export const BackupLoop = z
   .object({
     people: z
-      .array(PersonSummary)
+      .array(WarnedPerson)
       .describe(
         "Each person's backup is the next one's, and the last one's is the first",
       ),
@@ -18,7 +29,7 @@ export const BackupLoop = z
 
 export const RoutingDeadEnd = z
   .object({
-    person: PersonSummary,
+    person: WarnedPerson,
     reason: z
       .string()
       .describe(

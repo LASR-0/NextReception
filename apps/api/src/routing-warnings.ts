@@ -84,9 +84,15 @@ export async function routingWarnings(
     (
       await client.person.findMany({
         where: { id: { in: summaryIds } },
-        select: personSummarySelect,
+        select: {
+          ...personSummarySelect,
+          location: { select: { name: true, site: { select: { id: true } } } },
+        },
       })
-    ).map((row) => [row.id, toPersonSummary(row)]),
+    ).map((row) => [
+      row.id,
+      { ...toPersonSummary(row), siteId: row.location.site?.id ?? null },
+    ]),
   );
   const summary = (id: number) => {
     const found = summaries.get(id);

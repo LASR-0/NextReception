@@ -296,6 +296,46 @@ describe("routingWarnings", () => {
     ]);
   });
 
+  test("names the site each person in a warning is at, if any", async () => {
+    const warnings = await routingWarnings(db, NOW);
+    expect(warnings.loops[0]?.people.map((p) => p.siteId)).toEqual([
+      siteId,
+      siteId,
+    ]);
+    expect(warnings.deadEnds[0]?.person.siteId).toBe(siteId);
+
+    // Ann moves to a location with no site.
+    const elsewhere = await db.location.create({
+      data: {
+        hrtId: 2,
+        name: "Example Yard",
+        state: "WA",
+        timezone: "Australia/Perth",
+        isActive: true,
+        syncedAt: new Date("2026-12-01T00:00:00Z"),
+      },
+    });
+    const home = (
+      await db.person.findUniqueOrThrow({ where: { id: person("Ann") } })
+    ).locationId;
+    await db.person.update({
+      where: { id: person("Ann") },
+      data: { locationId: elsewhere.id },
+    });
+    try {
+      const moved = await routingWarnings(db, NOW);
+      expect(
+        moved.deadEnds.map((d) => [d.person.name, d.person.siteId]),
+      ).toEqual([["Ann Example", null]]);
+    } finally {
+      await db.person.update({
+        where: { id: person("Ann") },
+        data: { locationId: home },
+      });
+      await db.location.delete({ where: { id: elsewhere.id } });
+    }
+  });
+
   test("a sign-in button warns when nobody in its fallback group can be told", async () => {
     await setAway("Fay", true);
     try {
