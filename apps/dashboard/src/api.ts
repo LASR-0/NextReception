@@ -1,4 +1,6 @@
 import {
+  type ErrorCode,
+  type ErrorDetail,
   ErrorResponse,
   HrtSyncStatus,
   Me,
@@ -99,4 +101,72 @@ export async function startHrtSync(): Promise<StartSyncResult> {
   return parsed.success
     ? { state: "ok", data: parsed.data }
     : { state: "unavailable" };
+}
+
+// For a change answered with 204 and no body (a delete): its empty body
+// reads as null, which is all this accepts.
+export const NoContent: Schema<null> = {
+  safeParse: (value) =>
+    value === null ? { success: true, data: null } : { success: false },
+};
+
+// A change: the API's answer, or why it refused. A refusal carries the
+// API's message, written to be shown, and for a refused body every problem
+// found, each with where it is and the rule it breaks ({ path, rule }); the
+// message describes the first (problems.ts puts each against its field).
+export interface Refusal {
+  state: "refused";
+  status: number;
+  code: ErrorCode;
+  message: string;
+  details: ErrorDetail[];
+}
+
+export type SendResult<T> = ApiResult<T> | Refusal;
+
+// Sends a change (POST, PUT, PATCH or DELETE) with an optional JSON body,
+// and checks a successful answer against its schema. The CSRF check (D21)
+// sees a same-origin fetch. A 401 or a redirect is signed out; a refusal
+// whose body isn't the API's error shape, a 5xx, or no answer at all is
+// unavailable.
+export async function send<T>(
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
+  path: string,
+  schema: Schema<T>,
+  body?: unknown,
+): Promise<SendResult<T>> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers: {
+        Accept: "application/json",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      redirect: "manual",
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  } catch {
+    return { state: "unavailable" };
+  }
+
+  if (response.type === "opaqueredirect" || response.status === 401) {
+    return { state: "signed-out" };
+  }
+  const answer: unknown = await response.json().catch(() => null);
+  if (response.ok) {
+    const parsed = schema.safeParse(answer);
+    return parsed.success
+      ? { state: "ok", data: parsed.data }
+      : { state: "unavailable" };
+  }
+  const error = ErrorResponse.safeParse(answer);
+  if (response.status >= 500 || !error.success) return { state: "unavailable" };
+  return {
+    state: "refused",
+    status: response.status,
+    code: error.data.error.code,
+    message: error.data.error.message,
+    details: error.data.error.details ?? [],
+  };
 }

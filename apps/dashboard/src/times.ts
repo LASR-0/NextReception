@@ -1,0 +1,49 @@
+// Times as the dashboard shows them: always in a site's own time zone
+// (data model rule 4), never the browser's, so reception in Perth and an
+// admin in Sydney see a Perth visit at the same time. Australian English:
+// "9:05 am", "Mon, 14 Dec 2026". The zone is an IANA name, as the API gives
+// it (a site's `timezone`).
+
+const formatter = (options: Intl.DateTimeFormatOptions, timeZone: string) =>
+  new Intl.DateTimeFormat("en-AU", { ...options, timeZone });
+
+const asDate = (at: string | Date) =>
+  typeof at === "string" ? new Date(at) : at;
+
+// The time of day, e.g. "9:05 am".
+export const formatTime = (at: string | Date, timeZone: string): string =>
+  formatter({ timeStyle: "short" }, timeZone).format(asDate(at));
+
+// The day, e.g. "Mon, 14 Dec 2026".
+export const formatDay = (at: string | Date, timeZone: string): string =>
+  formatter(
+    { weekday: "short", day: "numeric", month: "short", year: "numeric" },
+    timeZone,
+  ).format(asDate(at));
+
+// A moment, e.g. "14 Dec 2026, 9:05 am".
+export const formatMoment = (at: string | Date, timeZone: string): string =>
+  formatter({ dateStyle: "medium", timeStyle: "short" }, timeZone).format(
+    asDate(at),
+  );
+
+// The zone's short name at that moment, e.g. "AEST", or "AEDT" in summer,
+// for a header or a time that could be read as another site's.
+export function zoneName(timeZone: string, at: string | Date): string {
+  const part = formatter({ timeZoneName: "short" }, timeZone)
+    .formatToParts(asDate(at))
+    .find((p) => p.type === "timeZoneName");
+  return part?.value ?? timeZone;
+}
+
+// The calendar day in the zone at that moment, as YYYY-MM-DD: what the
+// Visits page asks the API for (its `date`).
+export function dayIn(timeZone: string, at: string | Date): string {
+  const parts = formatter(
+    { year: "numeric", month: "2-digit", day: "2-digit" },
+    timeZone,
+  ).formatToParts(asDate(at));
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}

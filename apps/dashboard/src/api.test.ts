@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { Organisation } from "@nextreception/contract";
 import {
+  NoContent,
   fetchHrtSync,
   fetchMe,
   fetchOrganisation,
+  send,
   startHrtSync,
 } from "./api.js";
 
@@ -168,5 +171,123 @@ describe("startHrtSync", () => {
     expect(await startHrtSync()).toEqual({ state: "signed-out" });
     serverAnswers(new TypeError("Failed to fetch"));
     expect(await startHrtSync()).toEqual({ state: "unavailable" });
+  });
+});
+
+describe("send", () => {
+  const organisation = { name: "Example Org", logoUrl: null };
+
+  test("sends JSON without following redirects, and checks the answer", async () => {
+    const fetchMock = serverAnswers(json(organisation));
+    expect(
+      await send("PUT", "/api/example", Organisation, { name: "Example Org" }),
+    ).toEqual({ state: "ok", data: organisation });
+    expect(fetchMock).toHaveBeenCalledWith("/api/example", {
+      method: "PUT",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      redirect: "manual",
+      body: '{"name":"Example Org"}',
+    });
+  });
+
+  test("sends no body when given none", async () => {
+    const fetchMock = serverAnswers(json(organisation));
+    await send("POST", "/api/example", Organisation);
+    const init = fetchMock.mock.calls[0]?.[1];
+    expect(init?.body).toBeUndefined();
+    expect(init?.headers).toEqual({ Accept: "application/json" });
+  });
+
+  test("takes a 204 with no body as done", async () => {
+    serverAnswers(new Response(null, { status: 204 }));
+    expect(await send("DELETE", "/api/example", NoContent)).toEqual({
+      state: "ok",
+      data: null,
+    });
+  });
+
+  test("gives a refusal's message and every problem it found", async () => {
+    serverAnswers(
+      json(
+        {
+          error: {
+            code: "bad_request",
+            message: "A choice question needs at least two options.",
+            requestId: "r-2",
+            details: [
+              { path: "fields[2].options", rule: "choice_needs_two_options" },
+              { path: "label", rule: "required" },
+            ],
+          },
+        },
+        400,
+      ),
+    );
+    expect(await send("POST", "/api/example", Organisation, {})).toEqual({
+      state: "refused",
+      status: 400,
+      code: "bad_request",
+      message: "A choice question needs at least two options.",
+      details: [
+        { path: "fields[2].options", rule: "choice_needs_two_options" },
+        { path: "label", rule: "required" },
+      ],
+    });
+  });
+
+  test("gives a refusal with no details an empty list", async () => {
+    serverAnswers(
+      json(
+        {
+          error: {
+            code: "forbidden",
+            message: "Only admins can do that.",
+            requestId: "r-3",
+          },
+        },
+        403,
+      ),
+    );
+    expect(await send("DELETE", "/api/example", NoContent)).toMatchObject({
+      state: "refused",
+      status: 403,
+      details: [],
+    });
+  });
+
+  test("treats a redirect or a 401 as signed out", async () => {
+    const redirected = new Response(null, { status: 200 });
+    Object.defineProperty(redirected, "type", { value: "opaqueredirect" });
+    serverAnswers(redirected);
+    expect(await send("POST", "/api/example", Organisation)).toEqual({
+      state: "signed-out",
+    });
+    serverAnswers(json({}, 401));
+    expect(await send("POST", "/api/example", Organisation)).toEqual({
+      state: "signed-out",
+    });
+  });
+
+  test("treats no answer, a server error, or an answer of the wrong shape as unavailable", async () => {
+    for (const answer of [
+      new TypeError("Failed to fetch"),
+      json(
+        {
+          error: { code: "internal_error", message: "x", requestId: "r-4" },
+        },
+        500,
+      ),
+      new Response("<html>Bad gateway</html>", { status: 502 }),
+      new Response("not the error shape", { status: 400 }),
+      json({ name: "" }),
+    ]) {
+      serverAnswers(answer);
+      expect(await send("POST", "/api/example", Organisation)).toEqual({
+        state: "unavailable",
+      });
+    }
   });
 });

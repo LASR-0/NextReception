@@ -1,6 +1,5 @@
 import type { Me, Organisation, SiteChoice } from "@nextreception/contract";
 import {
-  Banner,
   FormControl,
   Heading,
   Link,
@@ -16,6 +15,7 @@ import { type ApiResult, fetchMe, fetchOrganisation } from "./api.js";
 import type { FrameContext } from "./frame-context.js";
 import styles from "./Frame.module.css";
 import { rememberSite, rememberedSite, startingSite } from "./site-choice.js";
+import { ProblemWith } from "./states.js";
 
 // The dashboard's frame (brief 5, A): the header (the organisation's logo
 // or name, the site picker, and who is signed in, a link to the You page,
@@ -211,33 +211,5 @@ function NotSignedIn({ me }: { me: ApiResult<Me> | "loading" }) {
   if (me === "loading") {
     return <Spinner size="medium" srText="Checking who you're signed in as" />;
   }
-  switch (me.state) {
-    case "ok":
-      return null;
-    case "signed-out":
-      return (
-        <Banner
-          variant="warning"
-          title="You're signed out"
-          description="Your sign-in has ended. Reload the page to sign in again."
-          primaryAction={
-            <Banner.PrimaryAction
-              onClick={() => {
-                window.location.reload();
-              }}
-            >
-              Reload
-            </Banner.PrimaryAction>
-          }
-        />
-      );
-    case "unavailable":
-      return (
-        <Banner
-          variant="critical"
-          title="We couldn't reach the server"
-          description="Check your connection, then reload the page. If it keeps happening, tell an admin."
-        />
-      );
-  }
+  return <ProblemWith result={me} />;
 }

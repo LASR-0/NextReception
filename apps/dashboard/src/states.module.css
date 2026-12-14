@@ -1,0 +1,6 @@
+/* A spinner in the middle of the space the content will take. */
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: var(--base-size-32) 0;
+}
