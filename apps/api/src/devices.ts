@@ -75,6 +75,7 @@ function toDevice(device: DeviceRow, onlineMinutes: number, now: Date): Device {
     batteryLevel: device.batteryLevel,
     isCharging: device.isCharging,
     appVersion: device.appVersion,
+    offlineAlertSentAt: iso(device.offlineAlertSentAt),
     createdAt: device.createdAt.toISOString(),
   };
 }
@@ -88,6 +89,10 @@ export async function listDevices(
   now = new Date(),
 ): Promise<DeviceList> {
   const onlineMinutes = await readNumberSetting(db, "DEVICE_ONLINE_MINUTES");
+  const offlineAlertMinutes = await readNumberSetting(
+    db,
+    "DEVICE_OFFLINE_ALERT_MINUTES",
+  );
   const devices = await db.device.findMany({
     include: includeSite,
     orderBy: [{ site: { displayName: "asc" } }, { name: "asc" }, { id: "asc" }],
@@ -95,6 +100,7 @@ export async function listDevices(
   return {
     devices: devices.map((device) => toDevice(device, onlineMinutes, now)),
     onlineMinutes,
+    offlineAlertMinutes,
   };
 }
 

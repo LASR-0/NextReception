@@ -69,6 +69,12 @@ export const Device = z
       .describe("0 to 1, from its last check-in"),
     isCharging: z.boolean().nullable(),
     appVersion: z.string().nullable(),
+    offlineAlertSentAt: z.iso
+      .datetime()
+      .nullable()
+      .describe(
+        "When the alert recipients were emailed that it stopped checking in (D95), once per outage; null when they haven't been since its last check-in",
+      ),
     createdAt: z.iso.datetime(),
   })
   .meta({ id: "Device" });
@@ -83,6 +89,12 @@ export const DeviceList = z
       .int()
       .describe(
         "A device is online while it has checked in within this many minutes",
+      ),
+    offlineAlertMinutes: z
+      .number()
+      .int()
+      .describe(
+        "The alert recipients are emailed once a paired device hasn't checked in for this many minutes",
       ),
   })
   .meta({ id: "DeviceList" });

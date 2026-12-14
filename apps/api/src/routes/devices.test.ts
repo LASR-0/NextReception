@@ -321,6 +321,54 @@ describe("GET /api/devices", () => {
     await writeSetting(db, "DEVICE_ONLINE_MINUTES", "3", "admin@example.org");
   });
 
+  test("says when an outage's email went, and after how many minutes one goes", async () => {
+    await db.device.deleteMany();
+    const quiet = await add("Quiet", northId);
+    await markPaired(
+      quiet.device.id,
+      "token-quiet",
+      new Date("2026-12-14T00:00:00Z"),
+    );
+    await db.device.update({
+      where: { id: quiet.device.id },
+      data: { offlineAlertSentAt: new Date("2026-12-14T00:15:00Z") },
+    });
+    const fresh = await add("Fresh", northId);
+    await markPaired(fresh.device.id, "token-fresh", new Date());
+
+    const list = DeviceList.parse(
+      await (await request("GET", "/api/devices")).json(),
+    );
+    expect(list.offlineAlertMinutes).toBe(15);
+    expect(
+      list.devices.map(({ name, offlineAlertSentAt }) => ({
+        name,
+        offlineAlertSentAt,
+      })),
+    ).toEqual([
+      { name: "Fresh", offlineAlertSentAt: null },
+      { name: "Quiet", offlineAlertSentAt: "2026-12-14T00:15:00.000Z" },
+    ]);
+
+    // The minutes are the admins' setting (D95).
+    await writeSetting(
+      db,
+      "DEVICE_OFFLINE_ALERT_MINUTES",
+      "30",
+      "admin@example.org",
+    );
+    const longer = DeviceList.parse(
+      await (await request("GET", "/api/devices")).json(),
+    );
+    expect(longer.offlineAlertMinutes).toBe(30);
+    await writeSetting(
+      db,
+      "DEVICE_OFFLINE_ALERT_MINUTES",
+      "15",
+      "admin@example.org",
+    );
+  });
+
   test("never shows an unpaired device online, however recently it checked in", async () => {
     const added = await add("Recently unpaired");
     await markPaired(added.device.id, "token-recent", new Date());

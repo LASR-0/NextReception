@@ -2973,11 +2973,16 @@
           "onlineMinutes": {
             "type": "integer",
             "description": "A device is online while it has checked in within this many minutes"
+          },
+          "offlineAlertMinutes": {
+            "type": "integer",
+            "description": "The alert recipients are emailed once a paired device hasn't checked in for this many minutes"
           }
         },
         "required": [
           "devices",
-          "onlineMinutes"
+          "onlineMinutes",
+          "offlineAlertMinutes"
         ]
       },
       "Device": {
@@ -3052,6 +3057,14 @@
               "null"
             ]
           },
+          "offlineAlertSentAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the alert recipients were emailed that it stopped checking in (D95), once per outage; null when they haven't been since its last check-in"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -3070,6 +3083,7 @@
           "batteryLevel",
           "isCharging",
           "appVersion",
+          "offlineAlertSentAt",
           "createdAt"
         ]
       },
