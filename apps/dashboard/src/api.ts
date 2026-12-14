@@ -18,6 +18,7 @@ import {
   PeopleSearchResult,
   PersonEmail,
   Site,
+  SiteDepartment,
   SiteDepartmentList,
   SitePeople,
   type UpdateSiteRequest,
@@ -132,6 +133,19 @@ export const fetchSiteDepartments = (siteId: number, signal?: AbortSignal) =>
     `/api/sites/${String(siteId)}/departments`,
     SiteDepartmentList,
     signal,
+  );
+
+// Hides a department on a site's kiosk, or shows it again (admins): saved
+// to the site's setup, and on the iPads once it's published.
+export const setDepartmentHidden = (
+  siteId: number,
+  departmentId: number,
+  hidden: boolean,
+) =>
+  send(
+    "POST",
+    `/api/sites/${String(siteId)}/departments/${String(departmentId)}/${hidden ? "hide" : "show"}`,
+    SiteDepartment,
   );
 
 // Who gets someone's emails now, down their backup chain.

@@ -211,3 +211,23 @@
   margin: 0;
   color: var(--fgColor-attention);
 }
+
+/* Kiosk setup's departments (H1). A department under another is indented
+   by its depth, set on the element. */
+.departmentName {
+  display: inline-block;
+  font-weight: var(--base-text-weight-semibold);
+}
+
+/* Primer's toggle keeps the status it isn't showing ("Off" beside "On")
+   as an empty box whose text spills below it, which on the last row made
+   the table scroll. The cell clips it, with room for the focus ring. */
+.kioskCell {
+  overflow: hidden;
+  margin: calc(-1 * var(--base-size-4));
+  padding: var(--base-size-4);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--base-size-4);
+}

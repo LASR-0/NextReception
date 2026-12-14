@@ -6,6 +6,7 @@ import { DevicesPage } from "./DevicesPage.js";
 import { Frame } from "./Frame.js";
 import { KioskButtonEditor } from "./KioskButtonEditor.js";
 import { KioskButtonsPage } from "./KioskButtonsPage.js";
+import { KioskDepartmentsPage } from "./KioskDepartmentsPage.js";
 import { KioskHomePage } from "./KioskHomePage.js";
 import { KioskSetupPage } from "./KioskSetupPage.js";
 import { NotAllowed } from "./NotAllowed.js";
@@ -41,6 +42,7 @@ export const routes: RouteObject[] = [
           { index: true, element: <KioskHomePage /> },
           { path: "buttons", element: <KioskButtonsPage /> },
           { path: "buttons/:buttonId", element: <KioskButtonEditor /> },
+          { path: "departments", element: <KioskDepartmentsPage /> },
         ],
       },
       {

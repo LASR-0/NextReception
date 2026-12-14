@@ -49,6 +49,7 @@ export const useKioskSetup = () => useOutletContext<KioskOutlet>();
 const TABS = [
   { to: "/kiosk", label: "Home screen" },
   { to: "/kiosk/buttons", label: "Buttons" },
+  { to: "/kiosk/departments", label: "Departments" },
 ] as const;
 
 export function KioskSetupPage() {
