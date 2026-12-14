@@ -3,20 +3,16 @@ import type {
   SitePeople,
   SitePerson,
 } from "@nextreception/contract";
-import { ArrowDownIcon } from "@primer/octicons-react";
 import {
   Banner,
   Button,
   Dialog,
   FormControl,
-  Heading,
   Label,
-  SelectPanel,
-  type SelectPanelItemInput,
   Spinner,
   TextInput,
 } from "@primer/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   useLocation,
   useNavigate,
@@ -26,8 +22,6 @@ import {
 import {
   type ApiResult,
   type NotFound,
-  type Refusal,
-  type SendResult,
   clearEmailOverride,
   endAway,
   fetchChain,
@@ -37,19 +31,17 @@ import {
   setBackup,
   setEmailOverride,
 } from "./api.js";
-import { DatePicker } from "./DatePicker.js";
 import type { FrameContext } from "./frame-context.js";
 import {
-  awayText,
-  chainEnding,
-  comingAway,
-  statusOf,
-  whyPassed,
-} from "./people-view.js";
+  AwaySection,
+  BackupSection,
+  Chain,
+  Section,
+  useChange,
+} from "./person-sections.js";
+import { comingAway, statusOf } from "./people-view.js";
 import { problemAt } from "./problems.js";
-import { ProblemWith } from "./states.js";
-import { addDays } from "./times.js";
-import styles from "./PersonPanel.module.css";
+import styles from "./person.module.css";
 
 // One person (brief 5, D2), in a panel over the People page at their own
 // address (/people/42, keeping the site): who gets their emails now, down
@@ -71,9 +63,6 @@ export interface PeopleOutlet extends FrameContext {
 // The element to give focus back to when the panel closes: the person's
 // link in the table.
 export const personLinkId = (id: number) => `person-link-${String(id)}`;
-
-// The longest an away period can reach ahead (D91), as the API has it.
-const AWAY_DAYS_AHEAD = 90;
 
 export function PersonPanel() {
   const { personId } = useParams();
@@ -188,14 +177,34 @@ function Details({
         <>
           <EmailSection person={person} onChanged={onChanged} />
           <AwaySection
-            person={person}
+            away={person.away}
             today={today}
             timeZone={timeZone}
+            you={false}
+            onSet={(firstDay, lastDay) => setAway(person.id, firstDay, lastDay)}
+            onEnd={() => endAway(person.id)}
             onChanged={onChanged}
           />
           <BackupSection
-            person={person}
-            siteId={siteId}
+            backupName={person.backupName}
+            you={false}
+            search={async (query) => {
+              const result = await searchPeople(query, siteId);
+              // Only someone active, and not themselves, can be a backup.
+              return result.state === "ok"
+                ? {
+                    ...result,
+                    data: {
+                      ...result.data,
+                      people: result.data.people.filter(
+                        (p) => p.isActive && p.id !== person.id,
+                      ),
+                    },
+                  }
+                : result;
+            }}
+            onSet={(backupId) => setBackup(person.id, backupId)}
+            onRemove={() => removeBackup(person.id)}
             onChanged={onChanged}
           />
         </>
@@ -207,97 +216,6 @@ function Details({
       )}
     </div>
   );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className={styles.section}>
-      <Heading as="h3" variant="small">
-        {title}
-      </Heading>
-      {children}
-    </section>
-  );
-}
-
-// The person, then each backup in turn, down to the one told; or why
-// nobody is.
-function Chain({ chain }: { chain: ApiResult<EmailChain> | NotFound | null }) {
-  if (chain === null) {
-    return <Spinner size="small" srText="Working out who gets the email" />;
-  }
-  if (chain.state === "not-found") return null;
-  if (chain.state !== "ok") return <ProblemWith result={chain} />;
-  const ending = chainEnding(chain.data);
-  return (
-    <>
-      <ol className={styles.chain}>
-        {chain.data.steps.map((step, index) => {
-          const why = whyPassed(step);
-          return (
-            <li key={step.person.id}>
-              {index > 0 && (
-                <ArrowDownIcon
-                  className={styles.arrow}
-                  aria-label="then their backup"
-                />
-              )}
-              <div className={why === null ? styles.told : styles.passed}>
-                <span className={why === null ? undefined : styles.struck}>
-                  {step.person.name}
-                </span>{" "}
-                {why === null ? (
-                  <Label variant="success">Gets the email</Label>
-                ) : (
-                  <span className={styles.muted}>({why})</span>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-      {ending !== null && (
-        <Banner
-          variant="warning"
-          title="Nobody can be told"
-          description={ending}
-        />
-      )}
-    </>
-  );
-}
-
-// A change's own result: done, refused (shown against its field), or a
-// problem shown as a banner.
-type Problem = Exclude<ApiResult<unknown>, { state: "ok" }> | Refusal;
-
-function useChange(onChanged: () => void) {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
-  const run = async (
-    change: () => Promise<SendResult<unknown>>,
-    done?: () => void,
-  ) => {
-    setBusy(true);
-    setProblem(null);
-    try {
-      const result = await change();
-      if (result.state === "ok") {
-        done?.();
-        onChanged();
-      } else {
-        setProblem(result);
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-  const refusal = problem?.state === "refused" ? problem : null;
-  const banner =
-    problem !== null && problem.state !== "refused" ? (
-      <ProblemWith result={problem} />
-    ) : null;
-  return { busy, run, refusal, banner };
 }
 
 function EmailSection({
@@ -392,264 +310,6 @@ function EmailSection({
           )}
         </div>
       )}
-    </Section>
-  );
-}
-
-function AwaySection({
-  person,
-  today,
-  timeZone,
-  onChanged,
-}: {
-  person: SitePerson;
-  today: string;
-  timeZone: string;
-  onChanged: () => void;
-}) {
-  const { busy, run, refusal, banner } = useChange(onChanged);
-  const { away } = person;
-  const [editing, setEditing] = useState(away === null);
-  const [firstDay, setFirstDay] = useState(away?.firstDay ?? today);
-  const [lastDay, setLastDay] = useState(away?.lastDay ?? today);
-  const latest = addDays(today, AWAY_DAYS_AHEAD);
-  const firstProblem = problemAt(refusal, "firstDay");
-  const lastProblem = problemAt(refusal, "lastDay");
-  const other =
-    refusal !== null && firstProblem === null && lastProblem === null
-      ? refusal.message
-      : null;
-
-  return (
-    <Section title="Away">
-      {banner}
-      {away !== null && (
-        <div>
-          <div>{awayText(away, today)}</div>
-          <div className={styles.muted}>
-            Their emails go to their backup while they're away.
-          </div>
-        </div>
-      )}
-      {editing ? (
-        <form
-          className={styles.form}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(
-              () => setAway(person.id, firstDay, lastDay),
-              () => {
-                setEditing(false);
-              },
-            );
-          }}
-        >
-          {away === null && (
-            <p className={styles.muted}>
-              While they're away, their emails go to their backup instead.
-            </p>
-          )}
-          <div className={styles.days}>
-            <DatePicker
-              label="First day away"
-              value={firstDay}
-              min={today}
-              max={latest}
-              today={today}
-              timeZone={timeZone}
-              onChange={(day) => {
-                setFirstDay(day);
-                if (lastDay < day) setLastDay(day);
-              }}
-            />
-            <DatePicker
-              label="Last day away"
-              value={lastDay}
-              min={firstDay}
-              max={latest}
-              today={today}
-              timeZone={timeZone}
-              onChange={setLastDay}
-            />
-          </div>
-          {[firstProblem, lastProblem, other].map(
-            (problem) =>
-              problem !== null && (
-                <p key={problem} className={styles.failed} role="alert">
-                  {problem}
-                </p>
-              ),
-          )}
-          <div className={styles.buttons}>
-            <Button type="submit" variant="primary" disabled={busy}>
-              {away === null ? "Set away" : "Save"}
-            </Button>
-            {away !== null && (
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  setEditing(false);
-                }}
-              >
-                Cancel
-              </Button>
-            )}
-          </div>
-        </form>
-      ) : (
-        away !== null && (
-          <div className={styles.buttons}>
-            <Button
-              disabled={busy}
-              onClick={() => {
-                setEditing(true);
-              }}
-            >
-              Change
-            </Button>
-            <Button
-              disabled={busy}
-              onClick={() => {
-                void run(() => endAway(person.id));
-              }}
-            >
-              {away.firstDay <= today ? "End it now" : "Cancel it"}
-            </Button>
-          </div>
-        )
-      )}
-    </Section>
-  );
-}
-
-interface Choice {
-  id: number;
-  text: string;
-  description: string;
-}
-
-function BackupSection({
-  person,
-  siteId,
-  onChanged,
-}: {
-  person: SitePerson;
-  siteId: number;
-  onChanged: () => void;
-}) {
-  const { busy, run, refusal, banner } = useChange(onChanged);
-  const [open, setOpen] = useState(false);
-  const [filter, setFilter] = useState("");
-  const [found, setFound] = useState<{
-    query: string;
-    choices: Choice[] | "unavailable";
-  } | null>(null);
-  // The latest search asked, so an earlier one's answer is dropped.
-  const asked = useRef("");
-
-  const find = (query: string) => {
-    setFilter(query);
-    asked.current = query;
-    if (query.trim() === "") return;
-    void searchPeople(query.trim(), siteId).then((result) => {
-      if (asked.current !== query) return;
-      setFound({
-        query,
-        choices:
-          result.state === "ok"
-            ? result.data.people
-                // Only someone active, and not themselves, can be a backup.
-                .filter((p) => p.isActive && p.id !== person.id)
-                .map((p) => ({
-                  id: p.id,
-                  text: p.name,
-                  description: `${p.departmentName} · ${p.locationName}`,
-                }))
-            : "unavailable",
-      });
-    });
-  };
-  const searched = filter.trim() !== "" && found?.query === filter;
-  const choices =
-    searched && found.choices !== "unavailable" ? found.choices : [];
-
-  let message;
-  if (filter.trim() === "") {
-    message = {
-      variant: "empty" as const,
-      title: "Search for someone",
-      body: "Type part of their name.",
-    };
-  } else if (searched && found.choices === "unavailable") {
-    message = {
-      variant: "error" as const,
-      title: "We couldn't reach the server",
-      body: "Check your connection, then try again.",
-    };
-  } else if (searched && choices.length === 0) {
-    message = {
-      variant: "empty" as const,
-      title: "No one found",
-      body: "Try another part of their name.",
-    };
-  }
-
-  return (
-    <Section title="Backup">
-      {banner}
-      <div>
-        <div>{person.backupName ?? "None"}</div>
-        <div className={styles.muted}>
-          Gets their emails when they can't be told: away, no longer in HRT, or
-          with no email address.
-        </div>
-      </div>
-      {refusal !== null && (
-        <p className={styles.failed} role="alert">
-          {refusal.message}
-        </p>
-      )}
-      <div className={styles.buttons}>
-        <SelectPanel
-          title="Choose a backup"
-          placeholder="Name"
-          inputLabel="Search by name"
-          open={open}
-          onOpenChange={(next) => {
-            setOpen(next);
-            if (!next) find("");
-          }}
-          renderAnchor={(props) => (
-            <Button {...props} disabled={busy}>
-              {person.backupName === null ? "Choose a backup" : "Change"}
-            </Button>
-          )}
-          items={choices}
-          selected={undefined}
-          onSelectedChange={(item: SelectPanelItemInput | undefined) => {
-            setOpen(false);
-            const chosen = choices.find((c) => c.id === item?.id);
-            if (chosen !== undefined) {
-              void run(() => setBackup(person.id, chosen.id));
-            }
-          }}
-          filterValue={filter}
-          onFilterChange={find}
-          loading={filter.trim() !== "" && !searched}
-          message={message}
-          width="medium"
-        />
-        {person.backupPersonId !== null && (
-          <Button
-            disabled={busy}
-            onClick={() => {
-              void run(() => removeBackup(person.id));
-            }}
-          >
-            Remove
-          </Button>
-        )}
-      </div>
     </Section>
   );
 }

@@ -152,6 +152,35 @@ export const setBackup = (personId: number, backupPersonId: number) =>
 export const removeBackup = (personId: number) =>
   send("DELETE", personPath(personId, "backup"), BackupStatus);
 
+// Your own away period, backup and who gets your emails (the You page,
+// D109), for anyone HRT has.
+export const fetchMyChain = (signal?: AbortSignal) =>
+  getJson("/api/me/chain", EmailChain, signal);
+
+export const fetchMyAway = (signal?: AbortSignal) =>
+  getJson("/api/me/away", AwayStatus, signal);
+
+export const fetchMyBackup = (signal?: AbortSignal) =>
+  getJson("/api/me/backup", BackupStatus, signal);
+
+export const setMyAway = (firstDay: string, lastDay: string) =>
+  send("PUT", "/api/me/away", AwayStatus, { firstDay, lastDay });
+
+export const endMyAway = () => send("DELETE", "/api/me/away", AwayStatus);
+
+export const setMyBackup = (backupPersonId: number) =>
+  send("PUT", "/api/me/backup", BackupStatus, { backupPersonId });
+
+export const removeMyBackup = () =>
+  send("DELETE", "/api/me/backup", BackupStatus);
+
+// People who could be your backup (D117): active, never yourself.
+export const searchMyBackupChoices = (query: string) =>
+  getJson(
+    `/api/me/backup-choices?${new URLSearchParams({ query }).toString()}`,
+    PeopleSearchResult,
+  );
+
 export const fetchHrtSync = (signal?: AbortSignal) =>
   getJson("/api/hrt-sync", HrtSyncStatus, signal);
 
