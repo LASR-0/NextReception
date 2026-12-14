@@ -2215,6 +2215,13 @@
             "type": "string",
             "description": "The kiosk iPad it was signed in at"
           },
+          "told": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitTold"
+            },
+            "description": "Who was emailed of the arrival, in the order chosen, shown to anyone who may see the visit"
+          },
           "answers": {
             "type": "array",
             "items": {
@@ -2245,7 +2252,40 @@
           "hasPhoto",
           "canAct",
           "deviceName",
+          "told",
           "answers"
+        ]
+      },
+      "VisitTold": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "As HRT names them; the address emailed when HRT no longer has them"
+          },
+          "routeNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How they were chosen, when it wasn't directly, e.g. \"Sam Example away, so their backup\""
+          },
+          "email": {
+            "$ref": "#/components/schemas/ToldEmail"
+          }
+        },
+        "required": [
+          "name",
+          "routeNote",
+          "email"
+        ]
+      },
+      "ToldEmail": {
+        "type": "string",
+        "enum": [
+          "SENDING",
+          "SENT",
+          "FAILED"
         ]
       },
       "VisitAnswerSummary": {

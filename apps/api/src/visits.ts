@@ -156,6 +156,17 @@ export async function getVisit(
         orderBy: { position: "asc" },
         select: { position: true, fieldType: true, title: true, value: true },
       },
+      notifications: {
+        where: { kind: "ARRIVAL" },
+        orderBy: { id: "asc" },
+        select: {
+          personId: true,
+          toEmail: true,
+          routeNote: true,
+          status: true,
+          person: { select: { firstName: true, lastName: true } },
+        },
+      },
     },
   });
   const permissions = visit === null ? null : access.permissionsFor(visit);
@@ -165,6 +176,17 @@ export async function getVisit(
   return {
     ...toSummary(visit, permissions.canAct, now),
     deviceName: visit.signInDevice.name,
+    told: visit.notifications.map((told) => ({
+      name:
+        told.person === null
+          ? told.toEmail
+          : `${told.person.firstName} ${told.person.lastName}`,
+      routeNote: told.routeNote,
+      email:
+        told.status === "SENT" || told.status === "FAILED"
+          ? told.status
+          : "SENDING",
+    })),
     answers: visit.answers,
   };
 }

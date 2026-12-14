@@ -121,6 +121,7 @@ describe("the OpenAPI document", () => {
       "SiteLocation",
       "SiteSummary",
       "ThemeMode",
+      "ToldEmail",
       "UpdateSettingsRequest",
       "UpdateSiteRequest",
       "VisitAnswerSummary",
@@ -132,6 +133,7 @@ describe("the OpenAPI document", () => {
       "VisitSignOut",
       "VisitStatus",
       "VisitSummary",
+      "VisitTold",
       "VisitWindowRequest",
     ]);
   });

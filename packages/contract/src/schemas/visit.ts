@@ -128,11 +128,42 @@ export const VisitAnswerSummary = z
   })
   .meta({ id: "VisitAnswerSummary" });
 
+// Whether an arrival's email has gone: SENDING until it's sent (retries
+// included), FAILED when it couldn't be (brief 4).
+export const ToldEmail = z
+  .enum(["SENDING", "SENT", "FAILED"])
+  .meta({ id: "ToldEmail" });
+export type ToldEmail = z.infer<typeof ToldEmail>;
+
+// One person emailed of the arrival (brief 5, question 2).
+export const VisitTold = z
+  .object({
+    name: z
+      .string()
+      .describe(
+        "As HRT names them; the address emailed when HRT no longer has them",
+      ),
+    routeNote: z
+      .string()
+      .nullable()
+      .describe(
+        'How they were chosen, when it wasn\'t directly, e.g. "Sam Example away, so their backup"',
+      ),
+    email: ToldEmail,
+  })
+  .meta({ id: "VisitTold" });
+export type VisitTold = z.infer<typeof VisitTold>;
+
 // GET /api/visits/{id}.
 export const VisitDetail = z
   .object({
     ...visitFields,
     deviceName: z.string().describe("The kiosk iPad it was signed in at"),
+    told: z
+      .array(VisitTold)
+      .describe(
+        "Who was emailed of the arrival, in the order chosen, shown to anyone who may see the visit",
+      ),
     answers: z
       .array(VisitAnswerSummary)
       .describe(

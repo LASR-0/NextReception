@@ -650,6 +650,84 @@ describe("GET /api/visits/{id}", () => {
       );
     }
   });
+
+  test("says who was told, how each was chosen and whether their email went, to anyone who may see it", async () => {
+    const { id: deviceId } = await db.device.findFirstOrThrow({
+      where: { siteId: sites.north },
+    });
+    const visit = await db.visit.create({
+      data: {
+        siteId: sites.north,
+        buttonName: "Contractors",
+        buttonLabel: "Contractor",
+        buttonType: "NOTIFY",
+        visitorName: "Told Visitor",
+        status: "SIGNED_IN",
+        signedInAt: new Date(),
+        signInDeviceId: deviceId,
+        signInKey: "told-visitor",
+        deleteAfter: new Date("2027-12-01T00:00:00Z"),
+      },
+    });
+    const told = (
+      personId: number | null,
+      toEmail: string,
+      status: "QUEUED" | "SENDING" | "SENT" | "FAILED",
+      routeNote: string | null = null,
+    ) =>
+      db.notification.create({
+        data: {
+          kind: "ARRIVAL",
+          visitId: visit.id,
+          personId,
+          toEmail,
+          status,
+          routeNote,
+        },
+      });
+    try {
+      await told(people.rita ?? 0, "rita@example.org", "SENT");
+      await told(
+        people.nora ?? 0,
+        "nora@example.org",
+        "QUEUED",
+        "Wendy Example away, so their backup",
+      );
+      await told(people.wendy ?? 0, "wendy@example.org", "SENDING");
+      await told(null, "desk@example.org", "FAILED");
+      // Not an arrival: not who was told of it.
+      await db.notification.create({
+        data: {
+          kind: "HANDLED_BY_OTHER",
+          visitId: visit.id,
+          personId: people.sam ?? 0,
+          toEmail: "sam@example.org",
+        },
+      });
+
+      // Rita receives at the site, so may see it without being told.
+      for (const email of ["admin@example.org", "rita@example.org"]) {
+        const response = await as(
+          email,
+          "GET",
+          `/api/visits/${String(visit.id)}`,
+        );
+        expect(VisitDetail.parse(await response.json()).told).toEqual([
+          { name: "Rita Example", routeNote: null, email: "SENT" },
+          {
+            name: "Nora Example",
+            routeNote: "Wendy Example away, so their backup",
+            email: "SENDING",
+          },
+          { name: "Wendy Example", routeNote: null, email: "SENDING" },
+          { name: "desk@example.org", routeNote: null, email: "FAILED" },
+        ]);
+      }
+    } finally {
+      await db.notification.deleteMany({ where: { visitId: visit.id } });
+      await db.visit.delete({ where: { id: visit.id } });
+    }
+  });
 });
 
 describe("GET /api/visits/{id}/photo", () => {

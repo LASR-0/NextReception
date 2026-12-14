@@ -186,6 +186,7 @@ export {
 } from "./schemas/site-setup.js";
 export {
   SignOutMethod,
+  ToldEmail,
   VisitAnswerSummary,
   VisitDetail,
   VisitList,
@@ -194,5 +195,6 @@ export {
   VisitSignOut,
   VisitStatus,
   VisitSummary,
+  VisitTold,
   VisitsQuery,
 } from "./schemas/visit.js";
