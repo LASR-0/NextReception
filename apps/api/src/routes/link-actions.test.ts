@@ -24,6 +24,7 @@ import { hashLinkToken, newLinkToken } from "../host-links.js";
 import { hostLinkActions } from "../link-actions.js";
 import { createLogger } from "../logger.js";
 import { seedSettings } from "../settings.js";
+import { type VisitEvent, VisitEvents } from "../visit-events.js";
 import { NEW_SITE_DEFAULTS } from "../sites.js";
 import {
   type TestDatabase,
@@ -154,6 +155,7 @@ beforeAll(async () => {
   const onNotificationsQueued = () => {
     queued += 1;
   };
+  visitEvents.subscribe((event) => heard.push(event));
   const api = apiRoutes({
     filesDir: config.filesDir,
     branding: { name: "Example Org", logo: null },
@@ -161,6 +163,7 @@ beforeAll(async () => {
     hrtSync: noSync,
     onNotificationsQueued,
     now: () => NOW,
+    visitEvents,
   });
   const links = linkRoutes({
     db,
@@ -171,6 +174,7 @@ beforeAll(async () => {
       db,
       filesDir: config.filesDir,
       onNotificationsQueued,
+      visitEvents,
     }),
   });
   server = createApp(config, { logger, api, links }).listen(0, "127.0.0.1");
@@ -182,8 +186,12 @@ afterAll(async () => {
   await testDb.close();
   rmSync(config.filesDir, { recursive: true, force: true });
 });
+// The changes the live updates heard of (brief 5, B1), in each test.
+const visitEvents = new VisitEvents();
+const heard: VisitEvent[] = [];
 beforeEach(() => {
   queued = 0;
+  heard.length = 0;
 });
 
 const person = (first: string) => people[first] ?? 0;
@@ -341,6 +349,7 @@ describe("claiming by link", () => {
       personId: person("Sam"),
       via: "HOST_LINK",
     });
+    expect(heard).toEqual([{ visitId: visit.id, siteId, change: "claimed" }]);
     // Used: it says so.
     expect((await openLink(visit.sam)).status).toBe(410);
   });
@@ -349,6 +358,7 @@ describe("claiming by link", () => {
     const visit = await visitFor();
     await pressLink(visit.sam);
     queued = 0;
+    heard.length = 0;
     for (const response of [
       await openLink(visit.bea),
       await pressLink(visit.bea),
@@ -363,6 +373,7 @@ describe("claiming by link", () => {
     expect(await handledFor(visit.id)).toHaveLength(1);
     expect(await usedAt(visit.bea)).toBeNull();
     expect(queued).toBe(0);
+    expect(heard).toEqual([]);
   });
 
   test("of two claims at once, one wins", async () => {
@@ -426,6 +437,7 @@ describe("POST /api/visits/{id}/claim", () => {
     expect(audit.summary).toBe(
       `Visit ${String(visit.id)} claimed from the dashboard`,
     );
+    expect(heard).toEqual([{ visitId: visit.id, siteId, change: "claimed" }]);
 
     // Again: nothing changes, and it says so.
     const again = VisitClaim.parse(
@@ -434,6 +446,7 @@ describe("POST /api/visits/{id}/claim", () => {
     expect(again.alreadyClaimed).toBe(true);
     expect(again.visit.claimedByName).toBe("Bea Example");
     expect(await handledFor(visit.id)).toHaveLength(1);
+    expect(heard).toHaveLength(1);
   });
 
   test("once claimed, someone else told is told who has it, and can't act on it (D96)", async () => {
@@ -471,6 +484,7 @@ describe("POST /api/visits/{id}/claim", () => {
     const response = await claimByApi(visit.id, "dan@example.org");
     expect(response.status).toBe(404);
     expect((await claimOf(visit.id)).claimedByPersonId).toBeNull();
+    expect(heard).toEqual([]);
   });
 
   test("refuses a visit that has ended", async () => {
@@ -479,6 +493,7 @@ describe("POST /api/visits/{id}/claim", () => {
     expect(response.status).toBe(409);
     const body = ErrorResponse.parse(await response.json());
     expect(body.error.details?.[0]?.rule).toBe("visit_signed_out");
+    expect(heard).toEqual([]);
   });
 
   test("refuses a claim from another site's page", async () => {
@@ -544,6 +559,9 @@ describe("signing out by link (D4)", () => {
       summary: `Visit ${String(visit.id)} signed out from a link in an email`,
     });
     expect(audit.details).toEqual({ siteId, method: "HOST_LINK" });
+    expect(heard).toEqual([
+      { visitId: visit.id, siteId, change: "signed_out" },
+    ]);
 
     // Doing it again is harmless: the visit has ended, and nothing changes.
     for (const token of [visit.bea, visit.sam]) {
@@ -556,6 +574,7 @@ describe("signing out by link (D4)", () => {
         where: { action: "visit.signed_out", entityId: String(visit.id) },
       }),
     ).toBe(1);
+    expect(heard).toHaveLength(1);
   });
 
   test("of two presses at once, one signs out", async () => {
@@ -570,6 +589,9 @@ describe("signing out by link (D4)", () => {
         where: { action: "visit.signed_out", entityId: String(visit.id) },
       }),
     ).toBe(1);
+    expect(heard).toEqual([
+      { visitId: visit.id, siteId, change: "signed_out" },
+    ]);
   });
 });
 
@@ -623,11 +645,15 @@ describe("when they'll leave (F1)", () => {
       expectedOutAt: "2026-12-11T04:30:00.000Z",
       via: "HOST_LINK",
     });
+    expect(heard).toEqual([
+      { visitId: visit.id, siteId, change: "window_set" },
+    ]);
 
     // Again, later: the page shows the time set, and it moves.
     expect(await (await openLink(visit.sam)).text()).toContain('value="14:30"');
     expect((await pressLink(visit.sam, "until=16%3A00")).status).toBe(200);
     expect(await windowOf(visit.id)).toEqual(new Date("2026-12-11T06:00:00Z"));
+    expect(heard).toHaveLength(2);
   });
 
   test("a time that has passed, or isn't a time, is refused on the page", async () => {
@@ -643,6 +669,7 @@ describe("when they'll leave (F1)", () => {
       expect(await response.text()).toContain("A time of day is 24-hour HH:MM");
     }
     expect(await windowOf(visit.id)).toBeNull();
+    expect(heard).toEqual([]);
   });
 
   test("PATCH /api/visits/{id}/window sets it for someone who may act on the visit", async () => {
@@ -656,6 +683,9 @@ describe("when they'll leave (F1)", () => {
     });
     expect(audit.actor).toBe("bea@example.org");
     expect(audit.summary).toContain("from the dashboard");
+    expect(heard).toEqual([
+      { visitId: visit.id, siteId, change: "window_set" },
+    ]);
   });
 
   test("the API refuses a time that has passed, a bad one, and visits it can't change", async () => {
@@ -691,6 +721,7 @@ describe("when they'll leave (F1)", () => {
       ErrorResponse.parse(await deliveryResponse.json()).error.details?.[0]
         ?.rule,
     ).toBe("delivery_not_signed_in");
+    expect(heard).toEqual([]);
   });
 });
 

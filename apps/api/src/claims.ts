@@ -11,7 +11,7 @@ export const VISIT_SIGNED_OUT =
   "The visitor has signed out, so there's nothing to claim.";
 
 export type ClaimResult =
-  | { outcome: "claimed" }
+  | { outcome: "claimed"; siteId: number }
   // Claimed before, by them or someone else.
   | { outcome: "already"; byPersonId: number }
   | { outcome: "signedOut" }
@@ -82,7 +82,7 @@ export async function claimVisit(
       nextAttemptAt: now,
     })),
   });
-  return { outcome: "claimed" };
+  return { outcome: "claimed", siteId: visit.siteId };
 }
 
 // The active HRT person a staff member is, by their email: the dashboard's

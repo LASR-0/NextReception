@@ -20,6 +20,7 @@ import { createLogger } from "../logger.js";
 import { createPairingGuard } from "../pairing-guard.js";
 import { RateLimiter } from "../rate-limit.js";
 import { seedSettings } from "../settings.js";
+import { type VisitEvent, VisitEvents } from "../visit-events.js";
 import { NEW_SITE_DEFAULTS } from "../sites.js";
 import {
   type TestDatabase,
@@ -71,6 +72,11 @@ const noSync = {
       lastRun: null,
     }),
 };
+
+// The sign-outs the live updates heard of (brief 5, B1).
+const visitEvents = new VisitEvents();
+const heard: VisitEvent[] = [];
+visitEvents.subscribe((event) => heard.push(event));
 
 let testDb: TestDatabase;
 let db: Database;
@@ -303,6 +309,7 @@ beforeAll(async () => {
     filesDir: config.filesDir,
     limiter: new RateLimiter(logger, () => limiterNow),
     pairingGuard: createPairingGuard({ logger }),
+    visitEvents,
   });
   server = createApp(config, { logger, api, kiosk: kioskRouter }).listen(
     0,
@@ -460,6 +467,13 @@ describe("POST /api/kiosk/sign-out", () => {
     const visitId = await signedIn(buttons.contractor, "Pat Twice");
     await signedOut(visitId);
     const first = await db.visit.findUniqueOrThrow({ where: { id: visitId } });
+    const signedOutEvents = () =>
+      heard.filter(
+        (event) => event.change === "signed_out" && event.visitId >= visitId,
+      );
+    expect(signedOutEvents()).toEqual([
+      { visitId, siteId: first.siteId, change: "signed_out" },
+    ]);
     expect(await signedOut(visitId, tokens.side)).toEqual({
       shortName: "Pat T.",
       alreadySignedOut: true,
@@ -475,6 +489,11 @@ describe("POST /api/kiosk/sign-out", () => {
       signedOut(raced, tokens.side),
     ]);
     expect(both.map((a) => a.alreadySignedOut).sort()).toEqual([false, true]);
+    // The live updates heard of each sign-out once.
+    expect(signedOutEvents().map((event) => event.visitId)).toEqual([
+      visitId,
+      raced,
+    ]);
   });
 
   test("finds only the site's own visits", async () => {

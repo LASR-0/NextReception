@@ -21,6 +21,7 @@ import {
   signOutVisit,
   visitPhoto,
 } from "../visits.js";
+import { type VisitEvents, noVisitEvents } from "../visit-events.js";
 import { NO_VISIT, pathId } from "./path-id.js";
 
 // Visits (brief 3, F3), for any staff member, each limited to what they
@@ -31,6 +32,8 @@ export function visitRoutes(
   filesDir: string,
   onNotificationsQueued: () => void = () => undefined,
   now: () => Date = () => new Date(),
+  // Told of each change to a visit once it's committed (B1).
+  visitEvents: VisitEvents = noVisitEvents(),
 ): Router {
   const router = Router();
 
@@ -61,11 +64,15 @@ export function visitRoutes(
     const id = pathId(req, NO_VISIT);
     const staff = staffOf(res);
     const access = await visitAccess(db, staff);
-    sendValid(
-      res,
-      VisitSignOut,
-      await signOutVisit(db, access, id, staff.email),
-    );
+    const signOut = await signOutVisit(db, access, id, staff.email);
+    if (!signOut.alreadySignedOut) {
+      visitEvents.publish({
+        visitId: id,
+        siteId: signOut.visit.siteId,
+        change: "signed_out",
+      });
+    }
+    sendValid(res, VisitSignOut, signOut);
   });
 
   // Claiming a visit (brief 4, D3). The CSRF check in front of /api covers
@@ -81,7 +88,14 @@ export function visitRoutes(
       staff.email,
       now(),
     );
-    if (!claim.alreadyClaimed) onNotificationsQueued();
+    if (!claim.alreadyClaimed) {
+      onNotificationsQueued();
+      visitEvents.publish({
+        visitId: id,
+        siteId: claim.visit.siteId,
+        change: "claimed",
+      });
+    }
     sendValid(res, VisitClaim, claim);
   });
 
@@ -92,18 +106,20 @@ export function visitRoutes(
     const { until } = parseBody(VisitWindowRequest, req.body);
     const staff = staffOf(res);
     const access = await visitAccess(db, staff);
-    sendValid(
-      res,
-      VisitDetail,
-      await setVisitWindowFromDashboard(
-        db,
-        access,
-        id,
-        until,
-        staff.email,
-        now(),
-      ),
+    const visit = await setVisitWindowFromDashboard(
+      db,
+      access,
+      id,
+      until,
+      staff.email,
+      now(),
     );
+    visitEvents.publish({
+      visitId: id,
+      siteId: visit.siteId,
+      change: "window_set",
+    });
+    sendValid(res, VisitDetail, visit);
   });
 
   return router;

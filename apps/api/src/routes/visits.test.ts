@@ -25,6 +25,7 @@ import { createLogger } from "../logger.js";
 import { createPairingGuard } from "../pairing-guard.js";
 import { RateLimiter } from "../rate-limit.js";
 import { seedSettings } from "../settings.js";
+import { type VisitEvent, VisitEvents } from "../visit-events.js";
 import { NEW_SITE_DEFAULTS } from "../sites.js";
 import {
   type TestDatabase,
@@ -72,6 +73,13 @@ const noSync = {
       lastRun: null,
     }),
 };
+
+// The changes the live updates heard of (brief 5, B1).
+const visitEvents = new VisitEvents();
+const heard: VisitEvent[] = [];
+visitEvents.subscribe((event) => heard.push(event));
+const heardFor = (visitId: number) =>
+  heard.filter((event) => event.visitId === visitId);
 
 let testDb: TestDatabase;
 let db: Database;
@@ -287,6 +295,7 @@ beforeAll(async () => {
     db,
     filesDir: config.filesDir,
     hrtSync: noSync,
+    visitEvents,
   });
   const kiosk = kioskRoutes({
     branding: { name: "Example Org", logo: null },
@@ -729,6 +738,9 @@ describe("POST /api/visits/{id}/sign-out", () => {
     expect(answer.visit.signedOutBy).toBe("wendy@example.org");
     expect(await db.visit.findUniqueOrThrow({ where: { id } })).toEqual(first);
     expect(await signOutEvents(id)).toHaveLength(1);
+    expect(heardFor(id)).toEqual([
+      { visitId: id, siteId: first.siteId, change: "signed_out" },
+    ]);
 
     // Two at once: one signs out, the other is told it's done.
     const raced = await meeting();
@@ -744,6 +756,7 @@ describe("POST /api/visits/{id}/sign-out", () => {
       true,
     ]);
     expect(await signOutEvents(raced)).toHaveLength(1);
+    expect(heardFor(raced)).toHaveLength(1);
   });
 
   test("refuses a delivery, which was never signed in, and lists it as delivered (D82)", async () => {
@@ -813,5 +826,6 @@ describe("POST /api/visits/{id}/sign-out", () => {
       "SIGNED_IN",
     );
     expect(await signOutEvents(id)).toEqual([]);
+    expect(heardFor(id)).toEqual([]);
   });
 });

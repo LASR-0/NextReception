@@ -32,6 +32,7 @@ import {
 import { HttpError } from "../errors.js";
 import { NOT_PAIRED, deviceOf, requireDevice } from "../kiosk-auth.js";
 import { signOutAtKiosk, signedInVisitors } from "../kiosk-sign-out.js";
+import { type VisitEvents, noVisitEvents } from "../visit-events.js";
 import type { PairingGuard } from "../pairing-guard.js";
 import { parseBody } from "../parse-body.js";
 import { KIOSK_LIMITS, type RateLimiter, rateLimit } from "../rate-limit.js";
@@ -75,6 +76,8 @@ export interface KioskDependencies {
   // Told of each sign-in once it's committed, to send its emails now
   // rather than at the outbox's next tick (brief 4, C2).
   onSignedIn?: (outcome: SignInOutcome) => void;
+  // Told of each sign-in and sign-out once it's committed (B1).
+  visitEvents?: VisitEvents;
 }
 
 // The kiosk API under /api/kiosk (brief 3), for paired iPads. Pairing is
@@ -89,6 +92,7 @@ export function kioskRoutes({
   limiter,
   pairingGuard,
   onSignedIn = () => undefined,
+  visitEvents = noVisitEvents(),
 }: KioskDependencies): Router {
   const router = Router();
 
@@ -184,6 +188,13 @@ export function kioskRoutes({
         version,
       );
       onSignedIn(outcome);
+      if (!outcome.repeated) {
+        visitEvents.publish({
+          visitId: outcome.answer.visitId,
+          siteId: deviceOf(res).siteId,
+          change: "signed_in",
+        });
+      }
       sendValid(res, KioskSignIn, outcome.answer, 201);
     },
   );
@@ -196,6 +207,13 @@ export function kioskRoutes({
   router.post("/sign-out", async (req, res) => {
     const { visitId } = parseBody(KioskSignOutRequest, req.body);
     const answer = await signOutAtKiosk(db, deviceOf(res), visitId);
+    if (!answer.alreadySignedOut) {
+      visitEvents.publish({
+        visitId,
+        siteId: deviceOf(res).siteId,
+        change: "signed_out",
+      });
+    }
     sendValid(res, KioskSignOut, answer);
   });
 

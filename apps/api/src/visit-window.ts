@@ -58,7 +58,7 @@ export function windowEnd(
 }
 
 export type WindowResult =
-  | { outcome: "set"; expectedOutAt: Date; timezone: string }
+  | { outcome: "set"; siteId: number; expectedOutAt: Date; timezone: string }
   | ({ outcome: "invalid" } & WindowProblem)
   // Signed out already, or a delivery, which is never signed in (D82).
   | { outcome: "notSignedIn"; delivery: boolean }
@@ -111,5 +111,10 @@ export async function setVisitWindow(
       via,
     },
   });
-  return { outcome: "set", expectedOutAt: end.at, timezone: site.timezone };
+  return {
+    outcome: "set",
+    siteId: visit.siteId,
+    expectedOutAt: end.at,
+    timezone: site.timezone,
+  };
 }

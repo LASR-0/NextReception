@@ -38,6 +38,7 @@ import { reminderTask } from "./reminders.js";
 import { createScheduler } from "./scheduler.js";
 import { seedSettings } from "./settings.js";
 import { loadTheme } from "./theme.js";
+import { VisitEvents } from "./visit-events.js";
 
 // Before the logger exists, so problems go to stderr as plain text.
 const config = loadConfigOrExit(process.env);
@@ -167,12 +168,16 @@ const outbox =
         },
       });
 
+// Every change to a visit, once committed, for the live updates (brief 5,
+// B1).
+const visitEvents = new VisitEvents(logger);
+
 // The minute scheduler (brief 4): visits whose window or day has ended,
 // the daily reminders, and kiosk iPads that have gone quiet.
 const scheduler = createScheduler({
   logger,
   tasks: [
-    autoSignOutTask(db, logger),
+    autoSignOutTask(db, logger, visitEvents),
     reminderTask(db, logger, () => outbox?.wake()),
     deviceOfflineTask(db, config.adminEmails, logger, () => outbox?.wake()),
   ],
@@ -187,6 +192,7 @@ const server = createApp(config, {
     filesDir: config.filesDir,
     hrtSync,
     onNotificationsQueued: () => outbox?.wake(),
+    visitEvents,
   }),
   kiosk: kioskRoutes({
     branding,
@@ -194,6 +200,7 @@ const server = createApp(config, {
     filesDir: config.filesDir,
     limiter: new RateLimiter(logger),
     pairingGuard: createPairingGuard({ logger }),
+    visitEvents,
     onSignedIn: (outcome) => {
       if (outcome.repeated) return;
       outbox?.wake();
@@ -218,6 +225,7 @@ const server = createApp(config, {
       db,
       filesDir: config.filesDir,
       onNotificationsQueued: () => outbox?.wake(),
+      visitEvents,
     }),
   }),
   isHealthy: () => databaseAnswers(db),

@@ -3,6 +3,7 @@ import type { Branding } from "../branding.js";
 import type { Database } from "../db.js";
 import type { SyncRunner } from "../hrt/runner.js";
 import type { Theme } from "../theme.js";
+import type { VisitEvents } from "../visit-events.js";
 import { awayRoutes } from "./away.js";
 import { backupRoutes } from "./backup.js";
 import { buttonRoutes } from "./buttons.js";
@@ -31,6 +32,8 @@ export interface RouteDependencies {
   onNotificationsQueued?: () => void;
   // The clock, for tests; the real one otherwise.
   now?: () => Date;
+  // Told of each change to a visit once it's committed (B1).
+  visitEvents?: VisitEvents;
 }
 
 // Every dashboard route under /api. Each work package adds its routes here.
@@ -42,6 +45,7 @@ export function apiRoutes({
   hrtSync,
   onNotificationsQueued,
   now,
+  visitEvents,
 }: RouteDependencies): Router {
   const router = Router();
   router.use(meRoutes(db));
@@ -58,6 +62,8 @@ export function apiRoutes({
   router.use(deviceRoutes(db));
   router.use(settingsRoutes(db));
   router.use(routingWarningRoutes(db));
-  router.use(visitRoutes(db, filesDir, onNotificationsQueued, now));
+  router.use(
+    visitRoutes(db, filesDir, onNotificationsQueued, now, visitEvents),
+  );
   return router;
 }

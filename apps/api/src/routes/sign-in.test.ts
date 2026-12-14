@@ -22,6 +22,7 @@ import { createLogger } from "../logger.js";
 import { createPairingGuard } from "../pairing-guard.js";
 import { KIOSK_LIMITS, RateLimiter } from "../rate-limit.js";
 import { seedSettings } from "../settings.js";
+import { type VisitEvent, VisitEvents } from "../visit-events.js";
 import { expectedOutAt } from "../sign-in.js";
 import { NEW_SITE_DEFAULTS } from "../sites.js";
 import {
@@ -82,6 +83,10 @@ let server: Server;
 let base: string;
 let siteId: number;
 let otherSiteId: number;
+// The sign-ins the live updates heard of (brief 5, B1).
+const visitEvents = new VisitEvents();
+const heard: VisitEvent[] = [];
+visitEvents.subscribe((event) => heard.push(event));
 // HRT's people and departments, as the sync would leave them.
 const people: Record<"alex" | "jo" | "pat" | "dana", number> = {
   alex: 0,
@@ -424,6 +429,7 @@ beforeAll(async () => {
     filesDir: config.filesDir,
     limiter: new RateLimiter(logger, () => limiterNow),
     pairingGuard: createPairingGuard({ logger }),
+    visitEvents,
   });
   server = createApp(config, { logger, api, kiosk: kioskRouter }).listen(
     0,
@@ -830,6 +836,12 @@ describe("POST /api/kiosk/sign-in", () => {
       ["FULL_NAME", "Drew Driver"],
       ["COURIER", "Parcel Co"],
     ]);
+    // On the Visits page too, so the live updates hear of it.
+    expect(heard.at(-1)).toEqual({
+      visitId: visit.id,
+      siteId,
+      change: "signed_in",
+    });
   });
 
   test("records a delivery that asks no name, with none (D87)", async () => {
@@ -912,12 +924,20 @@ describe("POST /api/kiosk/sign-in", () => {
     expect(first.status).toBe(201);
     const firstAnswer = KioskSignIn.parse(await first.json());
     const before = await counts();
+    const heardBefore = heard.length;
+    expect(heard.at(-1)).toEqual({
+      visitId: firstAnswer.visitId,
+      siteId,
+      change: "signed_in",
+    });
 
     // Sent again, even changed, it's the same sign-in.
     const again = await signIn({ ...body, answers: [] });
     expect(again.status).toBe(201);
     expect(KioskSignIn.parse(await again.json())).toEqual(firstAnswer);
     expect(await counts()).toEqual(before);
+    // Nothing new, so nothing heard.
+    expect(heard).toHaveLength(heardBefore);
 
     // Both at once still make one.
     const raced = { ...body, signInKey: newKey() };
@@ -926,6 +946,7 @@ describe("POST /api/kiosk/sign-in", () => {
       both.map(async (r) => KioskSignIn.parse(await r.json()).visitId),
     );
     expect(visitIds[0]).toBe(visitIds[1]);
+    expect(heard).toHaveLength(heardBefore + 1);
 
     // The key is the device's own: another iPad's is another sign-in.
     const otherToken = await pairedDevice(siteId, "Side door");

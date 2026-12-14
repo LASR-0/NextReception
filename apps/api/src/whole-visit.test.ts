@@ -56,6 +56,7 @@ import {
   type StandInHrt,
   startStandInHrt,
 } from "./test-support/stand-in-hrt.js";
+import { type VisitEvent, VisitEvents } from "./visit-events.js";
 
 // A whole visit (brief 3, D80; brief 4, I2), as the runbook's "Trying a
 // whole visit" walks it with curl: everything over HTTP, as Caddy passes it
@@ -97,6 +98,10 @@ const config: Config = {
 
 // Every line logged, to check nothing secret or typed reaches one.
 const logLines: string[] = [];
+// Every change to a visit the live updates hear of (brief 5, B1).
+const visitEvents = new VisitEvents();
+const heard: VisitEvent[] = [];
+visitEvents.subscribe((event) => heard.push(event));
 const logger = createLogger({
   level: "info",
   write: (line) => logLines.push(line),
@@ -152,6 +157,7 @@ beforeAll(async () => {
       db,
       filesDir: config.filesDir,
       hrtSync: runner,
+      visitEvents,
     }),
     kiosk: kioskRoutes({
       branding,
@@ -159,12 +165,17 @@ beforeAll(async () => {
       filesDir: config.filesDir,
       limiter: new RateLimiter(logger),
       pairingGuard: createPairingGuard({ logger }),
+      visitEvents,
     }),
     links: linkRoutes({
       db,
       organisationName: config.organisationName,
       logger,
-      actions: hostLinkActions({ db, filesDir: config.filesDir }),
+      actions: hostLinkActions({
+        db,
+        filesDir: config.filesDir,
+        visitEvents,
+      }),
     }),
   }).listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -579,7 +590,7 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
   expect(await setWindow.text()).toContain(
     "Jordan Caller is expected to leave at 11:00 am AEST",
   );
-  const signOutsDue = autoSignOutTask(db, logger);
+  const signOutsDue = autoSignOutTask(db, logger, visitEvents);
   const eleven = new Date("2026-12-14T01:00:00Z");
   vi.setSystemTime(eleven);
   await signOutsDue.run(new Date());
@@ -641,4 +652,20 @@ test("a whole visit, from an empty database to the visitor signed out", async ()
   ]) {
     expect(log).not.toContain(secret);
   }
+
+  // The live updates heard of every change, in order, once each, and of
+  // nothing else: ids and what happened only.
+  const at = site.id;
+  expect(heard).toEqual([
+    { visitId: signedIn.visitId, siteId: at, change: "signed_in" },
+    { visitId: signedIn.visitId, siteId: at, change: "claimed" },
+    { visitId: signedIn.visitId, siteId: at, change: "signed_out" },
+    { visitId: second.visitId, siteId: at, change: "signed_in" },
+    { visitId: second.visitId, siteId: at, change: "signed_out" },
+    { visitId: third.visitId, siteId: at, change: "signed_in" },
+    { visitId: third.visitId, siteId: at, change: "window_set" },
+    { visitId: third.visitId, siteId: at, change: "signed_out" },
+    { visitId: fourth.visitId, siteId: at, change: "signed_in" },
+    { visitId: fourth.visitId, siteId: at, change: "signed_out" },
+  ]);
 });

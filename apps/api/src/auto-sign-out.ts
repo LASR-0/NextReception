@@ -3,6 +3,7 @@ import type { Database } from "./db.js";
 import type { Logger } from "./logger.js";
 import { type SiteClock, siteClock } from "./publish.js";
 import { nextEndOfDay } from "./sign-in.js";
+import { type VisitEvents, noVisitEvents } from "./visit-events.js";
 
 // Signing out visitors whose visit has ended (brief 4, F2; D90), each
 // minute. A visit's window is its expectedOutAt (D79), never later than
@@ -21,6 +22,7 @@ export interface AutoSignOutCounts {
 export async function signOutDueVisits(
   db: Database,
   now: Date,
+  visitEvents: VisitEvents = noVisitEvents(),
 ): Promise<AutoSignOutCounts> {
   const visits = await db.visit.findMany({
     where: { status: "SIGNED_IN", signedInAt: { lte: now } },
@@ -67,6 +69,11 @@ export async function signOutDueVisits(
       return true;
     });
     if (signedOut) {
+      visitEvents.publish({
+        visitId: visit.id,
+        siteId: visit.siteId,
+        change: "signed_out",
+      });
       if (byWindow) counts.windowEnded += 1;
       else counts.endOfDay += 1;
     }
@@ -74,11 +81,15 @@ export async function signOutDueVisits(
   return counts;
 }
 
-export function autoSignOutTask(db: Database, logger: Logger) {
+export function autoSignOutTask(
+  db: Database,
+  logger: Logger,
+  visitEvents: VisitEvents = noVisitEvents(),
+) {
   return {
     name: "auto_sign_out",
     run: async (now: Date) => {
-      const counts = await signOutDueVisits(db, now);
+      const counts = await signOutDueVisits(db, now, visitEvents);
       if (counts.windowEnded + counts.endOfDay > 0) {
         logger.info("Visitors signed out automatically", { ...counts });
       }

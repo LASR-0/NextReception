@@ -8,6 +8,7 @@ import { siteTime } from "./notification-emails.js";
 import { PHOTO_MIME_TYPE, keptPhoto } from "./photos.js";
 import { followChain, loadRoutingDirectory } from "./routing.js";
 import { setVisitWindow } from "./visit-window.js";
+import { type VisitEvents, noVisitEvents } from "./visit-events.js";
 import type { LinkActions, OpenLink } from "./routes/links.js";
 
 // What each host link's page shows and its button does (brief 4): Claim
@@ -20,6 +21,8 @@ export interface LinkActionDependencies {
   filesDir: string;
   // Told when an action queues emails, so the outbox sends them at once.
   onNotificationsQueued?: () => void;
+  // Told of each change to a visit once it's committed (B1).
+  visitEvents?: VisitEvents;
 }
 
 async function linkVisit(client: DatabaseClient, visitId: number) {
@@ -79,6 +82,7 @@ function claimAction({
   db,
   filesDir,
   onNotificationsQueued = () => undefined,
+  visitEvents = noVisitEvents(),
 }: LinkActionDependencies) {
   const photoOf = async (visit: LinkVisit, now: Date) => {
     const kept = await keptPhoto(db, filesDir, visit.photoFileId, now);
@@ -167,7 +171,14 @@ function claimAction({
       });
       if (result.outcome === "noVisit") return UNKNOWN_LINK;
       if (result.outcome === "signedOut") return VISIT_ENDED;
-      if (result.outcome === "claimed") onNotificationsQueued();
+      if (result.outcome === "claimed") {
+        onNotificationsQueued();
+        visitEvents.publish({
+          visitId,
+          siteId: result.siteId,
+          change: "claimed",
+        });
+      }
       const visit = await linkVisit(db, visitId);
       if (visit === null) return UNKNOWN_LINK;
       return claimedPage(link, visit, now, result.outcome === "claimed");
@@ -179,7 +190,10 @@ function claimAction({
 // email went to, with an audit event naming the visit and nothing the
 // visitor typed. It works once (D99); a visitor already signed out (by
 // themselves, someone else or the end of the day) says so.
-function signOutAction({ db }: LinkActionDependencies) {
+function signOutAction({
+  db,
+  visitEvents = noVisitEvents(),
+}: LinkActionDependencies) {
   const visitorName = (visit: LinkVisit) =>
     visit.visitorName.trim() === "" ? "The visitor" : visit.visitorName;
   return {
@@ -216,7 +230,7 @@ function signOutAction({ db }: LinkActionDependencies) {
             signedOutBy: actor,
           },
         });
-        if (count === 0) return false;
+        if (count === 0) return null;
         const { siteId } = await tx.visit.findUniqueOrThrow({
           where: { id: visitId },
           select: { siteId: true },
@@ -233,9 +247,14 @@ function signOutAction({ db }: LinkActionDependencies) {
           where: { id: link.id, usedAt: null },
           data: { usedAt: now },
         });
-        return true;
+        return { siteId };
       });
-      if (!signedOut) return VISIT_ENDED;
+      if (signedOut === null) return VISIT_ENDED;
+      visitEvents.publish({
+        visitId,
+        siteId: signedOut.siteId,
+        change: "signed_out",
+      });
       const visit = await linkVisit(db, visitId);
       if (visit === null) return UNKNOWN_LINK;
       return {
@@ -258,7 +277,10 @@ const timeField = (at: Date, timeZone: string) =>
 // Set when they'll leave (F1; D90): a time today, from a time field. The
 // link works until it expires, so the window can be moved again; the
 // visitor is signed out when it ends (F2), unless they sign out first.
-function setWindowAction({ db }: LinkActionDependencies) {
+function setWindowAction({
+  db,
+  visitEvents = noVisitEvents(),
+}: LinkActionDependencies) {
   const formPage = (
     visit: LinkVisit,
     now: Date,
@@ -324,6 +346,13 @@ function setWindowAction({ db }: LinkActionDependencies) {
       );
       if (result.outcome === "noVisit") return UNKNOWN_LINK;
       if (result.outcome === "notSignedIn") return VISIT_ENDED;
+      if (result.outcome === "set") {
+        visitEvents.publish({
+          visitId,
+          siteId: result.siteId,
+          change: "window_set",
+        });
+      }
       const visit = await linkVisit(db, visitId);
       if (visit === null) return UNKNOWN_LINK;
       if (result.outcome === "invalid") {
