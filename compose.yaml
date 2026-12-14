@@ -64,6 +64,10 @@ services:
       - backups:/backups
       # Visitors' photos. Not backed up (D75).
       - files:/files
+      # The organisation's logo and theme (ORGANISATION_LOGO_FILE,
+      # ORGANISATION_THEME_FILE), read only: a folder on the host, as they're
+      # the deployment's own files rather than the app's data.
+      - ${NEXTRECEPTION_BRANDING_DIR:-/etc/nextreception/branding}:/branding:ro
 
     # Distroless has no shell or curl, so Node asks /health, which also
     # checks the database answers.

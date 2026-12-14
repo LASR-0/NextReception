@@ -101,6 +101,16 @@ sudo editor /etc/nextreception/nextreception.env
 | `SMTP_USER`, `SMTP_PASS` | The relay's login, if it wants one: the shared service account (D103) |
 | `MAIL_FROM`, `MAIL_FROM_NAME` | The sender: a reception mailbox the login may send as (D97) |
 
+Optional: the organisation's logo in the header and its colours in the dashboard. Put the files in `/etc/nextreception/branding`, which the container reads at `/branding`:
+
+```sh
+sudo install -d -m 755 /etc/nextreception/branding
+sudo install -m 644 logo.png /etc/nextreception/branding/logo.png
+sudo install -m 644 theme.json /etc/nextreception/branding/theme.json
+```
+
+Then set `ORGANISATION_LOGO_FILE=/branding/logo.png` and `ORGANISATION_THEME_FILE=/branding/theme.json` (`.env.example` says what each file holds). Both are read at startup: after replacing one, restart the container. A file that isn't right stops the API, and its log names the problem.
+
 Leave `MAIL_REDIRECT_TO` unset on the server: it's for development, where it sends every email to the developer instead.
 
 Leave `DATABASE_FILE`, `BACKUP_DIR` and `PORT` as they are: `compose.yaml` sets them itself.
@@ -123,6 +133,7 @@ Within a minute, `ps` should show the container as `healthy`. The first build ta
 | `NEXTRECEPTION_ENV_FILE` | `/etc/nextreception/nextreception.env` | The env file |
 | `NEXTRECEPTION_PORT` | `3020` | The host port Caddy reaches the API on |
 | `NEXTRECEPTION_ADDRESS` | `127.0.0.1` | The host address that port is published on |
+| `NEXTRECEPTION_BRANDING_DIR` | `/etc/nextreception/branding` | The folder of the logo and theme files, read only at `/branding` |
 
 The proxy secret, not the address, is what keeps others out. Even if the port is published more widely, the API refuses every request that didn't come through Caddy.
 
