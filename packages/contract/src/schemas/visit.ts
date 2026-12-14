@@ -159,6 +159,12 @@ export const VisitDetail = z
   .object({
     ...visitFields,
     deviceName: z.string().describe("The kiosk iPad it was signed in at"),
+    latestLeave: z.iso
+      .datetime()
+      .nullable()
+      .describe(
+        "The latest its window can be set to end now (PATCH /api/visits/{id}/window): the site's next end-of-day sign-out, and no later than today there; null unless signed in",
+      ),
     told: z
       .array(VisitTold)
       .describe(

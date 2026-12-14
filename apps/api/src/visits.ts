@@ -12,9 +12,10 @@ import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import { keptPhoto } from "./photos.js";
+import { siteClock } from "./publish.js";
 import { DELIVERY_NOT_SIGNED_IN, NO_SITE, NO_VISIT } from "./routes/path-id.js";
 import { type VisitAccess, accessFields } from "./visit-access.js";
-import { setVisitWindow } from "./visit-window.js";
+import { latestLeave, setVisitWindow } from "./visit-window.js";
 
 // Visits in the dashboard (brief 3, F3), each limited to what the caller
 // may see (visit-access.ts, D69). A visit they may not see is answered as
@@ -176,6 +177,10 @@ export async function getVisit(
   return {
     ...toSummary(visit, permissions.canAct, now),
     deviceName: visit.signInDevice.name,
+    latestLeave:
+      visit.status === "SIGNED_IN"
+        ? latestLeave(now, await siteClock(client, visit.siteId)).toISOString()
+        : null,
     told: visit.notifications.map((told) => ({
       name:
         told.person === null

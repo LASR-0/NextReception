@@ -2215,6 +2215,14 @@
             "type": "string",
             "description": "The kiosk iPad it was signed in at"
           },
+          "latestLeave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The latest its window can be set to end now (PATCH /api/visits/{id}/window): the site's next end-of-day sign-out, and no later than today there; null unless signed in"
+          },
           "told": {
             "type": "array",
             "items": {
@@ -2252,6 +2260,7 @@
           "hasPhoto",
           "canAct",
           "deviceName",
+          "latestLeave",
           "told",
           "answers"
         ]

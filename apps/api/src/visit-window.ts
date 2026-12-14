@@ -57,6 +57,23 @@ export function windowEnd(
   return { ok: true, at };
 }
 
+// The latest a window can end if set now, by windowEnd's rules: a time
+// today in the site's zone, and no later than its next end-of-day
+// sign-out. The dashboard offers times up to it.
+export function latestLeave(
+  now: Date,
+  site: { timezone: string; endOfDaySignOut: string },
+): Date {
+  const lastToday = new Date(
+    Temporal.Instant.fromEpochMilliseconds(now.getTime())
+      .toZonedDateTimeISO(site.timezone)
+      .startOfDay()
+      .with({ hour: 23, minute: 59 }).epochMilliseconds,
+  );
+  const endOfDay = nextEndOfDay(now, site);
+  return endOfDay < lastToday ? endOfDay : lastToday;
+}
+
 export type WindowResult =
   | { outcome: "set"; siteId: number; expectedOutAt: Date; timezone: string }
   | ({ outcome: "invalid" } & WindowProblem)

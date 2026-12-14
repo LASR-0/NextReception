@@ -607,6 +607,10 @@ describe("GET /api/visits/{id}", () => {
       hasPhoto: true,
       canAct: true,
     });
+    // Signed in: a window can be set, up to a time later than now.
+    expect(new Date(visit.latestLeave ?? 0).getTime()).toBeGreaterThan(
+      Date.now(),
+    );
     expect(visit.answers).toEqual([
       {
         position: 0,
@@ -818,6 +822,8 @@ describe("POST /api/visits/{id}/sign-out", () => {
       signOutMethod: "DASHBOARD",
       signedOutBy: "hal@example.org",
       canAct: true,
+      // Nothing to set once they've gone.
+      latestLeave: null,
     });
     expect(
       new Date(answer.visit.signedOutAt ?? 0).getTime(),

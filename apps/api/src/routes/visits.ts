@@ -46,7 +46,7 @@ export function visitRoutes(
   router.get("/visits/:id", async (req, res) => {
     const id = pathId(req, NO_VISIT);
     const access = await visitAccess(db, staffOf(res));
-    sendValid(res, VisitDetail, await getVisit(db, access, id));
+    sendValid(res, VisitDetail, await getVisit(db, access, id, now()));
   });
 
   router.get("/visits/:id/photo", async (req, res) => {

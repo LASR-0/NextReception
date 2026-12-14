@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { windowEnd } from "./visit-window.js";
+import { latestLeave, windowEnd } from "./visit-window.js";
 
 // When a visit window can end (brief 4, F1; D90): today in the site's zone,
 // still to come, and no later than its end-of-day sign-out.
@@ -53,4 +53,18 @@ test("reads the time in the site's own zone", () => {
     ok: true,
     at: new Date("2026-12-11T06:30:00Z"),
   });
+});
+
+test("the latest it can end now is the end-of-day sign-out", () => {
+  // 5:30 pm in Brisbane.
+  expect(latestLeave(NOW, SITE)).toEqual(new Date("2026-12-11T07:30:00Z"));
+  expect(windowEnd("17:30", NOW, SITE)).toMatchObject({ ok: true });
+});
+
+test("and no later than today, once today's sign-out has passed", () => {
+  // 6:00 pm in Brisbane: the next sign-out is tomorrow's, but a window is
+  // a time today, so 11:59 pm.
+  const evening = new Date("2026-12-11T08:00:00Z");
+  expect(latestLeave(evening, SITE)).toEqual(new Date("2026-12-11T13:59:00Z"));
+  expect(windowEnd("23:59", evening, SITE)).toMatchObject({ ok: true });
 });

@@ -39,6 +39,8 @@ export function aVisitDetail(fields: Partial<VisitDetail> = {}): VisitDetail {
   return {
     ...aVisit(),
     deviceName: "Front desk",
+    // 5:30 pm in Brisbane on Monday 14 December 2026.
+    latestLeave: "2026-12-14T07:30:00Z",
     told: [],
     answers: [],
     ...fields,
