@@ -205,3 +205,9 @@
 .deleteButton {
   margin-left: auto;
 }
+
+/* Who a recipient reaches, when that's nobody. */
+.attention {
+  margin: 0;
+  color: var(--fgColor-attention);
+}

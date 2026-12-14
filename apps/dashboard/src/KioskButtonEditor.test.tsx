@@ -324,7 +324,7 @@ test("adds a sign-in button, then opens it", async () => {
     item.textContent.trim(),
   );
   // The site has its sign-out button.
-  expect(types).toEqual(["Sign in"]);
+  expect(types).toEqual(["Sign in", "Notify only", "Delivery"]);
   await user.click(screen.getByRole("menuitem", { name: "Sign in" }));
 
   const form = await editor("New button");

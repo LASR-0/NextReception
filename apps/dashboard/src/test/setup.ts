@@ -24,6 +24,9 @@ if (customElements.get("live-region") === undefined) {
       announceFromElement() {
         return this.announce();
       }
+      clear() {
+        // Nothing said, so nothing to clear.
+      }
     },
   );
 }

@@ -4,20 +4,27 @@ import {
   type ButtonInput,
   type ButtonRecipient,
   type ButtonType,
+  type CourierInput,
+  type CourierRouting,
   type FieldType,
   type HostScope,
   type IconPreset,
+  type PersonSummary,
   type RecipientInput,
+  type RecipientRole,
   REPEATABLE_FIELDS,
+  type SiteDepartment,
+  type SitePerson,
 } from "@nextreception/contract";
 import type { MenuOption } from "./MenuSelect.js";
 
-// The button editor's workings (brief 5, G2): a button as it's saved
+// The button editor's workings (brief 5, G2 and G3): a button as it's saved
 // (ButtonInput, whole, as the API takes it), made from one as it's read or
-// started new; and the editor's choices in words.
+// started new; who it tells, with who each reaches now; and the editor's
+// choices in words.
 
 // A recipient as it's saved: who it is, without who it reaches now.
-function recipientInput(recipient: ButtonRecipient): RecipientInput {
+export function recipientInput(recipient: ButtonRecipient): RecipientInput {
   switch (recipient.kind) {
     case "PERSON":
       return {
@@ -154,8 +161,11 @@ export function starter(type: ButtonType): ButtonInput {
         ? [newQuestion("FULL_NAME"), newQuestion("HOST")]
         : type === "NOTIFY"
           ? [newQuestion("FULL_NAME")]
-          : [],
-    couriers: [],
+          : type === "DELIVERY"
+            ? [newQuestion("COURIER")]
+            : [],
+    // A delivery button needs a courier: one to name.
+    couriers: type === "DELIVERY" ? [newCourier()] : [],
     recipients: [],
   };
 }
@@ -219,6 +229,13 @@ export const showsHostScope = (input: ButtonInput) =>
 export const showsVisitLength = (type: ButtonType) =>
   type === "CHECK_IN" || type === "NOTIFY";
 export const showsQuestions = (type: ButtonType) => type !== "SIGN_OUT";
+// Who's always told, on a notify-only or delivery button; the fallback
+// group on any button but a sign-out one, which tells nobody; couriers and
+// directions on a delivery button.
+export const showsRecipients = (type: ButtonType) =>
+  type === "NOTIFY" || type === "DELIVERY";
+export const showsFallback = (type: ButtonType) => type !== "SIGN_OUT";
+export const showsCouriers = (type: ButtonType) => type === "DELIVERY";
 
 // The places on the editor a refusal's problems can be shown ({ path } as
 // the API writes it, e.g. "fields[2].title"); a problem anywhere else goes
@@ -235,6 +252,32 @@ export function editorPaths(input: ButtonInput): string[] {
     ...(showsQuestions(type) ? ["returningVisitors", "fields"] : []),
     "thanksHeader",
     "thanksBody",
+    ...(showsFallback(type)
+      ? [
+          "recipients",
+          ...input.recipients.flatMap((_, i) =>
+            [
+              "",
+              ".kind",
+              ".role",
+              ".personId",
+              ".departmentId",
+              ".jobTitle",
+            ].map((part) => `recipients[${String(i)}]${part}`),
+          ),
+        ]
+      : []),
+    ...(showsCouriers(type)
+      ? [
+          "couriers",
+          "deliveryDirections",
+          ...input.couriers.flatMap((_, i) =>
+            ["", ".id", ".name", ".routing", ".isActive"].map(
+              (part) => `couriers[${String(i)}]${part}`,
+            ),
+          ),
+        ]
+      : []),
     ...fields.flatMap((field, i) =>
       [
         "",
@@ -278,6 +321,14 @@ export function blanks(
       });
     }
   });
+  input.couriers.forEach((courier, i) => {
+    if (blank(courier.name)) {
+      found.push({
+        path: `couriers[${String(i)}].name`,
+        message: "Enter the courier's name.",
+      });
+    }
+  });
   if (blank(input.thanksHeader)) {
     found.push({ path: "thanksHeader", message: "Enter a heading." });
   }
@@ -286,3 +337,145 @@ export function blanks(
   }
   return found;
 }
+
+// A new courier, to name, going to the people told.
+export const newCourier = (): CourierInput => ({
+  name: "",
+  routing: "DISPATCH",
+  isActive: true,
+});
+
+// Where a courier's deliveries go (D66).
+export const COURIER_ROUTES: readonly MenuOption<CourierRouting>[] = [
+  { value: "DISPATCH", label: "The people told" },
+  { value: "RECIPIENT", label: "The person the driver picks" },
+];
+
+// One of the people a button tells, as the editor shows it: who it is, and
+// who it reaches now, by name (D85, D86).
+export interface Told {
+  input: RecipientInput;
+  name: string;
+  // Active people only; empty when it reaches nobody now.
+  reaches: string[];
+}
+
+// A job title as HRT's people have it, case and spaces aside (the API's
+// own match).
+export const jobTitleKey = (title: string) =>
+  title.trim().toLocaleLowerCase("en-AU");
+
+// A recipient as read, with who the API says it reaches now.
+export function toldOf(recipient: ButtonRecipient): Told {
+  const input = recipientInput(recipient);
+  switch (recipient.kind) {
+    case "PERSON":
+      return {
+        input,
+        name: recipient.person.name,
+        reaches: recipient.person.isActive ? [recipient.person.name] : [],
+      };
+    case "DEPARTMENT_MANAGERS":
+      return {
+        input,
+        name: recipient.department.name,
+        reaches: recipient.managers
+          .filter((manager) => manager.isActive)
+          .map((manager) => manager.name),
+      };
+    case "JOB_TITLE":
+      return {
+        input,
+        name: recipient.jobTitle,
+        reaches: recipient.people
+          .filter((person) => person.isActive)
+          .map((person) => person.name),
+      };
+  }
+}
+
+// A person picked.
+export const toldPerson = (
+  person: PersonSummary,
+  role: RecipientRole,
+): Told => ({
+  input: { kind: "PERSON", personId: person.id, role },
+  name: person.name,
+  reaches: person.isActive ? [person.name] : [],
+});
+
+// A department's managers picked: those active and based at the site,
+// whose people are `here` (D86).
+export const toldDepartment = (
+  department: SiteDepartment,
+  here: readonly SitePerson[],
+  role: RecipientRole,
+): Told => ({
+  input: { kind: "DEPARTMENT_MANAGERS", departmentId: department.id, role },
+  name: department.name,
+  reaches: managersHere(department, here),
+});
+
+export function managersHere(
+  department: SiteDepartment,
+  here: readonly SitePerson[],
+): string[] {
+  const ids = new Set(here.map((person) => person.id));
+  return department.managers
+    .filter((manager) => manager.isActive && ids.has(manager.id))
+    .map((manager) => manager.name);
+}
+
+// The job titles held by the site's active people, each once, by name,
+// with who holds it.
+export function jobTitles(
+  here: readonly SitePerson[],
+): { title: string; holders: string[] }[] {
+  const byKey = new Map<string, { title: string; holders: string[] }>();
+  for (const person of here) {
+    if (!person.isActive || person.jobTitle.trim() === "") continue;
+    const key = jobTitleKey(person.jobTitle);
+    const held = byKey.get(key) ?? {
+      title: person.jobTitle.trim(),
+      holders: [],
+    };
+    held.holders.push(person.name);
+    byKey.set(key, held);
+  }
+  return [...byKey.values()].sort((a, b) =>
+    a.title.localeCompare(b.title, "en-AU"),
+  );
+}
+
+export const toldJobTitle = (
+  title: string,
+  holders: string[],
+  role: RecipientRole,
+): Told => ({
+  input: { kind: "JOB_TITLE", jobTitle: title, role },
+  name: title,
+  reaches: holders,
+});
+
+// Who it reaches, in words: everyone when they're few, else a count.
+export function reachText(told: Told): string {
+  const { reaches } = told;
+  if (told.input.kind === "PERSON") {
+    return reaches.length === 0 ? "No longer active in HRT, so not told" : "";
+  }
+  if (reaches.length === 0) return "Reaches nobody here now";
+  if (reaches.length <= 3) return `Reaches ${listText(reaches)}`;
+  return `Reaches ${String(reaches.length)} people: ${reaches.slice(0, 2).join(", ")} and ${String(reaches.length - 2)} more`;
+}
+
+const listText = (names: readonly string[]) =>
+  names.length === 1
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+
+// What kind of recipient it is, in words.
+export const RECIPIENT_KINDS: Record<RecipientInput["kind"], string> = {
+  PERSON: "Person",
+  DEPARTMENT_MANAGERS: "Department's managers",
+  JOB_TITLE: "Job title",
+};

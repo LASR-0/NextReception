@@ -10,9 +10,13 @@ export const BUTTON_TYPES: Record<ButtonType, string> = {
   SIGN_OUT: "Sign out",
 };
 
-// The types Add button offers. Notify only and Delivery need people to tell
-// and couriers, which the editor gains in G3.
-export const ADDABLE: readonly ButtonType[] = ["CHECK_IN", "SIGN_OUT"];
+// The types Add button offers, in the menu's order.
+export const ADDABLE: readonly ButtonType[] = [
+  "CHECK_IN",
+  "NOTIFY",
+  "DELIVERY",
+  "SIGN_OUT",
+];
 
 // The ids in their order with the one at `index` moved one place up (-1)
 // or down (+1); the same order if it can't go further.

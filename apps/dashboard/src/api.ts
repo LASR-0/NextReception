@@ -18,6 +18,7 @@ import {
   PeopleSearchResult,
   PersonEmail,
   Site,
+  SiteDepartmentList,
   SitePeople,
   type UpdateSiteRequest,
   VisitClaim,
@@ -123,6 +124,15 @@ export const setVisitWindow = (id: number, until: string) =>
 // A site's people, for the People page (admins).
 export const fetchSitePeople = (siteId: number, signal?: AbortSignal) =>
   getJson(`/api/sites/${String(siteId)}/people`, SitePeople, signal);
+
+// A site's departments with their HRT managers (admins), for picking a
+// department's managers to tell.
+export const fetchSiteDepartments = (siteId: number, signal?: AbortSignal) =>
+  getJson(
+    `/api/sites/${String(siteId)}/departments`,
+    SiteDepartmentList,
+    signal,
+  );
 
 // Who gets someone's emails now, down their backup chain.
 export const fetchChain = (personId: number, signal?: AbortSignal) =>

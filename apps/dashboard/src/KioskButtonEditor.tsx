@@ -4,6 +4,7 @@ import {
   BUTTON_TEXT_LIMITS,
   type ButtonFieldInput,
   type ButtonInput,
+  type CourierInput,
   ButtonType,
   type KioskConfig,
 } from "@nextreception/contract";
@@ -40,24 +41,33 @@ import {
   deleteButton,
   fetchButton,
   fetchKioskPreview,
+  fetchSiteDepartments,
+  fetchSitePeople,
   saveButton,
 } from "./api.js";
 import {
   blanks,
   editorPaths,
+  newCourier,
   FIELD_TYPES,
   HOST_SCOPES,
   ICON_CHOICES,
   inputOf,
   newQuestion,
   questionsToAdd,
+  showsCouriers,
+  showsFallback,
   showsHostScope,
   showsQuestions,
+  showsRecipients,
   showsVisitLength,
   starter,
+  type Told,
+  toldOf,
   TYPED,
   visitLengths,
 } from "./button-editor.js";
+import { CouriersSection, type Here, RecipientsSection } from "./ButtonTold.js";
 import { BUTTON_TYPES } from "./button-view.js";
 import { Confirm } from "./Confirm.js";
 import { type KioskOutlet, useKioskSetup } from "./KioskSetupPage.js";
@@ -174,6 +184,19 @@ const NEW_BUTTON: Record<ButtonType, string> = {
 interface Draft {
   input: ButtonInput;
   keys: number[];
+  // The couriers' keys, the same way.
+  courierKeys: number[];
+  // Who it tells, as shown: input.recipients is made from these.
+  told: Told[];
+}
+
+function draftOf(input: ButtonInput, told: Told[]): Draft {
+  return {
+    input: { ...input, recipients: told.map((t) => t.input) },
+    keys: keysFor(input.fields.length),
+    courierKeys: keysFor(input.couriers.length),
+    told,
+  };
 }
 
 let nextKey = 0;
@@ -195,10 +218,11 @@ function Editor({
   const back = backTo(search);
   const [saved, setSaved] = useState(first);
   const [savedInput, setSavedInput] = useState(start);
-  const [draft, setDraft] = useState<Draft>(() => ({
-    input: start,
-    keys: keysFor(start.fields.length),
-  }));
+  const [savedTold, setSavedTold] = useState<Told[]>(
+    () => first?.recipients.map(toldOf) ?? [],
+  );
+  const [draft, setDraft] = useState<Draft>(() => draftOf(start, savedTold));
+  const [here, setHere] = useState<Here>({ people: null, departments: null });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Failed | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -227,6 +251,25 @@ function Editor({
     };
   }, [site.id, previewVersion]);
 
+  // The site's people and departments, for who's told.
+  const telling = showsFallback(draft.input.type);
+  useEffect(() => {
+    if (!telling) return;
+    const controller = new AbortController();
+    const aborted = () => {
+      // Aborted: the page closed.
+    };
+    fetchSitePeople(site.id, controller.signal).then((people) => {
+      setHere((current) => ({ ...current, people }));
+    }, aborted);
+    fetchSiteDepartments(site.id, controller.signal).then((departments) => {
+      setHere((current) => ({ ...current, departments }));
+    }, aborted);
+    return () => {
+      controller.abort();
+    };
+  }, [site.id, telling]);
+
   const set = (change: Partial<ButtonInput>) => {
     setDraft((current) => ({
       ...current,
@@ -240,7 +283,32 @@ function Editor({
       const fields = [...current.input.fields];
       const keys = [...current.keys];
       change(fields, keys);
-      return { input: { ...current.input, fields }, keys };
+      return { ...current, input: { ...current.input, fields }, keys };
+    });
+  };
+  const setCouriers = (
+    change: (couriers: CourierInput[], keys: number[]) => void,
+  ) => {
+    setDraft((current) => {
+      const couriers = [...current.input.couriers];
+      const courierKeys = [...current.courierKeys];
+      change(couriers, courierKeys);
+      return {
+        ...current,
+        input: { ...current.input, couriers },
+        courierKeys,
+      };
+    });
+  };
+  const setTold = (change: (told: Told[]) => void) => {
+    setDraft((current) => {
+      const told = [...current.told];
+      change(told);
+      return {
+        ...current,
+        input: { ...current.input, recipients: told.map((t) => t.input) },
+        told,
+      };
     });
   };
 
@@ -279,9 +347,11 @@ function Editor({
         return;
       }
       const now = inputOf(result.data);
+      const nowTold = result.data.recipients.map(toldOf);
       setSaved(result.data);
       setSavedInput(now);
-      setDraft({ input: now, keys: keysFor(now.fields.length) });
+      setSavedTold(nowTold);
+      setDraft(draftOf(now, nowTold));
       setPreviewVersion((v) => v + 1);
     } finally {
       saving(false);
@@ -423,7 +493,9 @@ function Editor({
         {showsHostScope(input) && (
           <div>
             <MenuSelect
-              label="Visitors can pick"
+              label={
+                type === "DELIVERY" ? "Drivers can pick" : "Visitors can pick"
+              }
               options={HOST_SCOPES}
               value={input.hostScope}
               empty="Choose who"
@@ -508,6 +580,11 @@ function Editor({
                             fields.push(newQuestion(field));
                             keys.push(...keysFor(1));
                           });
+                          // Asking who they're here to see needs who they
+                          // can pick: people, to start with.
+                          if (field === "HOST" && input.hostScope === null) {
+                            set({ hostScope: "PEOPLE" });
+                          }
                         }}
                       >
                         {FIELD_TYPES[field]}
@@ -550,12 +627,130 @@ function Editor({
                         fields.splice(index, 1);
                         keys.splice(index, 1);
                       });
+                      // A delivery button that no longer asks who they're
+                      // here to see has no one to pick from.
+                      if (
+                        type === "DELIVERY" &&
+                        field.type === "HOST" &&
+                        input.fields.filter((f) => f.type === "HOST").length ===
+                          1
+                      ) {
+                        set({ hostScope: null });
+                      }
                     }}
                   />
                 ))}
               </ol>
             )}
           </section>
+        )}
+
+        {showsCouriers(type) && (
+          <>
+            <CouriersSection
+              couriers={input.couriers}
+              keys={draft.courierKeys}
+              at={at}
+              onChange={(index, courier) => {
+                setCouriers((couriers) => {
+                  couriers[index] = courier;
+                });
+              }}
+              onMove={(index, by) => {
+                setCouriers((couriers, keys) => {
+                  const to = index + by;
+                  const [moved] = couriers.splice(index, 1);
+                  const [key] = keys.splice(index, 1);
+                  if (moved !== undefined && key !== undefined) {
+                    couriers.splice(to, 0, moved);
+                    keys.splice(to, 0, key);
+                  }
+                });
+              }}
+              onRemove={(index) => {
+                setCouriers((couriers, keys) => {
+                  couriers.splice(index, 1);
+                  keys.splice(index, 1);
+                });
+              }}
+              onAdd={() => {
+                setCouriers((couriers, keys) => {
+                  couriers.push(newCourier());
+                  keys.push(...keysFor(1));
+                });
+              }}
+            />
+            <Field
+              label="Directions for drivers"
+              caption="Optional: shown to drivers before anyone is told, such as where to leave a parcel."
+              problem={at("deliveryDirections")}
+              input={
+                <Textarea
+                  value={input.deliveryDirections ?? ""}
+                  maxLength={BUTTON_TEXT_LIMITS.deliveryDirections}
+                  onChange={(event) => {
+                    const text = event.target.value;
+                    set({ deliveryDirections: text === "" ? null : text });
+                  }}
+                  rows={3}
+                  block
+                />
+              }
+            />
+          </>
+        )}
+
+        {showsRecipients(type) && (
+          <RecipientsSection
+            role="RECIPIENT"
+            showsListProblem
+            title="Who's told"
+            caption={
+              type === "NOTIFY"
+                ? "Everyone here is emailed when a visitor uses this button. Someone away is skipped, and their backup told."
+                : "Told about a delivery from a courier whose deliveries go to the people told. Someone away is skipped, and their backup told."
+            }
+            told={draft.told}
+            siteId={site.id}
+            here={here}
+            at={at}
+            onAdd={(told) => {
+              setTold((all) => {
+                all.push(told);
+              });
+            }}
+            onRemove={(index) => {
+              setTold((all) => {
+                all.splice(index, 1);
+              });
+            }}
+          />
+        )}
+        {showsFallback(type) && (
+          <RecipientsSection
+            role="FALLBACK"
+            showsListProblem={!showsRecipients(type)}
+            title="If nobody is left to tell"
+            caption={
+              type === "CHECK_IN"
+                ? "The person or department the visitor picks is told, or their backup when they're away. This group is told when none of them can be."
+                : "This group is told when no one above can be: each is away or gone from HRT, and so is every backup."
+            }
+            told={draft.told}
+            siteId={site.id}
+            here={here}
+            at={at}
+            onAdd={(told) => {
+              setTold((all) => {
+                all.push(told);
+              });
+            }}
+            onRemove={(index) => {
+              setTold((all) => {
+                all.splice(index, 1);
+              });
+            }}
+          />
         )}
 
         <Field
@@ -602,10 +797,7 @@ function Editor({
               disabled={busy || !changed}
               onClick={() => {
                 setFailed(null);
-                setDraft({
-                  input: savedInput,
-                  keys: keysFor(savedInput.fields.length),
-                });
+                setDraft(draftOf(savedInput, savedTold));
               }}
             >
               Undo changes
