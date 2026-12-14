@@ -52,6 +52,7 @@ const config: Config = {
   proxySecret: "0123456789abcdef0123456789abcdef",
   organisationName: "Example Org",
   organisationLogoFile: null,
+  organisationThemeFile: null,
   dashboardDir: null,
   filesDir: mkdtempSync(join(tmpdir(), "nextreception-claims-")),
   hrtUrl: "unused",

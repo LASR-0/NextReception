@@ -3,6 +3,7 @@ import { type NextFunction, type Response, Router } from "express";
 import type { Branding } from "../branding.js";
 import { HttpError } from "../errors.js";
 import { sendValid } from "../respond.js";
+import { NO_THEME_CSS, type Theme, versionOf } from "../theme.js";
 
 const LOGO_PATH = "/api/organisation/logo";
 const KIOSK_LOGO_PATH = "/api/kiosk/logo";
@@ -35,10 +36,30 @@ export function sendLogo(
   res.type(logo.contentType).send(logo.bytes);
 }
 
-// The organisation's name and logo for the dashboard header. Any staff member
-// may ask.
-export function organisationRoutes({ name, logo }: Branding): Router {
+// The organisation's name and logo for the dashboard header, and its theme
+// (D108). Any staff member may ask.
+export function organisationRoutes(
+  { name, logo }: Branding,
+  theme: Theme | null = null,
+): Router {
   const router = Router();
+
+  // The theme's stylesheet, which index.html links to; an empty one when no
+  // theme is set, so the page has nothing missing. Its address can't change
+  // with it, so instead of the no-store every other response gets, the
+  // browser keeps it and asks each time whether it has changed (ETag): a
+  // new theme after a restart shows on the next load. It isn't personal.
+  const css = theme?.css ?? NO_THEME_CSS;
+  const etag = `"${theme?.version ?? versionOf(NO_THEME_CSS)}"`;
+  router.get("/organisation/theme.css", (req, res) => {
+    res.setHeader("Cache-Control", "private, no-cache");
+    res.setHeader("ETag", etag);
+    if (req.headers["if-none-match"] === etag) {
+      res.status(304).end();
+      return;
+    }
+    res.type("text/css").send(css);
+  });
 
   router.get("/organisation", (_req, res) => {
     sendValid(res, Organisation, { name, logoUrl: logoUrl(logo) });

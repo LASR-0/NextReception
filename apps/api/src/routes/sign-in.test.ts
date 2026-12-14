@@ -50,6 +50,7 @@ const config: Config = {
   proxySecret: "0123456789abcdef0123456789abcdef",
   organisationName: "Example Org",
   organisationLogoFile: null,
+  organisationThemeFile: null,
   dashboardDir: null,
   // A folder of its own, made before the tests.
   filesDir: mkdtempSync(join(tmpdir(), "nextreception-sign-in-")),

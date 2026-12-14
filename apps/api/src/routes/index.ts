@@ -2,6 +2,7 @@ import { Router } from "express";
 import type { Branding } from "../branding.js";
 import type { Database } from "../db.js";
 import type { SyncRunner } from "../hrt/runner.js";
+import type { Theme } from "../theme.js";
 import { awayRoutes } from "./away.js";
 import { backupRoutes } from "./backup.js";
 import { buttonRoutes } from "./buttons.js";
@@ -20,6 +21,8 @@ import { visitRoutes } from "./visits.js";
 
 export interface RouteDependencies {
   branding: Branding;
+  // The organisation's theme for the dashboard; none by default.
+  theme?: Theme | null;
   db: Database;
   // Where visitors' photos are kept (FILES_DIR).
   filesDir: string;
@@ -33,6 +36,7 @@ export interface RouteDependencies {
 // Every dashboard route under /api. Each work package adds its routes here.
 export function apiRoutes({
   branding,
+  theme = null,
   db,
   filesDir,
   hrtSync,
@@ -44,7 +48,7 @@ export function apiRoutes({
   router.use(awayRoutes(db, now));
   router.use(backupRoutes(db));
   router.use(personEmailRoutes(db));
-  router.use(organisationRoutes(branding));
+  router.use(organisationRoutes(branding, theme));
   router.use(hrtSyncRoutes(hrtSync));
   router.use(siteRoutes(db));
   router.use(buttonRoutes(db));

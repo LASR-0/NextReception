@@ -257,6 +257,14 @@ const Environment = z.object({
     absolutePath("ORGANISATION_LOGO_FILE").optional(),
   ),
 
+  // Optional: the organisation's theme for the dashboard (D108), a JSON file
+  // of at most 16 KiB giving its accent and primary button colours for light
+  // and dark, read once at startup (theme.ts). Without it, Primer's colours.
+  ORGANISATION_THEME_FILE: z.preprocess(
+    unsetIfEmpty,
+    absolutePath("ORGANISATION_THEME_FILE").optional(),
+  ),
+
   // Optional: the built dashboard's folder, which the API then serves (the
   // image sets it). Unset in development, where Vite serves the dashboard.
   DASHBOARD_DIR: z.preprocess(
@@ -358,6 +366,7 @@ export interface Config {
   proxySecret: string;
   organisationName: string;
   organisationLogoFile: string | null;
+  organisationThemeFile: string | null;
   dashboardDir: string | null;
   filesDir: string;
   hrtUrl: string;
@@ -426,6 +435,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     proxySecret: data.PROXY_SECRET,
     organisationName: data.ORGANISATION_NAME,
     organisationLogoFile: data.ORGANISATION_LOGO_FILE ?? null,
+    organisationThemeFile: data.ORGANISATION_THEME_FILE ?? null,
     dashboardDir: data.DASHBOARD_DIR ?? null,
     filesDir: data.FILES_DIR,
     hrtUrl: data.HRT_URL,

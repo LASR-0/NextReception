@@ -48,6 +48,7 @@ const config: Config = {
   proxySecret: "0123456789abcdef0123456789abcdef",
   organisationName: "Example Org",
   organisationLogoFile: null,
+  organisationThemeFile: null,
   dashboardDir: null,
   filesDir: "/unused-files",
   hrtUrl: "unused",

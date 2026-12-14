@@ -46,6 +46,7 @@ describe("loadConfig", () => {
       proxySecret: "0123456789abcdef0123456789abcdef",
       organisationName: "Example Org",
       organisationLogoFile: null,
+      organisationThemeFile: null,
       dashboardDir: null,
       filesDir: "/files",
       hrtUrl: "http://127.0.0.1:5844",
@@ -71,6 +72,7 @@ describe("loadConfig", () => {
         PROXY_SECRET: "fedcba9876543210fedcba9876543210",
         ORGANISATION_NAME: "  Example Health  ",
         ORGANISATION_LOGO_FILE: "/data/branding/logo.svg",
+        ORGANISATION_THEME_FILE: "/data/branding/theme.json",
         DASHBOARD_DIR: "/app/dashboard",
         HRT_URL: "https://hrt.example.org/",
         HRT_API_KEY: "another_key_fedcba9876543210fedcba9876543210",
@@ -100,6 +102,7 @@ describe("loadConfig", () => {
       proxySecret: "fedcba9876543210fedcba9876543210",
       organisationName: "Example Health",
       organisationLogoFile: "/data/branding/logo.svg",
+      organisationThemeFile: "/data/branding/theme.json",
       dashboardDir: "/app/dashboard",
       filesDir: "/srv/reception/files",
       hrtUrl: "https://hrt.example.org",
@@ -146,12 +149,14 @@ describe("loadConfig", () => {
         LOG_LEVEL: "",
         AUTH_NAME_HEADER: "",
         ORGANISATION_LOGO_FILE: "",
+        ORGANISATION_THEME_FILE: "",
       }),
     ).toMatchObject({
       port: 3000,
       logLevel: "info",
       authNameHeader: null,
       organisationLogoFile: null,
+      organisationThemeFile: null,
     });
   });
 
@@ -291,6 +296,11 @@ describe("loadConfig", () => {
       "ORGANISATION_LOGO_FILE",
       "logo.png",
       "ORGANISATION_LOGO_FILE must be an absolute path",
+    ],
+    [
+      "ORGANISATION_THEME_FILE",
+      "theme.json",
+      "ORGANISATION_THEME_FILE must be an absolute path",
     ],
   ])("rejects %s=%s, naming the setting", (name, value, message) => {
     expect(problemsFor({ ...REQUIRED, [name]: value })).toEqual([message]);

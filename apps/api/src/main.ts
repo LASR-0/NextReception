@@ -37,10 +37,14 @@ import { linkRoutes } from "./routes/links.js";
 import { reminderTask } from "./reminders.js";
 import { createScheduler } from "./scheduler.js";
 import { seedSettings } from "./settings.js";
+import { loadTheme } from "./theme.js";
 
 // Before the logger exists, so problems go to stderr as plain text.
 const config = loadConfigOrExit(process.env);
 const branding = orExitOnConfigError(() => loadBranding(config));
+const theme = orExitOnConfigError(() =>
+  loadTheme(config.organisationThemeFile),
+);
 orExitOnConfigError(() => {
   checkDatabaseFile(config.databaseFile);
   if (config.dashboardDir !== null) checkDashboardDir(config.dashboardDir);
@@ -178,6 +182,7 @@ const server = createApp(config, {
   logger,
   api: apiRoutes({
     branding,
+    theme,
     db,
     filesDir: config.filesDir,
     hrtSync,

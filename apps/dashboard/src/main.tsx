@@ -16,8 +16,9 @@ const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
 
 // Primer's light and dark themes, picked by the person's system setting
-// through the data-color-mode attributes on <html> (index.html).
-// Organisation colour themes, if any, come with Site settings later.
+// through the data-color-mode attributes on <html> (index.html). The
+// organisation's theme, if one is set, changes a few of their colours
+// through a stylesheet from the API, linked in index.html (D108).
 createRoot(root).render(
   <StrictMode>
     <BaseStyles>

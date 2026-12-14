@@ -16,6 +16,7 @@ import { apiRoutes } from "./routes/index.js";
 import { parseBody } from "./parse-body.js";
 import { organisationRoutes } from "./routes/organisation.js";
 import { PROXY_SECRET_HEADER } from "./proxy-secret.js";
+import { NO_THEME_CSS, themeCss, versionOf } from "./theme.js";
 import { migratedDatabase } from "./test-support/database.js";
 
 const LIMIT = 1024;
@@ -33,6 +34,7 @@ const config: Config = {
   proxySecret: "0123456789abcdef0123456789abcdef",
   organisationName: "Example Org",
   organisationLogoFile: null,
+  organisationThemeFile: null,
   dashboardDir: null,
   filesDir: "/unused-files",
   hrtUrl: "http://127.0.0.1:1",
@@ -96,6 +98,18 @@ api.use(
   }),
 );
 api.use("/no-logo", organisationRoutes({ name: "Example Org", logo: null }));
+// An invented theme.
+const THEME_CSS = themeCss({
+  light: { "fgColor-accent": "#7a3e9d" },
+  dark: { "fgColor-accent": "#c08ee0" },
+});
+api.use(
+  "/themed",
+  organisationRoutes(
+    { name: "Example Org", logo: null },
+    { css: THEME_CSS, version: versionOf(THEME_CSS) },
+  ),
+);
 api.get("/admin-only", requireAdmin(), (_req, res) => {
   res.json({ ok: true });
 });
@@ -824,6 +838,47 @@ describe("GET /api/organisation", () => {
 
   test("refuses anyone not signed in", async () => {
     const response = await viaProxy(`/api/organisation`);
+    expect(response.status).toBe(401);
+  });
+});
+
+describe("GET /api/organisation/theme.css", () => {
+  test("serves the theme as a stylesheet, checked for changes on each load", async () => {
+    const response = await send("/api/themed/organisation/theme.css");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe(
+      "text/css; charset=utf-8",
+    );
+    expect(response.headers.get("cache-control")).toBe("private, no-cache");
+    expect(response.headers.get("etag")).toBe(`"${versionOf(THEME_CSS)}"`);
+    expect(await response.text()).toBe(THEME_CSS);
+  });
+
+  test("answers 304 when the browser already has it", async () => {
+    const etag = `"${versionOf(THEME_CSS)}"`;
+    const response = await send("/api/themed/organisation/theme.css", {
+      headers: { "If-None-Match": etag },
+    });
+    expect(response.status).toBe(304);
+    expect(await response.text()).toBe("");
+
+    const changed = await send("/api/themed/organisation/theme.css", {
+      headers: { "If-None-Match": '"an-older-theme"' },
+    });
+    expect(changed.status).toBe(200);
+  });
+
+  test("serves an empty stylesheet when no theme is set", async () => {
+    const response = await send("/api/organisation/theme.css");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe(
+      "text/css; charset=utf-8",
+    );
+    expect(await response.text()).toBe(NO_THEME_CSS);
+  });
+
+  test("refuses anyone not signed in", async () => {
+    const response = await viaProxy(`/api/organisation/theme.css`);
     expect(response.status).toBe(401);
   });
 });
