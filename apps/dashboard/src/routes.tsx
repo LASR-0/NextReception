@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Navigate, type RouteObject, useLocation } from "react-router";
 import { addressForHash } from "./addresses.js";
 import { useFrame } from "./frame-context.js";
+import { DevicesPage } from "./DevicesPage.js";
 import { Frame } from "./Frame.js";
 import { NotAllowed } from "./NotAllowed.js";
 import { NotFound } from "./NotFound.js";
@@ -33,6 +34,14 @@ export const routes: RouteObject[] = [
           </AdminsOnly>
         ),
         children: [{ path: ":personId", element: <PersonPanel /> }],
+      },
+      {
+        path: "devices",
+        element: (
+          <AdminsOnly>
+            <DevicesPage />
+          </AdminsOnly>
+        ),
       },
       { path: "you", element: <YouPage /> },
       { path: "*", element: <NotFound /> },

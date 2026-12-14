@@ -1,6 +1,9 @@
 import {
   AwayStatus,
   BackupStatus,
+  Device,
+  DeviceList,
+  DevicePairingCode,
   EmailChain,
   type ErrorCode,
   type ErrorDetail,
@@ -180,6 +183,31 @@ export const searchMyBackupChoices = (query: string) =>
     `/api/me/backup-choices?${new URLSearchParams({ query }).toString()}`,
     PeopleSearchResult,
   );
+
+// Kiosk iPads (brief 3, C2), for admins: every site's.
+export const fetchDevices = (signal?: AbortSignal) =>
+  getJson("/api/devices", DeviceList, signal);
+
+// A new device at a site, with its pairing code, shown this once.
+export const addDevice = (siteId: number, name: string) =>
+  send("POST", "/api/devices", DevicePairingCode, { siteId, name });
+
+const devicePath = (id: number, part = "") =>
+  `/api/devices/${String(id)}${part}`;
+
+export const renameDevice = (id: number, name: string) =>
+  send("PATCH", devicePath(id), Device, { name });
+
+// A new code; a token the device holds stops working at once.
+export const pairDeviceAgain = (id: number) =>
+  send("POST", devicePath(id, "/pair-again"), DevicePairingCode);
+
+export const unpairDevice = (id: number) =>
+  send("POST", devicePath(id, "/unpair"), Device);
+
+// Refused for a device a visit came from (D70).
+export const deleteDevice = (id: number) =>
+  send("DELETE", devicePath(id), NoContent);
 
 export const fetchHrtSync = (signal?: AbortSignal) =>
   getJson("/api/hrt-sync", HrtSyncStatus, signal);

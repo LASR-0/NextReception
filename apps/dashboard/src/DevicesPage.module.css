@@ -1,0 +1,107 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-24);
+}
+
+.muted {
+  color: var(--fgColor-muted);
+}
+
+/* The devices: cards, as many to a row as fit. */
+.devices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+  gap: var(--base-size-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.device,
+.offline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-12);
+  padding: var(--base-size-16);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
+  font-size: var(--text-body-size-medium);
+}
+
+.offline {
+  border-color: var(--borderColor-danger-emphasis);
+}
+
+.device p,
+.offline p {
+  margin: 0;
+}
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--base-size-8);
+}
+
+.name {
+  margin: 0;
+  font-size: var(--text-title-size-small);
+  overflow-wrap: anywhere;
+}
+
+/* Each fact: its name above it, two to a row. */
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--base-size-8) var(--base-size-16);
+  margin: 0;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.low {
+  color: var(--fgColor-danger);
+}
+
+.alert {
+  padding: var(--base-size-8) var(--base-size-12);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-danger-muted);
+  color: var(--fgColor-danger);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--base-size-8);
+  margin-top: auto;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-12);
+}
+
+.form p {
+  margin: 0;
+}
+
+/* The pairing code: big enough to read across a desk. */
+.code {
+  font-family: var(--fontStack-monospace);
+  font-size: var(--text-display-size);
+  font-weight: var(--base-text-weight-semibold);
+  letter-spacing: 0.1em;
+  text-align: center;
+}
+
+.paired {
+  margin: 0;
+  color: var(--fgColor-success);
+}

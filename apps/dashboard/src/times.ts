@@ -21,6 +21,10 @@ export const formatDay = (at: string | Date, timeZone: string): string =>
     timeZone,
   ).format(asDate(at));
 
+// The day, without the weekday, e.g. "14 Dec 2026".
+export const formatShortDay = (at: string | Date, timeZone: string): string =>
+  formatter({ dateStyle: "medium" }, timeZone).format(asDate(at));
+
 // A moment, e.g. "14 Dec 2026, 9:05 am".
 export const formatMoment = (at: string | Date, timeZone: string): string =>
   formatter({ dateStyle: "medium", timeStyle: "short" }, timeZone).format(
