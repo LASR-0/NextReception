@@ -125,6 +125,10 @@ via_echo() {
   echo "${out##* } ${out% *}"
 }
 
+# The rest of /api/me for staff who aren't admins, as the check's new
+# database has none of HRT's people and no sites.
+NOBODY_ELSE='"isAdmin":false,"hasSiteRole":false,"personId":null,"siteId":null,"sites":[]}'
+
 echo "Through Caddy"
 check "signed out: redirected to the SSO login" \
   "302" "$(via_caddy -o /dev/null "$ORIGIN/api/me")"
@@ -132,14 +136,14 @@ check "signed out with forged identity headers: still redirected" \
   "302" "$(via_caddy -o /dev/null -H 'X-User-Email: admin@example.org' \
     "$ORIGIN/api/me")"
 check "signed in: the API sees who it is" \
-  '200 {"email":"sam.example@example.org","name":"Sam Example","isAdmin":false}' \
+  "200 {\"email\":\"sam.example@example.org\",\"name\":\"Sam Example\",$NOBODY_ELSE" \
   "$(via_caddy -b session=sam "$ORIGIN/api/me")"
 check "signed in with forged email and name: the API sees the real ones" \
-  '200 {"email":"sam.example@example.org","name":"Sam Example","isAdmin":false}' \
+  "200 {\"email\":\"sam.example@example.org\",\"name\":\"Sam Example\",$NOBODY_ELSE" \
   "$(via_caddy -b session=sam -H 'X-User-Email: admin@example.org' \
     -H 'X-User-Name: Forged Name' "$ORIGIN/api/me")"
 check "a forged name the SSO service doesn't send is dropped" \
-  '200 {"email":"alex.example@example.org","name":null,"isAdmin":false}' \
+  "200 {\"email\":\"alex.example@example.org\",\"name\":null,$NOBODY_ELSE" \
   "$(via_caddy -b session=alex -H 'X-User-Name: Forged Name' "$ORIGIN/api/me")"
 check "a forged proxy secret is replaced by Caddy's" \
   "200" "$(via_caddy -o /dev/null -b session=sam -H 'X-Proxy-Secret: forged' \
