@@ -218,7 +218,11 @@ function SiteKioskSetup({
           onClose={() => {
             setConfirming(null);
           }}
-          onConfirm={() => run(() => publishSite(site.id), false)}
+          onConfirm={async () => {
+            await run(() => publishSite(site.id), false);
+            // What's published is what the warnings go by.
+            frame.warningsChanged();
+          }}
         >
           Everything set up for this site goes to its iPads at their next
           check-in, within about a minute: the home screen, the buttons and

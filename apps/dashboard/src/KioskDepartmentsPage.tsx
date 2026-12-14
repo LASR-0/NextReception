@@ -16,6 +16,7 @@ import {
 import { managersHere } from "./button-editor.js";
 import { departmentState, onKioskText } from "./department-view.js";
 import { type KioskOutlet, useKioskSetup } from "./KioskSetupPage.js";
+import { DEPARTMENT_UNREACHABLE } from "./warnings-view.js";
 import { Empty, Loading, ProblemWith } from "./states.js";
 import styles from "./KioskSetup.module.css";
 
@@ -34,7 +35,14 @@ export function KioskDepartmentsPage() {
 type Failed = Exclude<SendResult<unknown>, { state: "ok" }>;
 
 function Departments({ outlet }: { outlet: KioskOutlet }) {
-  const { site, refreshSite, saving } = outlet;
+  const { site, refreshSite, saving, warnings } = outlet;
+  // Departments on the kiosk whose managers here can't be told now, as
+  // published (I1).
+  const unreachable = new Set(
+    (warnings?.departments ?? [])
+      .filter((w) => w.siteId === site.id)
+      .map((w) => w.departmentId),
+  );
   const [list, setList] = useState<ApiResult<SiteDepartmentList> | null>(null);
   const [people, setPeople] = useState<ApiResult<SitePeople> | null>(null);
   // The department being changed.
@@ -147,7 +155,11 @@ function Departments({ outlet }: { outlet: KioskOutlet }) {
                 header: "Managers here",
                 width: "growCollapse",
                 renderCell: (department) => (
-                  <Managers department={department} here={here} />
+                  <Managers
+                    department={department}
+                    here={here}
+                    unreachable={unreachable.has(department.id)}
+                  />
                 ),
               },
               {
@@ -204,9 +216,12 @@ function Departments({ outlet }: { outlet: KioskOutlet }) {
 function Managers({
   department,
   here,
+  unreachable,
 }: {
   department: SiteDepartment;
   here: SitePeople["people"];
+  // None of them can be told now (I1).
+  unreachable: boolean;
 }) {
   const told = managersHere(department, here);
   const ids = new Set(here.map((person) => person.id));
@@ -227,6 +242,9 @@ function Managers({
             .map((manager) => `${manager.name} (${manager.locationName})`)
             .join(", ")}
         </Text>
+      )}
+      {unreachable && (
+        <Text className={styles.attention}>{DEPARTMENT_UNREACHABLE}</Text>
       )}
     </div>
   );

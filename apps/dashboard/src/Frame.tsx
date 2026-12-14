@@ -1,4 +1,9 @@
-import type { Me, Organisation, SiteChoice } from "@nextreception/contract";
+import type {
+  Me,
+  Organisation,
+  RoutingWarnings,
+  SiteChoice,
+} from "@nextreception/contract";
 import {
   Heading,
   Link,
@@ -11,10 +16,16 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Link as RouterLink,
   Outlet,
+  useLocation,
   useMatch,
   useSearchParams,
 } from "react-router";
-import { type ApiResult, fetchMe, fetchOrganisation } from "./api.js";
+import {
+  type ApiResult,
+  fetchMe,
+  fetchOrganisation,
+  fetchRoutingWarnings,
+} from "./api.js";
 import type { FrameContext } from "./frame-context.js";
 import styles from "./Frame.module.css";
 import { MenuSelect } from "./MenuSelect.js";
@@ -25,6 +36,7 @@ import {
   startingSite,
 } from "./site-choice.js";
 import { ProblemWith } from "./states.js";
+import { WarningsBanner } from "./WarningsBanner.js";
 
 // The dashboard's frame (brief 5, A): the header (the organisation's logo
 // or name, the site picker, and who is signed in, a link to the You page,
@@ -98,6 +110,32 @@ export function Frame() {
   }, [organisation]);
 
   const signedIn = me !== "loading" && me.state === "ok" ? me.data : null;
+
+  // The routing warnings, for admins (brief 5, I1): fetched again on each
+  // page, and when a page says what they come from changed. What's shown
+  // stays if fetching fails.
+  const isAdmin = signedIn?.isAdmin === true;
+  const { pathname } = useLocation();
+  const [warnings, setWarnings] = useState<RoutingWarnings | null>(null);
+  const [warningsVersion, setWarningsVersion] = useState(0);
+  useEffect(() => {
+    if (!isAdmin) return;
+    const controller = new AbortController();
+    fetchRoutingWarnings(controller.signal).then(
+      (result) => {
+        if (result.state === "ok") setWarnings(result.data);
+      },
+      () => {
+        // Aborted: another page opened, or the frame closed.
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [isAdmin, pathname, warningsVersion]);
+  const warningsChanged = useCallback(() => {
+    setWarningsVersion((v) => v + 1);
+  }, []);
   // A page whose address names its site (?site=3, so a link to it opens
   // the same site) shows that one; any other, the picker's.
   const addressed =
@@ -161,11 +199,20 @@ export function Frame() {
         {signedIn === null ? (
           <NotSignedIn me={me} />
         ) : (
-          <Outlet
-            context={
-              { me: signedIn, site, sitesChanged } satisfies FrameContext
-            }
-          />
+          <>
+            <WarningsBanner warnings={isAdmin ? warnings : null} />
+            <Outlet
+              context={
+                {
+                  me: signedIn,
+                  site,
+                  sitesChanged,
+                  warnings: isAdmin ? warnings : null,
+                  warningsChanged,
+                } satisfies FrameContext
+              }
+            />
+          </>
         )}
       </PageLayout.Content>
     </PageLayout>

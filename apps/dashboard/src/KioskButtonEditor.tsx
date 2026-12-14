@@ -16,6 +16,7 @@ import {
 import {
   ActionList,
   ActionMenu,
+  Banner,
   Button as PrimerButton,
   Checkbox,
   FormControl,
@@ -74,6 +75,7 @@ import { type KioskOutlet, useKioskSetup } from "./KioskSetupPage.js";
 import { KioskButtonsPreview, type PreviewTile } from "./KioskPreview.js";
 import { MenuSelect } from "./MenuSelect.js";
 import { problemAbove, problemAt } from "./problems.js";
+import { buttonProblem } from "./warnings-view.js";
 import { Empty, Loading, ProblemWith, Refused } from "./states.js";
 import styles from "./KioskSetup.module.css";
 
@@ -212,7 +214,7 @@ function Editor({
   saved: Button | null;
   start: ButtonInput;
 }) {
-  const { site, refreshSite, saving } = outlet;
+  const { site, refreshSite, saving, warnings } = outlet;
   const navigate = useNavigate();
   const { search } = useLocation();
   const back = backTo(search);
@@ -380,6 +382,13 @@ function Editor({
   const refusal: Refusal | null = failed?.state === "refused" ? failed : null;
   const at = (path: string) => problemAt(refusal, path);
   const above = problemAbove(refusal, editorPaths(input));
+  // A routing warning for this button as published (I1).
+  const warning =
+    saved === null
+      ? undefined
+      : warnings?.buttons.find(
+          (w) => w.buttonId === saved.id && w.siteId === site.id,
+        );
   const { type } = input;
   const adding = questionsToAdd(type, input.fields);
 
@@ -426,6 +435,13 @@ function Editor({
           <ProblemWith result={failed} />
         )}
         {above !== null && <Refused message={above} />}
+        {warning !== undefined && (
+          <Banner
+            variant="warning"
+            title="On the iPads now, it could reach nobody"
+            description={`${buttonProblem(warning.problem)} Add someone who can be told, then publish.`}
+          />
+        )}
 
         <Field
           label="Label on the kiosk"

@@ -11,6 +11,7 @@ import {
   renderAt,
 } from "./test/render.js";
 import { aSite, previewOf } from "./test/sites.js";
+import { someWarnings } from "./test/warnings.js";
 
 // Kiosk setup's button editor (brief 5, G2): a button's settings, its
 // questions in order and its Thanks screen, saved whole; a new button
@@ -497,4 +498,43 @@ test("says so when there's no such button at the site", async () => {
   expect(
     await screen.findByText("There's no such button at Example North"),
   ).toBeDefined();
+});
+
+test("says when the button as published could reach nobody now", async () => {
+  signedInAs(admin, { "/api/routing-warnings": ok(someWarnings()) });
+  renderAt("/kiosk/buttons/1?site=1");
+  const form = await editor("Edit Here for a meeting");
+
+  expect(
+    await within(form).findByText("On the iPads now, it could reach nobody"),
+  ).toBeDefined();
+  expect(
+    within(form).getByText(
+      "Nobody in its fallback group can be told now, so a visitor whose host can't be told reaches nobody. Add someone who can be told, then publish.",
+    ),
+  ).toBeDefined();
+});
+
+test("a button with no warning says nothing of it", async () => {
+  signedInAs(admin, {
+    "/api/routing-warnings": ok(
+      someWarnings({
+        buttons: [
+          {
+            siteId: 2,
+            siteName: "Example South",
+            buttonId: 1,
+            label: "Here for a meeting",
+            problem: "REACHES_NOBODY",
+          },
+        ],
+      }),
+    ),
+  });
+  renderAt("/kiosk/buttons/1?site=1");
+  const form = await editor("Edit Here for a meeting");
+  await screen.findByText("Some visitors could reach nobody");
+  expect(
+    within(form).queryByText("On the iPads now, it could reach nobody"),
+  ).toBeNull();
 });

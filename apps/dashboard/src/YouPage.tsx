@@ -79,6 +79,7 @@ interface Yours {
 }
 
 function YourEmails({ me }: { me: Me }) {
+  const { warningsChanged } = useFrame();
   // Bumped after a change, to fetch everything again.
   const [version, setVersion] = useState(0);
   const [yours, setYours] = useState<Yours | null>(null);
@@ -114,6 +115,7 @@ function YourEmails({ me }: { me: Me }) {
   const today = dayIn(timeZone, new Date());
   const changed = () => {
     setVersion((v) => v + 1);
+    warningsChanged();
   };
 
   return (

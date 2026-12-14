@@ -9,6 +9,7 @@ import {
   DevicePairingCode,
   EmailChain,
   type ErrorCode,
+  RoutingWarnings,
   type ErrorDetail,
   ErrorResponse,
   HrtSyncStatus,
@@ -121,6 +122,11 @@ export const signOutVisit = (id: number) =>
 // When the visitor will leave: a time of day today in the site's zone.
 export const setVisitWindow = (id: number, until: string) =>
   send("PATCH", `/api/visits/${String(id)}/window`, VisitDetail, { until });
+
+// Where emails would reach nobody now (admins), worked out from what's
+// published (brief 4, C3), for the warnings (brief 5, I1).
+export const fetchRoutingWarnings = (signal?: AbortSignal) =>
+  getJson("/api/routing-warnings", RoutingWarnings, signal);
 
 // A site's people, for the People page (admins).
 export const fetchSitePeople = (siteId: number, signal?: AbortSignal) =>

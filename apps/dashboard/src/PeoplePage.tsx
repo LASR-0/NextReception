@@ -138,6 +138,8 @@ function SitePeoplePage({
     people,
     personChanged: () => {
       setVersion((v) => v + 1);
+      // An away period or a backup changes who can be told.
+      frame.warningsChanged();
     },
     version,
   };

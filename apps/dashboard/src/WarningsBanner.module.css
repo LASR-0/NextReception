@@ -1,0 +1,41 @@
+/* The admins' routing warnings (I1): the banner above the page, and the
+   list it opens. */
+.banner {
+  margin-bottom: var(--base-size-16);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-20);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-8);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--text-title-size-small);
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-8);
+  margin: 0;
+  padding-left: var(--base-size-20);
+}
+
+.muted {
+  margin: 0;
+  color: var(--fgColor-muted);
+}
+
+.why {
+  margin: var(--base-size-4) 0 0;
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+}

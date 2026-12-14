@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { aPerson } from "./test/people.js";
 import { type FakeAnswer, fakeApi, ok, renderAt } from "./test/render.js";
 import { aSite, previewOf } from "./test/sites.js";
+import { someWarnings } from "./test/warnings.js";
 
 // Kiosk setup's departments (brief 5, H1): HRT's departments in their
 // tree, with their managers here, on the kiosk or not and why, hidden and
@@ -231,4 +232,19 @@ test("says so when a change is refused", async () => {
     await screen.findByText("There's no active department with that id."),
   ).toBeDefined();
   expect(toggle("Facilities").getAttribute("aria-pressed")).toBe("true");
+});
+
+test("says when a department's managers here can't be told now", async () => {
+  signedInAs(admin, { "/api/routing-warnings": ok(someWarnings()) });
+  renderAt("/kiosk/departments?site=1");
+
+  const row = await rowOf("Facilities");
+  expect(
+    await within(row).findByText(
+      "On the iPads now, none of them can be told, even through their backups. Visitors who pick it go to the button's fallback group.",
+    ),
+  ).toBeDefined();
+  expect(
+    within(await rowOf("Valve repairs")).queryByText(/On the iPads now/),
+  ).toBeNull();
 });
