@@ -49,6 +49,9 @@ import styles from "./VisitPanel.module.css";
 // the list a visit has changed.
 export interface VisitsOutlet extends FrameContext {
   visitChanged: () => void;
+  // Grows with each change to the visit the live updates tell of, and each
+  // catch-up: the panel fetches the visit again when it does.
+  refreshOf: (visitId: number) => number;
 }
 
 // The element to give focus back to when the panel closes: the visit's
@@ -57,11 +60,13 @@ export const visitLinkId = (id: number) => `visit-link-${String(id)}`;
 
 export function VisitPanel() {
   const { visitId } = useParams();
-  const { me, site, visitChanged } = useOutletContext<VisitsOutlet>();
+  const { me, site, visitChanged, refreshOf } =
+    useOutletContext<VisitsOutlet>();
   const navigate = useNavigate();
   const { search } = useLocation();
   const id = Number(visitId);
   const valid = Number.isInteger(id) && id > 0;
+  const refresh = valid ? refreshOf(id) : 0;
 
   const [loaded, setLoaded] = useState<{
     id: number;
@@ -81,7 +86,7 @@ export function VisitPanel() {
     return () => {
       controller.abort();
     };
-  }, [id, valid]);
+  }, [id, valid, refresh]);
 
   const close = () => {
     void navigate(`/visits${search}`);
@@ -123,26 +128,28 @@ export function VisitPanel() {
       ) : (
         <Details
           key={visit.id}
-          initial={visit}
+          visit={visit}
           timeZone={timeZone}
-          onChanged={visitChanged}
+          onUpdated={(updated) => {
+            setLoaded({ id, result: { state: "ok", data: updated } });
+            visitChanged();
+          }}
         />
       )}
     </Dialog>
   );
 }
 
-// The visit, kept up to date with each action's answer.
+// The visit, as last fetched or as an action's answer gave it.
 function Details({
-  initial,
+  visit,
   timeZone,
-  onChanged,
+  onUpdated,
 }: {
-  initial: VisitDetail;
+  visit: VisitDetail;
   timeZone: string;
-  onChanged: () => void;
+  onUpdated: (visit: VisitDetail) => void;
 }) {
-  const [visit, setVisit] = useState(initial);
   // What the last action said: done but changing nothing, refused, or the
   // API out of reach.
   const [note, setNote] = useState<string | null>(null);
@@ -157,7 +164,6 @@ function Details({
     if (result.state === "ok") {
       setProblem(null);
       use(result.data);
-      onChanged();
     } else {
       setNote(null);
       setProblem(result);
@@ -201,7 +207,7 @@ function Details({
           refusal={problem?.state === "refused" ? problem : null}
           onClaim={async () => {
             after(await claimVisit(visit.id), (claim) => {
-              setVisit(claim.visit);
+              onUpdated(claim.visit);
               setNote(
                 claim.alreadyClaimed
                   ? `${claim.visit.claimedByName ?? "Someone"} had already claimed them.`
@@ -211,7 +217,7 @@ function Details({
           }}
           onWindow={async (until) => {
             after(await setVisitWindow(visit.id, until), (updated) => {
-              setVisit(updated);
+              onUpdated(updated);
               setNote(
                 updated.expectedOutAt === null
                   ? null
@@ -221,7 +227,7 @@ function Details({
           }}
           onSignOut={async () => {
             after(await signOutVisit(visit.id), (signOut) => {
-              setVisit(signOut.visit);
+              onUpdated(signOut.visit);
               setNote(
                 signOut.alreadySignedOut
                   ? "They'd already signed out."

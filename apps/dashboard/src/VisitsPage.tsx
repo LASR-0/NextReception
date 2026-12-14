@@ -6,6 +6,7 @@ import type {
 import { SearchIcon } from "@primer/octicons-react";
 import {
   Avatar,
+  Banner,
   FormControl,
   Label,
   Link,
@@ -16,7 +17,7 @@ import {
   TextInput,
 } from "@primer/react";
 import { DataTable, Table } from "@primer/react/experimental";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Link as RouterLink,
   Outlet,
@@ -25,8 +26,9 @@ import {
 } from "react-router";
 import { type ApiResult, fetchVisits } from "./api.js";
 import { useFrame } from "./frame-context.js";
+import { POLL_MS, useLiveVisits } from "./live-visits.js";
 import { type VisitsOutlet, visitLinkId } from "./VisitPanel.js";
-import { Empty, Loading, ProblemWith } from "./states.js";
+import { Empty, Loading, ProblemWith, SignedOut } from "./states.js";
 import {
   dayIn,
   formatDate,
@@ -52,17 +54,53 @@ import styles from "./VisitsPage.module.css";
 // page shows the day's counts, filters and the table, in the site's zone.
 // Its address names the site and the day (/visits?site=3&date=2026-12-14,
 // the day left out for today), so a link opens the same list.
+//
+// It follows the live updates (C3): a change to a visit at the site shown
+// lists the day again, and one to the visit open in the panel fetches it
+// again. While the stream is down the page says so and lists the day every
+// 30 seconds; when it's back, everything shown is fetched again.
 
 export function VisitsPage() {
   const frame = useFrame();
   const { site } = frame;
-  // Bumped when the panel changes a visit, to list it again.
+  // Bumped to list the day again.
   const [version, setVersion] = useState(0);
+  const listAgain = () => {
+    setVersion((v) => v + 1);
+  };
+  // For the panel: how many changes each visit has had, and catch-ups.
+  const [changes, setChanges] = useState<Readonly<Record<number, number>>>({});
+  const [catchUps, setCatchUps] = useState(0);
+  const siteId = useRef(site?.id);
+  useEffect(() => {
+    siteId.current = site?.id;
+  });
+
+  const live = useLiveVisits({
+    onVisit: (event) => {
+      setChanges((counts) => ({
+        ...counts,
+        [event.visitId]: (counts[event.visitId] ?? 0) + 1,
+      }));
+      if (event.siteId === siteId.current) listAgain();
+    },
+    onCatchUp: () => {
+      setCatchUps((n) => n + 1);
+      listAgain();
+    },
+  });
+  useEffect(() => {
+    if (live !== "down") return;
+    const poll = setInterval(listAgain, POLL_MS);
+    return () => {
+      clearInterval(poll);
+    };
+  }, [live]);
+
   const outlet: VisitsOutlet = {
     ...frame,
-    visitChanged: () => {
-      setVersion((v) => v + 1);
-    },
+    visitChanged: listAgain,
+    refreshOf: (visitId) => (changes[visitId] ?? 0) + catchUps,
   };
   if (site === null) {
     return (
@@ -74,6 +112,15 @@ export function VisitsPage() {
   }
   return (
     <>
+      {live === "down" && (
+        <Banner
+          variant="warning"
+          title="Live updates have stopped"
+          description="The list is checked every 30 seconds until they're back."
+          className={styles.live}
+        />
+      )}
+      {live === "signed-out" && <SignedOut />}
       <SiteVisits site={site} version={version} />
       <Outlet context={outlet} />
     </>
@@ -131,7 +178,15 @@ function SiteVisits({ site, version }: { site: SiteChoice; version: number }) {
     const controller = new AbortController();
     fetchVisits(site.id, date, controller.signal).then(
       (result) => {
-        setLoaded({ key, result });
+        // The API out of reach while a list shows (the live updates are
+        // likely down too, and say so): the list stays.
+        setLoaded((last) =>
+          last?.key === key &&
+          last.result.state === "ok" &&
+          result.state === "unavailable"
+            ? last
+            : { key, result },
+        );
       },
       () => {
         // Aborted: the site or day changed, or the page closed.
