@@ -31,6 +31,7 @@ import {
   toldPerson,
 } from "./button-editor.js";
 import { MenuSelect } from "./MenuSelect.js";
+import { Panel } from "./Panel.js";
 import styles from "./KioskSetup.module.css";
 
 // The button editor's people to tell and couriers (brief 5, G3): each
@@ -74,7 +75,6 @@ export function RecipientsSection({
   // Whether a problem with the whole list goes here: the first list shown.
   showsListProblem: boolean;
 }) {
-  const id = `told-${role.toLowerCase()}`;
   const listed = told.flatMap((t, index) =>
     t.input.role === role ? [{ told: t, index }] : [],
   );
@@ -90,11 +90,7 @@ export function RecipientsSection({
     list !== null && list.state !== "ok";
 
   return (
-    <section className={styles.questions} aria-labelledby={id}>
-      <h4 id={id} className={styles.subheading}>
-        {title}
-      </h4>
-      <p className={styles.muted}>{caption}</p>
+    <Panel as="h4" title={title} description={caption}>
       {showsListProblem && <Problem text={at("recipients")} />}
       {listed.length === 0 ? (
         <p className={styles.muted}>No one yet.</p>
@@ -278,7 +274,7 @@ export function RecipientsSection({
           }}
         />
       </div>
-    </section>
+    </Panel>
   );
 }
 
@@ -392,11 +388,11 @@ export function CouriersSection({
   onAdd: () => void;
 }) {
   return (
-    <section className={styles.questions} aria-labelledby="couriers">
-      <div className={styles.editorTitle}>
-        <h4 id="couriers" className={styles.subheading}>
-          Couriers, in order
-        </h4>
+    <Panel
+      as="h4"
+      title="Couriers, in order"
+      description="Drivers pick theirs from these. Each courier's deliveries go to the people told, or to the person the driver picks, which needs a “Who are you here to see?” question."
+      action={
         <Button
           size="small"
           disabled={couriers.length >= BUTTON_LIST_LIMITS.couriers}
@@ -404,12 +400,8 @@ export function CouriersSection({
         >
           Add courier
         </Button>
-      </div>
-      <p className={styles.muted}>
-        {
-          "Drivers pick theirs from these. Each courier's deliveries go to the people told, or to the person the driver picks, which needs a “Who are you here to see?” question."
-        }
-      </p>
+      }
+    >
       <Problem text={at("couriers")} />
       {couriers.length === 0 ? (
         <p className={styles.muted}>No couriers yet.</p>
@@ -511,7 +503,7 @@ export function CouriersSection({
           })}
         </ol>
       )}
-    </section>
+    </Panel>
   );
 }
 

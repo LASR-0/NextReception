@@ -16,6 +16,7 @@ import { Link as RouterLink, useLocation } from "react-router";
 import { type SendResult, updateSite } from "./api.js";
 import { type KioskOutlet, useKioskSetup } from "./KioskSetupPage.js";
 import { MenuSelect } from "./MenuSelect.js";
+import { Panel, PanelGrid } from "./Panel.js";
 import { problemAt } from "./problems.js";
 import {
   NO_TIME,
@@ -205,129 +206,118 @@ function SiteSettings({ outlet }: { outlet: KioskOutlet }) {
     >
       {failed !== null && <ProblemWith result={failed} />}
 
-      <section className={styles.form} aria-labelledby="site-heading">
-        <h3 id="site-heading" className={styles.heading}>
-          Site
-        </h3>
+      <PanelGrid>
+        <Panel title="Site">
+          <FormControl>
+            <FormControl.Label>Site name</FormControl.Label>
+            <TextInput
+              value={settings.displayName}
+              maxLength={SITE_TEXT_LIMITS.displayName}
+              onChange={type("displayName")}
+              onBlur={leaveName}
+              block
+            />
+            <FormControl.Caption>
+              On the iPads and in the dashboard.
+            </FormControl.Caption>
+            {problem("displayName")}
+          </FormControl>
 
-        <FormControl>
-          <FormControl.Label>Site name</FormControl.Label>
-          <TextInput
-            value={settings.displayName}
-            maxLength={SITE_TEXT_LIMITS.displayName}
-            onChange={type("displayName")}
-            onBlur={leaveName}
-            block
-          />
-          <FormControl.Caption>
-            On the iPads and in the dashboard.
-          </FormControl.Caption>
-          {problem("displayName")}
-        </FormControl>
+          <div className={styles.setting}>
+            <TimeZonePicker
+              site={site}
+              value={settings.timezone}
+              onChoose={(zone) => {
+                choose("timezone", zone);
+              }}
+            />
+            <p className={styles.caption}>
+              The times on this tab, and the times of the site's visits, are in
+              it. {zoneSource(site)}
+            </p>
+            {choiceProblem("timezone")}
+          </div>
 
-        <div className={styles.setting}>
-          <TimeZonePicker
-            site={site}
-            value={settings.timezone}
-            onChoose={(zone) => {
-              choose("timezone", zone);
-            }}
-          />
-          <p className={styles.caption}>
-            The times on this tab, and the times of the site's visits, are in
-            it. {zoneSource(site)}
+          <FormControl>
+            <FormControl.Label>Reception phone</FormControl.Label>
+            <TextInput
+              value={settings.receptionPhone}
+              maxLength={SITE_TEXT_LIMITS.receptionPhone}
+              onChange={type("receptionPhone")}
+              onBlur={leavePhone}
+              inputMode="tel"
+              autoComplete="off"
+            />
+            <FormControl.Caption>
+              Shown on the iPads when they can't reach the server, so visitors
+              can still call reception. Leave it empty for none.
+            </FormControl.Caption>
+            {problem("receptionPhone")}
+          </FormControl>
+        </Panel>
+
+        <Panel title="Returning visitors">
+          <FormControl>
+            <FormControl.Label>Remember visitors for</FormControl.Label>
+            <TextInput
+              value={settings.returningVisitorDays}
+              onChange={type("returningVisitorDays")}
+              onBlur={leaveDays}
+              inputMode="numeric"
+              trailingVisual="days"
+              className={styles.days}
+            />
+            <FormControl.Caption>
+              After their last visit, on the buttons that recognise returning
+              visitors, so they needn't type their details or take a photo
+              again. What's kept to recognise them is deleted after that.
+            </FormControl.Caption>
+            {problem("returningVisitorDays")}
+          </FormControl>
+        </Panel>
+
+        <Panel title="The end of the day">
+          {timeMenu(
+            "workdayEndsAt",
+            "The working day ends at",
+            "Not set",
+            "Visitors are expected to leave by then, unless their button sets how long a visit lasts. Not set, they're expected to leave when everyone is signed out.",
+          )}
+          {timeMenu(
+            "signOutReminderAt",
+            "Remind hosts at",
+            "Off",
+            "Anyone whose visitor is still signed in is emailed, to sign them out or set when they'll leave. Once a day.",
+          )}
+          <div className={styles.setting}>
+            <MenuSelect
+              label="Sign everyone out at"
+              options={dayTimes(settings.endOfDaySignOut)}
+              value={settings.endOfDaySignOut}
+              onChange={(time) => {
+                choose("endOfDaySignOut", time);
+              }}
+            />
+            <p className={styles.caption}>
+              Visitors still signed in are signed out then, and their visits say
+              so.
+            </p>
+            {choiceProblem("endOfDaySignOut")}
+          </div>
+        </Panel>
+
+        <Panel title="What visitors are asked">
+          <p className={styles.muted}>
+            Each button has its own questions, such as a visitor's company or
+            mobile number, and whether it recognises returning visitors. Change
+            them in{" "}
+            <Link as={RouterLink} to={`/kiosk/buttons${search}`}>
+              Buttons
+            </Link>
+            .
           </p>
-          {choiceProblem("timezone")}
-        </div>
-
-        <FormControl>
-          <FormControl.Label>Reception phone</FormControl.Label>
-          <TextInput
-            value={settings.receptionPhone}
-            maxLength={SITE_TEXT_LIMITS.receptionPhone}
-            onChange={type("receptionPhone")}
-            onBlur={leavePhone}
-            inputMode="tel"
-            autoComplete="off"
-          />
-          <FormControl.Caption>
-            Shown on the iPads when they can't reach the server, so visitors can
-            still call reception. Leave it empty for none.
-          </FormControl.Caption>
-          {problem("receptionPhone")}
-        </FormControl>
-      </section>
-
-      <section className={styles.form} aria-labelledby="returning-heading">
-        <h3 id="returning-heading" className={styles.heading}>
-          Returning visitors
-        </h3>
-        <FormControl>
-          <FormControl.Label>Remember visitors for</FormControl.Label>
-          <TextInput
-            value={settings.returningVisitorDays}
-            onChange={type("returningVisitorDays")}
-            onBlur={leaveDays}
-            inputMode="numeric"
-            trailingVisual="days"
-            className={styles.days}
-          />
-          <FormControl.Caption>
-            After their last visit, on the buttons that recognise returning
-            visitors, so they needn't type their details or take a photo again.
-            What's kept to recognise them is deleted after that.
-          </FormControl.Caption>
-          {problem("returningVisitorDays")}
-        </FormControl>
-      </section>
-
-      <section className={styles.form} aria-labelledby="day-heading">
-        <h3 id="day-heading" className={styles.heading}>
-          The end of the day
-        </h3>
-        {timeMenu(
-          "workdayEndsAt",
-          "The working day ends at",
-          "Not set",
-          "Visitors are expected to leave by then, unless their button sets how long a visit lasts. Not set, they're expected to leave when everyone is signed out.",
-        )}
-        {timeMenu(
-          "signOutReminderAt",
-          "Remind hosts at",
-          "Off",
-          "Anyone whose visitor is still signed in is emailed, to sign them out or set when they'll leave. Once a day.",
-        )}
-        <div className={styles.setting}>
-          <MenuSelect
-            label="Sign everyone out at"
-            options={dayTimes(settings.endOfDaySignOut)}
-            value={settings.endOfDaySignOut}
-            onChange={(time) => {
-              choose("endOfDaySignOut", time);
-            }}
-          />
-          <p className={styles.caption}>
-            Visitors still signed in are signed out then, and their visits say
-            so.
-          </p>
-          {choiceProblem("endOfDaySignOut")}
-        </div>
-      </section>
-
-      <section className={styles.form} aria-labelledby="details-heading">
-        <h3 id="details-heading" className={styles.heading}>
-          What visitors are asked
-        </h3>
-        <p className={styles.muted}>
-          Each button has its own questions, such as a visitor's company or
-          mobile number, and whether it recognises returning visitors. Change
-          them in{" "}
-          <Link as={RouterLink} to={`/kiosk/buttons${search}`}>
-            Buttons
-          </Link>
-          .
-        </p>
-      </section>
+        </Panel>
+      </PanelGrid>
 
       <p className={styles.muted}>
         Saved changes take effect when you publish, the times included.

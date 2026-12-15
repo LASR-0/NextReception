@@ -13,12 +13,6 @@
   gap: var(--base-size-8);
 }
 
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--base-size-8);
-}
-
 .muted {
   color: var(--fgColor-muted);
 }
@@ -80,4 +74,37 @@
 
 .struck {
   text-decoration: line-through;
+}
+
+/* Facts about someone, a label and its value on each row, a line
+   between. */
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin: 0;
+}
+
+.facts dt,
+.facts dd {
+  margin: 0;
+  padding: var(--base-size-8) 0;
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
+}
+
+.facts dt:first-of-type,
+.facts dt:first-of-type + dd {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.facts dt {
+  padding-right: var(--base-size-24);
+  color: var(--fgColor-muted);
+}
+
+/* The You page: its heading, then its panels. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-16);
 }

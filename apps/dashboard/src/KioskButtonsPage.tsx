@@ -34,6 +34,7 @@ import { useFrame } from "./frame-context.js";
 import { ICONS } from "./icons.js";
 import { type KioskOutlet, useKioskSetup } from "./KioskSetupPage.js";
 import { KioskButtonsPreview } from "./KioskPreview.js";
+import { Panel } from "./Panel.js";
 import { MenuSelect } from "./MenuSelect.js";
 import { problemAt } from "./problems.js";
 import { Empty, Loading, ProblemWith } from "./states.js";
@@ -155,95 +156,94 @@ function Buttons({ outlet }: { outlet: KioskOutlet }) {
           />
         )}
 
-        <FormControl>
-          <FormControl.Label>Message above the buttons</FormControl.Label>
-          <TextInput
-            value={message}
-            maxLength={SITE_TEXT_LIMITS.buttonScreenText}
-            onChange={(event) => {
-              setMessage(event.target.value);
-            }}
-            onBlur={() => {
-              void saveMessage();
-            }}
-            block
-          />
-          {messageProblem !== null && (
-            <FormControl.Validation variant="error">
-              {messageProblem}
-            </FormControl.Validation>
+        <Panel title="The button screen">
+          <FormControl>
+            <FormControl.Label>Message above the buttons</FormControl.Label>
+            <TextInput
+              value={message}
+              maxLength={SITE_TEXT_LIMITS.buttonScreenText}
+              onChange={(event) => {
+                setMessage(event.target.value);
+              }}
+              onBlur={() => {
+                void saveMessage();
+              }}
+              block
+            />
+            {messageProblem !== null && (
+              <FormControl.Validation variant="error">
+                {messageProblem}
+              </FormControl.Validation>
+            )}
+          </FormControl>
+        </Panel>
+
+        <Panel
+          title="Buttons"
+          action={
+            <ActionMenu>
+              <ActionMenu.Button size="small" disabled={buttons === null}>
+                Add button
+              </ActionMenu.Button>
+              <ActionMenu.Overlay>
+                <ActionList>
+                  {addable.map((type) => (
+                    <ActionList.Item
+                      key={type}
+                      onSelect={() => {
+                        void navigate(editorAt("new", { type }));
+                      }}
+                    >
+                      {BUTTON_TYPES[type]}
+                    </ActionList.Item>
+                  ))}
+                </ActionList>
+              </ActionMenu.Overlay>
+            </ActionMenu>
+          }
+        >
+          {list === null ? (
+            <Loading what="the buttons" />
+          ) : buttons === null ? (
+            <ProblemWith result={list} />
+          ) : buttons.length === 0 ? (
+            <Empty
+              title="No buttons yet"
+              description="Visitors pick one of these after they tap to sign in. Start one with Add button."
+            />
+          ) : (
+            <ol
+              className={styles.buttonList}
+              aria-label="Buttons, in kiosk order"
+            >
+              {buttons.map((button, index) => (
+                <ButtonRow
+                  key={button.id}
+                  button={button}
+                  editor={editorAt(String(button.id))}
+                  first={index === 0}
+                  last={index === buttons.length - 1}
+                  busy={busy}
+                  onMove={(by) => {
+                    void change(() =>
+                      reorderButtons(site.id, moved(ids, index, by)),
+                    );
+                  }}
+                  onCopy={() => {
+                    setNotice(null);
+                    setCopying(button);
+                  }}
+                  onActive={(isActive) => {
+                    void change(() => setButtonActive(button.id, isActive));
+                  }}
+                />
+              ))}
+            </ol>
           )}
-        </FormControl>
-
-        <div className={styles.editorTitle}>
-          <h3 className={styles.heading}>Buttons</h3>
-          <ActionMenu>
-            <ActionMenu.Button size="small" disabled={buttons === null}>
-              Add button
-            </ActionMenu.Button>
-            <ActionMenu.Overlay>
-              <ActionList>
-                {addable.map((type) => (
-                  <ActionList.Item
-                    key={type}
-                    onSelect={() => {
-                      void navigate(editorAt("new", { type }));
-                    }}
-                  >
-                    {BUTTON_TYPES[type]}
-                  </ActionList.Item>
-                ))}
-              </ActionList>
-            </ActionMenu.Overlay>
-          </ActionMenu>
-        </div>
-
-        {list === null ? (
-          <Loading what="the buttons" />
-        ) : buttons === null ? (
-          <ProblemWith result={list} />
-        ) : buttons.length === 0 ? (
-          <Empty
-            title="No buttons yet"
-            description="Visitors pick one of these after they tap to sign in. Start one with Add button."
-          />
-        ) : (
-          <ol
-            className={styles.buttonList}
-            aria-label="Buttons, in kiosk order"
-          >
-            {buttons.map((button, index) => (
-              <ButtonRow
-                key={button.id}
-                button={button}
-                editor={editorAt(String(button.id))}
-                first={index === 0}
-                last={index === buttons.length - 1}
-                busy={busy}
-                onMove={(by) => {
-                  void change(() =>
-                    reorderButtons(site.id, moved(ids, index, by)),
-                  );
-                }}
-                onCopy={() => {
-                  setNotice(null);
-                  setCopying(button);
-                }}
-                onActive={(isActive) => {
-                  void change(() => setButtonActive(button.id, isActive));
-                }}
-              />
-            ))}
-          </ol>
-        )}
+        </Panel>
       </div>
 
-      <section className={styles.preview} aria-labelledby="preview-heading">
-        <div className={styles.previewTop}>
-          <h3 id="preview-heading" className={styles.heading}>
-            Preview
-          </h3>
-        </div>
+      <Panel title="Preview" className={styles.preview}>
         {preview === null ? (
           <Loading what="the preview" />
         ) : preview.state !== "ok" ? (
@@ -258,7 +258,7 @@ function Buttons({ outlet }: { outlet: KioskOutlet }) {
           The buttons that are on, in order, as visitors see them after they tap
           to sign in.
         </p>
-      </section>
+      </Panel>
 
       {copying !== null && (
         <CopyDialog

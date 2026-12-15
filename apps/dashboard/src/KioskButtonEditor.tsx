@@ -79,6 +79,7 @@ import {
 } from "./KioskPreview.js";
 import { questionStep } from "./kiosk-view.js";
 import { MenuSelect } from "./MenuSelect.js";
+import { Panel } from "./Panel.js";
 import { problemAbove, problemAt } from "./problems.js";
 import { buttonProblem } from "./warnings-view.js";
 import { Empty, Loading, ProblemWith, Refused } from "./states.js";
@@ -467,127 +468,134 @@ function Editor({
           />
         )}
 
-        <Field
-          label="Label on the kiosk"
-          problem={at("label")}
-          input={
-            <TextInput
-              value={input.label}
-              maxLength={BUTTON_TEXT_LIMITS.label}
-              onChange={(event) => {
-                set({ label: event.target.value });
-              }}
-              block
-            />
-          }
-        />
-        <Field
-          label="Description"
-          caption={
-            type === "SIGN_OUT"
-              ? "The line under the label. A sign-out button can go without."
-              : "The line under the label, saying when to use this button."
-          }
-          problem={at("description")}
-          input={
-            <TextInput
-              value={input.description ?? ""}
-              maxLength={BUTTON_TEXT_LIMITS.description}
-              onChange={(event) => {
-                const text = event.target.value;
-                set({
-                  description: type === "SIGN_OUT" && text === "" ? null : text,
-                });
-              }}
-              block
-            />
-          }
-        />
-        <div>
-          <MenuSelect
-            label="Icon"
-            options={ICON_CHOICES}
-            value={input.iconPreset ?? ""}
-            onChange={(icon) => {
-              set({ iconPreset: icon === "" ? null : icon });
-            }}
-          />
-          <Problem text={at("iconPreset")} />
-        </div>
-        <Field
-          label="Name in the visit log"
-          caption="Shown in the visit log and exports, never on the kiosk."
-          problem={at("internalName")}
-          input={
-            <TextInput
-              value={input.internalName}
-              maxLength={BUTTON_TEXT_LIMITS.internalName}
-              onChange={(event) => {
-                set({ internalName: event.target.value });
-              }}
-              block
-            />
-          }
-        />
-
-        {showsHostScope(input) && (
-          <div>
-            <MenuSelect
-              label={
-                type === "DELIVERY" ? "Drivers can pick" : "Visitors can pick"
-              }
-              options={HOST_SCOPES}
-              value={input.hostScope}
-              empty="Choose who"
-              onChange={(hostScope) => {
-                set({ hostScope });
-              }}
-            />
-            <Problem text={at("hostScope")} />
-          </div>
-        )}
-        {showsVisitLength(type) && (
-          <div>
-            <MenuSelect
-              label="Visit length"
-              options={visitLengths(input.defaultVisitMinutes)}
-              value={
-                input.defaultVisitMinutes === null
-                  ? ""
-                  : String(input.defaultVisitMinutes)
-              }
-              onChange={(minutes) => {
-                set({
-                  defaultVisitMinutes: minutes === "" ? null : Number(minutes),
-                });
-              }}
-            />
-            <p className={styles.muted}>
-              When the visitor is signed out, unless their host changes it.
-            </p>
-            <Problem text={at("defaultVisitMinutes")} />
-          </div>
-        )}
-        {showsQuestions(type) && (
-          <div>
-            <FormControl>
-              <Checkbox
-                checked={input.returningVisitors}
+        <Panel as="h4" title="On the kiosk">
+          <Field
+            label="Label on the kiosk"
+            problem={at("label")}
+            input={
+              <TextInput
+                value={input.label}
+                maxLength={BUTTON_TEXT_LIMITS.label}
                 onChange={(event) => {
-                  set({ returningVisitors: event.target.checked });
+                  set({ label: event.target.value });
+                }}
+                block
+              />
+            }
+          />
+          <Field
+            label="Description"
+            caption={
+              type === "SIGN_OUT"
+                ? "The line under the label. A sign-out button can go without."
+                : "The line under the label, saying when to use this button."
+            }
+            problem={at("description")}
+            input={
+              <TextInput
+                value={input.description ?? ""}
+                maxLength={BUTTON_TEXT_LIMITS.description}
+                onChange={(event) => {
+                  const text = event.target.value;
+                  set({
+                    description:
+                      type === "SIGN_OUT" && text === "" ? null : text,
+                  });
+                }}
+                block
+              />
+            }
+          />
+          <div>
+            <MenuSelect
+              label="Icon"
+              options={ICON_CHOICES}
+              value={input.iconPreset ?? ""}
+              onChange={(icon) => {
+                set({ iconPreset: icon === "" ? null : icon });
+              }}
+            />
+            <Problem text={at("iconPreset")} />
+          </div>
+        </Panel>
+
+        <Panel as="h4" title="Visits made with it">
+          <Field
+            label="Name in the visit log"
+            caption="Shown in the visit log and exports, never on the kiosk."
+            problem={at("internalName")}
+            input={
+              <TextInput
+                value={input.internalName}
+                maxLength={BUTTON_TEXT_LIMITS.internalName}
+                onChange={(event) => {
+                  set({ internalName: event.target.value });
+                }}
+                block
+              />
+            }
+          />
+
+          {showsHostScope(input) && (
+            <div>
+              <MenuSelect
+                label={
+                  type === "DELIVERY" ? "Drivers can pick" : "Visitors can pick"
+                }
+                options={HOST_SCOPES}
+                value={input.hostScope}
+                empty="Choose who"
+                onChange={(hostScope) => {
+                  set({ hostScope });
                 }}
               />
-              <FormControl.Label>
-                Recognise returning visitors
-              </FormControl.Label>
-              <FormControl.Caption>
-                Visitors give their email first; someone who has signed in
-                before has their details filled in.
-              </FormControl.Caption>
-            </FormControl>
-            <Problem text={at("returningVisitors")} />
-          </div>
-        )}
+              <Problem text={at("hostScope")} />
+            </div>
+          )}
+          {showsVisitLength(type) && (
+            <div>
+              <MenuSelect
+                label="Visit length"
+                options={visitLengths(input.defaultVisitMinutes)}
+                value={
+                  input.defaultVisitMinutes === null
+                    ? ""
+                    : String(input.defaultVisitMinutes)
+                }
+                onChange={(minutes) => {
+                  set({
+                    defaultVisitMinutes:
+                      minutes === "" ? null : Number(minutes),
+                  });
+                }}
+              />
+              <p className={styles.muted}>
+                When the visitor is signed out, unless their host changes it.
+              </p>
+              <Problem text={at("defaultVisitMinutes")} />
+            </div>
+          )}
+          {showsQuestions(type) && (
+            <div>
+              <FormControl>
+                <Checkbox
+                  checked={input.returningVisitors}
+                  onChange={(event) => {
+                    set({ returningVisitors: event.target.checked });
+                  }}
+                />
+                <FormControl.Label>
+                  Recognise returning visitors
+                </FormControl.Label>
+                <FormControl.Caption>
+                  Visitors give their email first; someone who has signed in
+                  before has their details filled in.
+                </FormControl.Caption>
+              </FormControl>
+              <Problem text={at("returningVisitors")} />
+            </div>
+          )}
+        </Panel>
 
         {!showsQuestions(type) ? (
           <p className={styles.muted}>
@@ -595,11 +603,10 @@ function Editor({
             signed in.
           </p>
         ) : (
-          <section className={styles.questions} aria-labelledby="questions">
-            <div className={styles.editorTitle}>
-              <h4 id="questions" className={styles.subheading}>
-                Questions, in order
-              </h4>
+          <Panel
+            as="h4"
+            title="Questions, in order"
+            action={
               <ActionMenu>
                 <ActionMenu.Button
                   size="small"
@@ -637,7 +644,8 @@ function Editor({
                   </ActionList>
                 </ActionMenu.Overlay>
               </ActionMenu>
-            </div>
+            }
+          >
             <Problem text={at("fields")} />
             {input.fields.length === 0 ? (
               <p className={styles.muted}>No questions yet.</p>
@@ -690,7 +698,7 @@ function Editor({
                 ))}
               </ol>
             )}
-          </section>
+          </Panel>
         )}
 
         {showsCouriers(type) && (
@@ -728,23 +736,25 @@ function Editor({
                 });
               }}
             />
-            <Field
-              label="Directions for drivers"
-              caption="Optional: shown to drivers before anyone is told, such as where to leave a parcel."
-              problem={at("deliveryDirections")}
-              input={
-                <Textarea
-                  value={input.deliveryDirections ?? ""}
-                  maxLength={BUTTON_TEXT_LIMITS.deliveryDirections}
-                  onChange={(event) => {
-                    const text = event.target.value;
-                    set({ deliveryDirections: text === "" ? null : text });
-                  }}
-                  rows={3}
-                  block
-                />
-              }
-            />
+            <Panel as="h4" title="Directions">
+              <Field
+                label="Directions for drivers"
+                caption="Optional: shown to drivers before anyone is told, such as where to leave a parcel."
+                problem={at("deliveryDirections")}
+                input={
+                  <Textarea
+                    value={input.deliveryDirections ?? ""}
+                    maxLength={BUTTON_TEXT_LIMITS.deliveryDirections}
+                    onChange={(event) => {
+                      const text = event.target.value;
+                      set({ deliveryDirections: text === "" ? null : text });
+                    }}
+                    rows={3}
+                    block
+                  />
+                }
+              />
+            </Panel>
           </>
         )}
 
@@ -801,36 +811,38 @@ function Editor({
           />
         )}
 
-        <Field
-          label="Thanks heading"
-          caption="The last screen, once they're done."
-          problem={at("thanksHeader")}
-          input={
-            <TextInput
-              value={input.thanksHeader}
-              maxLength={BUTTON_TEXT_LIMITS.thanksHeader}
-              onChange={(event) => {
-                set({ thanksHeader: event.target.value });
-              }}
-              block
-            />
-          }
-        />
-        <Field
-          label="Thanks message"
-          problem={at("thanksBody")}
-          input={
-            <Textarea
-              value={input.thanksBody}
-              maxLength={BUTTON_TEXT_LIMITS.thanksBody}
-              onChange={(event) => {
-                set({ thanksBody: event.target.value });
-              }}
-              rows={3}
-              block
-            />
-          }
-        />
+        <Panel as="h4" title="The Thanks screen">
+          <Field
+            label="Thanks heading"
+            caption="The last screen, once they're done."
+            problem={at("thanksHeader")}
+            input={
+              <TextInput
+                value={input.thanksHeader}
+                maxLength={BUTTON_TEXT_LIMITS.thanksHeader}
+                onChange={(event) => {
+                  set({ thanksHeader: event.target.value });
+                }}
+                block
+              />
+            }
+          />
+          <Field
+            label="Thanks message"
+            problem={at("thanksBody")}
+            input={
+              <Textarea
+                value={input.thanksBody}
+                maxLength={BUTTON_TEXT_LIMITS.thanksBody}
+                onChange={(event) => {
+                  set({ thanksBody: event.target.value });
+                }}
+                rows={3}
+                block
+              />
+            }
+          />
+        </Panel>
 
         <div className={styles.saveBar}>
           <PrimerButton
@@ -875,12 +887,11 @@ function Editor({
         )}
       </form>
 
-      <section className={styles.preview} aria-labelledby="preview-heading">
-        <div className={styles.previewTop}>
-          <h3 id="preview-heading" className={styles.heading}>
-            Preview
-          </h3>
-          {screens.length > 1 && (
+      <Panel
+        title="Preview"
+        className={styles.preview}
+        action={
+          screens.length > 1 ? (
             <MenuSelect
               label="Screen"
               labelHidden
@@ -890,8 +901,9 @@ function Editor({
                 setShownKey(value === "buttons" ? null : Number(value));
               }}
             />
-          )}
-        </div>
+          ) : undefined
+        }
+      >
         {preview === null ? (
           <Loading what="the preview" />
         ) : preview.state !== "ok" ? (
@@ -929,7 +941,7 @@ function Editor({
                 ? "This button is off, so visitors don't see it. It's shown at the end, marked, to see how it looks."
                 : "The button screen, with this button marked as you change it."}
         </p>
-      </section>
+      </Panel>
 
       {deleting && saved !== null && (
         <Confirm

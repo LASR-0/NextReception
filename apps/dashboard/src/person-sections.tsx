@@ -7,7 +7,6 @@ import { ArrowDownIcon } from "@primer/octicons-react";
 import {
   Banner,
   Button,
-  Heading,
   Label,
   SelectPanel,
   type SelectPanelItemInput,
@@ -20,6 +19,7 @@ import { awayText, chainEnding, whyPassed } from "./people-view.js";
 import { problemAt } from "./problems.js";
 import { ProblemWith } from "./states.js";
 import { addDays } from "./times.js";
+import { Panel } from "./Panel.js";
 import styles from "./person.module.css";
 
 // What the People page's panel (D2) and the You page (D3) both show of
@@ -37,14 +37,7 @@ export function Section({
   title: string;
   children: ReactNode;
 }) {
-  return (
-    <section className={styles.section}>
-      <Heading as="h3" variant="small">
-        {title}
-      </Heading>
-      {children}
-    </section>
-  );
+  return <Panel title={title}>{children}</Panel>;
 }
 
 // The person, then each backup in turn, down to the one told; or why

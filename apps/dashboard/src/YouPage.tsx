@@ -4,7 +4,7 @@ import type {
   EmailChain,
   Me,
 } from "@nextreception/contract";
-import { Label, PageHeader, Text } from "@primer/react";
+import { Label, PageHeader } from "@primer/react";
 import { useEffect, useState } from "react";
 import {
   type ApiResult,
@@ -24,12 +24,14 @@ import {
   Chain,
   Section,
 } from "./person-sections.js";
+import { Panel, PanelGrid } from "./Panel.js";
 import { Loading, ProblemWith } from "./states.js";
 import { dayIn } from "./times.js";
 import styles from "./person.module.css";
 
-// The You page (brief 5, D3; D109), for anyone signed in: who you're
-// signed in as; and, for anyone HRT has, your away period, your backup
+// The You page (brief 5, D3; D109), for anyone signed in, in bordered
+// panels side by side (Luke, 15 Dec): your account (name, email, role and
+// site) and, for anyone HRT has, your away period, your backup
 // (found with a search of their own, D117) and who gets your emails now,
 // down your backup chain as routing follows it. The email link's I'm away
 // page points here.
@@ -37,39 +39,53 @@ import styles from "./person.module.css";
 export function YouPage() {
   const { me } = useFrame();
   return (
-    <>
+    <div className={styles.page}>
       <PageHeader>
         <PageHeader.TitleArea>
           <PageHeader.Title as="h2">You</PageHeader.Title>
         </PageHeader.TitleArea>
       </PageHeader>
-      <p>
-        <Text>
-          You're signed in as{" "}
-          {me.name === null ? (
-            <Text weight="semibold">{me.email}</Text>
-          ) : (
-            <>
-              <Text weight="semibold">{me.name}</Text> ({me.email})
-            </>
+      <PanelGrid>
+        <Panel title="Your account">
+          <dl className={styles.facts}>
+            <dt>Name</dt>
+            <dd>
+              {me.name ?? <span className={styles.muted}>Not in HRT</span>}
+            </dd>
+            <dt>Email</dt>
+            <dd className={styles.email}>{me.email}</dd>
+            <dt>Role</dt>
+            <dd>
+              <Label variant={me.isAdmin ? "accent" : "secondary"}>
+                {roleOf(me)}
+              </Label>
+            </dd>
+            <dt>Site</dt>
+            <dd>
+              {me.sites.find((s) => s.id === me.siteId)?.displayName ?? (
+                <span className={styles.muted}>None</span>
+              )}
+            </dd>
+          </dl>
+          {me.personId === null && (
+            <p className={styles.muted}>
+              Your email doesn't match anyone in HRT, so you have no away period
+              or backup here. If you think it should, ask an admin to check your
+              email address on the People page.
+            </p>
           )}
-          .
-        </Text>{" "}
-        <Label variant={me.isAdmin ? "accent" : "secondary"}>
-          {me.isAdmin ? "Admin" : "Staff"}
-        </Label>
-      </p>
-      {me.personId === null ? (
-        <p className={styles.muted}>
-          Your email doesn't match anyone in HRT, so you have no away period or
-          backup here. If you think it should, ask an admin to check your email
-          address on the People page.
-        </p>
-      ) : (
-        <YourEmails me={me} />
-      )}
-    </>
+        </Panel>
+        {me.personId !== null && <YourEmails me={me} />}
+      </PanelGrid>
+    </div>
   );
+}
+
+// What they can do here, in a word or two.
+function roleOf(me: Me): string {
+  if (me.isAdmin) return "Admin";
+  if (me.hasSiteRole) return "Warden or super user";
+  return "Staff";
 }
 
 interface Yours {
@@ -119,7 +135,7 @@ function YourEmails({ me }: { me: Me }) {
   };
 
   return (
-    <div className={styles.details}>
+    <>
       <Section title="Who gets your email right now">
         <Chain chain={chain} />
       </Section>
@@ -141,6 +157,6 @@ function YourEmails({ me }: { me: Me }) {
         onRemove={removeMyBackup}
         onChanged={changed}
       />
-    </div>
+    </>
   );
 }

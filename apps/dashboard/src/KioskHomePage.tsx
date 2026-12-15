@@ -24,6 +24,7 @@ import { type KioskOutlet, useKioskSetup } from "./KioskSetupPage.js";
 import { type HomeState, KioskHomePreview } from "./KioskPreview.js";
 import { HOME_LAYOUTS, IDLE_CHOICES } from "./kiosk-view.js";
 import { MenuSelect } from "./MenuSelect.js";
+import { Panel } from "./Panel.js";
 import { problemAt } from "./problems.js";
 import { Loading, ProblemWith } from "./states.js";
 import styles from "./KioskSetup.module.css";
@@ -154,144 +155,152 @@ function HomeScreen({ outlet }: { outlet: KioskOutlet }) {
       >
         {failed !== null && <ProblemWith result={failed} />}
 
-        <FormControl>
-          <FormControl.Label>Welcome heading</FormControl.Label>
-          <TextInput
-            value={home.welcomeText}
-            maxLength={SITE_TEXT_LIMITS.welcomeText}
-            onChange={type("welcomeText")}
-            onBlur={leave("welcomeText")}
-            block
-          />
-          {problem("welcomeText")}
-        </FormControl>
-
-        <FormControl>
-          <FormControl.Label>Sign-in button label</FormControl.Label>
-          <TextInput
-            value={home.startButtonLabel}
-            maxLength={SITE_TEXT_LIMITS.startButtonLabel}
-            onChange={type("startButtonLabel")}
-            onBlur={leave("startButtonLabel")}
-            block
-          />
-          {problem("startButtonLabel")}
-        </FormControl>
-
-        <div>
-          <MenuSelect
-            label="The middle of the screen shows"
-            options={HOME_LAYOUTS}
-            value={home.layout}
-            onChange={(layout) => {
-              void save("layout", layout);
-            }}
-          />
-          {choiceProblem("layout")}
-        </div>
-
-        <FormControl>
-          <Checkbox
-            checked={home.showSignOutButton}
-            onChange={(event) => {
-              void save("showSignOutButton", event.target.checked);
-            }}
-          />
-          <FormControl.Label>
-            Show the "Leaving? Sign out" button on the home screen
-          </FormControl.Label>
-          <FormControl.Caption>
-            It can only be hidden while the site has an active sign-out button.
-          </FormControl.Caption>
-        </FormControl>
-        {choiceProblem("showSignOutButton")}
-
-        <FormControl>
-          <Checkbox
-            checked={home.wakeEnabled}
-            onChange={(event) => {
-              void save("wakeEnabled", event.target.checked);
-            }}
-          />
-          <FormControl.Label>Wake when someone walks up</FormControl.Label>
-          <FormControl.Caption>
-            The front camera looks for a face on the iPad itself, then shows the
-            live picture with the sign-in button. Nothing is saved or sent until
-            the visitor takes their photo.
-          </FormControl.Caption>
-        </FormControl>
-        {choiceProblem("wakeEnabled")}
-
-        <div>
-          <MenuSelect
-            label="Go back to the home screen after"
-            options={IDLE_CHOICES}
-            value={
-              IDLE_CHOICES.find(
-                (choice) => choice.value === String(home.idleTimeoutSeconds),
-              )?.value ?? null
-            }
-            onChange={(seconds) => {
-              void save("idleTimeoutSeconds", Number(seconds));
-            }}
-          />
-          <p className={styles.muted}>with no one in view or touching it.</p>
-          {choiceProblem("idleTimeoutSeconds")}
-        </div>
-
-        <RadioGroup
-          name="theme"
-          onChange={(value) => {
-            if (value === "LIGHT" || value === "DARK") {
-              void save("themeMode", value);
-            }
-          }}
-        >
-          <RadioGroup.Label>Theme</RadioGroup.Label>
+        <Panel title="What it says">
           <FormControl>
-            <Radio value="LIGHT" checked={home.themeMode === "LIGHT"} />
-            <FormControl.Label>Light</FormControl.Label>
+            <FormControl.Label>Welcome heading</FormControl.Label>
+            <TextInput
+              value={home.welcomeText}
+              maxLength={SITE_TEXT_LIMITS.welcomeText}
+              onChange={type("welcomeText")}
+              onBlur={leave("welcomeText")}
+              block
+            />
+            {problem("welcomeText")}
           </FormControl>
+
           <FormControl>
-            <Radio value="DARK" checked={home.themeMode === "DARK"} />
-            <FormControl.Label>Dark</FormControl.Label>
+            <FormControl.Label>Sign-in button label</FormControl.Label>
+            <TextInput
+              value={home.startButtonLabel}
+              maxLength={SITE_TEXT_LIMITS.startButtonLabel}
+              onChange={type("startButtonLabel")}
+              onBlur={leave("startButtonLabel")}
+              block
+            />
+            {problem("startButtonLabel")}
           </FormControl>
-          {problems.themeMode !== undefined && (
-            <RadioGroup.Validation variant="error">
-              {problems.themeMode}
-            </RadioGroup.Validation>
-          )}
-          <RadioGroup.Caption>
-            In the organisation's colours.
-          </RadioGroup.Caption>
-        </RadioGroup>
 
-        <Logo
-          url={preview?.state === "ok" ? preview.data.site.logoUrl : null}
-        />
+          <div>
+            <MenuSelect
+              label="The middle of the screen shows"
+              options={HOME_LAYOUTS}
+              value={home.layout}
+              onChange={(layout) => {
+                void save("layout", layout);
+              }}
+            />
+            {choiceProblem("layout")}
+          </div>
+        </Panel>
 
-        <FormControl>
-          <FormControl.Label>Privacy notice</FormControl.Label>
-          <Textarea
-            value={home.collectionNotice}
-            maxLength={SITE_TEXT_LIMITS.collectionNotice}
-            onChange={type("collectionNotice")}
-            onBlur={leave("collectionNotice")}
-            rows={6}
-            block
+        <Panel title="How it behaves">
+          <FormControl>
+            <Checkbox
+              checked={home.showSignOutButton}
+              onChange={(event) => {
+                void save("showSignOutButton", event.target.checked);
+              }}
+            />
+            <FormControl.Label>
+              Show the "Leaving? Sign out" button on the home screen
+            </FormControl.Label>
+            <FormControl.Caption>
+              It can only be hidden while the site has an active sign-out
+              button.
+            </FormControl.Caption>
+          </FormControl>
+          {choiceProblem("showSignOutButton")}
+
+          <FormControl>
+            <Checkbox
+              checked={home.wakeEnabled}
+              onChange={(event) => {
+                void save("wakeEnabled", event.target.checked);
+              }}
+            />
+            <FormControl.Label>Wake when someone walks up</FormControl.Label>
+            <FormControl.Caption>
+              The front camera looks for a face on the iPad itself, then shows
+              the live picture with the sign-in button. Nothing is saved or sent
+              until the visitor takes their photo.
+            </FormControl.Caption>
+          </FormControl>
+          {choiceProblem("wakeEnabled")}
+
+          <div>
+            <MenuSelect
+              label="Go back to the home screen after"
+              options={IDLE_CHOICES}
+              value={
+                IDLE_CHOICES.find(
+                  (choice) => choice.value === String(home.idleTimeoutSeconds),
+                )?.value ?? null
+              }
+              onChange={(seconds) => {
+                void save("idleTimeoutSeconds", Number(seconds));
+              }}
+            />
+            <p className={styles.muted}>with no one in view or touching it.</p>
+            {choiceProblem("idleTimeoutSeconds")}
+          </div>
+        </Panel>
+
+        <Panel title="How it looks">
+          <RadioGroup
+            name="theme"
+            onChange={(value) => {
+              if (value === "LIGHT" || value === "DARK") {
+                void save("themeMode", value);
+              }
+            }}
+          >
+            <RadioGroup.Label>Theme</RadioGroup.Label>
+            <FormControl>
+              <Radio value="LIGHT" checked={home.themeMode === "LIGHT"} />
+              <FormControl.Label>Light</FormControl.Label>
+            </FormControl>
+            <FormControl>
+              <Radio value="DARK" checked={home.themeMode === "DARK"} />
+              <FormControl.Label>Dark</FormControl.Label>
+            </FormControl>
+            {problems.themeMode !== undefined && (
+              <RadioGroup.Validation variant="error">
+                {problems.themeMode}
+              </RadioGroup.Validation>
+            )}
+            <RadioGroup.Caption>
+              In the organisation's colours.
+            </RadioGroup.Caption>
+          </RadioGroup>
+
+          <Logo
+            url={preview?.state === "ok" ? preview.data.site.logoUrl : null}
           />
-          <FormControl.Caption>
-            On the home screen, so visitors read it before they sign in.
-          </FormControl.Caption>
-          {problem("collectionNotice")}
-        </FormControl>
+        </Panel>
+
+        <Panel title="Privacy">
+          <FormControl>
+            <FormControl.Label>Privacy notice</FormControl.Label>
+            <Textarea
+              value={home.collectionNotice}
+              maxLength={SITE_TEXT_LIMITS.collectionNotice}
+              onChange={type("collectionNotice")}
+              onBlur={leave("collectionNotice")}
+              rows={6}
+              block
+            />
+            <FormControl.Caption>
+              On the home screen, so visitors read it before they sign in.
+            </FormControl.Caption>
+            {problem("collectionNotice")}
+          </FormControl>
+        </Panel>
       </form>
 
-      <section className={styles.preview} aria-labelledby="preview-heading">
-        <div className={styles.previewTop}>
-          <h3 id="preview-heading" className={styles.heading}>
-            Preview
-          </h3>
+      <Panel
+        title="Preview"
+        className={styles.preview}
+        action={
           <SegmentedControl aria-label="Show the home screen" size="small">
             <SegmentedControl.Button
               selected={state === "waiting"}
@@ -310,7 +319,8 @@ function HomeScreen({ outlet }: { outlet: KioskOutlet }) {
               Someone walks up
             </SegmentedControl.Button>
           </SegmentedControl>
-        </div>
+        }
+      >
         {preview === null ? (
           <Loading what="the preview" />
         ) : preview.state !== "ok" ? (
@@ -327,7 +337,7 @@ function HomeScreen({ outlet }: { outlet: KioskOutlet }) {
             ? "Wake is off, so the screen stays on the home screen until someone taps it."
             : "A full-size iPad in landscape, near enough as the app draws it. It shows the changes here before they're published."}
         </p>
-      </section>
+      </Panel>
     </div>
   );
 }

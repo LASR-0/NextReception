@@ -125,6 +125,46 @@ const section = async (heading: string) => {
 const fetchedAgain = (asked: string[]) =>
   asked.filter((a) => a === "/api/me/chain").length;
 
+// The account's facts, a label and its value to each row.
+const facts = (panel: HTMLElement) => {
+  const labels = [...panel.querySelectorAll("dt")].map((dt) => dt.textContent);
+  const values = [...panel.querySelectorAll("dd")].map((dd) => dd.textContent);
+  return labels.map((label, index) => [label, values[index]]);
+};
+
+test("your account says who you are, what you can do and your site", async () => {
+  signedInAs(sam);
+  renderAt("/you");
+
+  expect(facts(await section("Your account"))).toEqual([
+    ["Name", "Sam Example"],
+    ["Email", "sam.example@example.org"],
+    ["Role", "Staff"],
+    ["Site", "Example North"],
+  ]);
+});
+
+test("an admin, a warden and someone HRT doesn't have are told so", async () => {
+  signedInAs({ ...sam, isAdmin: true });
+  const first = renderAt("/you");
+  expect(facts(await section("Your account"))[2]).toEqual(["Role", "Admin"]);
+  first.unmount();
+
+  signedInAs({ ...sam, hasSiteRole: true });
+  const second = renderAt("/you");
+  expect(facts(await section("Your account"))[2]).toEqual([
+    "Role",
+    "Warden or super user",
+  ]);
+  second.unmount();
+
+  signedInAs({ ...sam, name: null, personId: null, siteId: null });
+  renderAt("/you");
+  const account = await section("Your account");
+  expect(facts(account)[0]).toEqual(["Name", "Not in HRT"]);
+  expect(facts(account)[3]).toEqual(["Site", "None"]);
+});
+
 test("shows who gets your emails now, your away period and your backup", async () => {
   signedInAs(sam);
   renderAt("/you");

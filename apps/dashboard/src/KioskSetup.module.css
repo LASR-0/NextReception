@@ -28,7 +28,7 @@
   display: grid;
   grid-template-columns: minmax(18rem, 2fr) minmax(20rem, 3fr);
   align-items: start;
-  gap: var(--base-size-32);
+  gap: var(--base-size-16);
 }
 
 @media (width < 64rem) {
@@ -40,29 +40,13 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--base-size-20);
+  gap: var(--base-size-16);
 }
 
-/* The preview stays in view while the settings scroll. A card on the
-   page's muted background, as inset is the same grey in light. */
+/* The preview stays in view while the settings scroll. */
 .preview {
   position: sticky;
   top: var(--base-size-16);
-  display: flex;
-  flex-direction: column;
-  gap: var(--base-size-12);
-  padding: var(--base-size-16);
-  border: var(--borderWidth-thin) solid var(--borderColor-default);
-  border-radius: var(--borderRadius-large);
-  background: var(--bgColor-default);
-}
-
-.previewTop {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--base-size-8);
 }
 
 .heading {
@@ -88,12 +72,10 @@
 }
 
 /* The buttons in kiosk order, one row each. */
+/* The list fills its panel, a row to each button, as GitHub's box rows. */
 .buttonList {
-  margin: 0;
+  margin: calc(-1 * var(--base-size-16));
   padding: 0;
-  border: var(--borderWidth-thin) solid var(--borderColor-default);
-  border-radius: var(--borderRadius-medium);
-  background: var(--bgColor-default);
   list-style: none;
 }
 
@@ -151,17 +133,6 @@
 
 .editorTitle > :last-child:is(button, .rowButtons) {
   margin-left: auto;
-}
-
-.subheading {
-  margin: 0;
-  font-size: var(--text-title-size-small);
-}
-
-.questions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--base-size-12);
 }
 
 .questionList {
@@ -247,8 +218,7 @@
 .settings {
   display: flex;
   flex-direction: column;
-  gap: var(--base-size-32);
-  max-width: 40rem;
+  gap: var(--base-size-16);
 }
 
 /* A setting that isn't a FormControl: its label, control and caption. */
