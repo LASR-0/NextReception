@@ -556,6 +556,33 @@ export function buildOpenApiDocument(): OpenApiDocument {
   });
 
   registry.registerPath({
+    method: "post",
+    path: "/api/sites/{id}/hosts/search",
+    operationId: "previewHostSearch",
+    summary: "Search for a host as a site's kiosk would, from its setup now",
+    description:
+      "The kiosk's \"Who are you here to see?\" search (D78), for Kiosk setup's Try it: active people at any site by any part of their name, this site's first, then other sites' (with where they're based), then the departments a visitor can pick, as the button's host scope allows. From the site's setup as it is now, unpublished changes included, where the kiosk's own search reads the published setup. The search is in the body, never the URL.",
+    request: {
+      params: siteId,
+      body: { required: true, content: json(KioskHostSearchRequest) },
+    },
+    responses: {
+      200: {
+        description: "What matched, at most 20",
+        content: json(KioskHostSearch),
+      },
+      400: {
+        description:
+          "The body isn't valid (the search is under 2 characters, say), or the button isn't on the kiosk or doesn't ask who the visitor is here to see (see details)",
+        content: json(ErrorResponse),
+      },
+      ...adminOnly,
+      ...noSite,
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
     method: "put",
     path: "/api/sites/{id}/buttons/order",
     operationId: "reorderButtons",

@@ -1,26 +1,31 @@
 import {
-  HOST_SEARCH,
-  type HostScope,
   KioskAnswer,
   type KioskButton,
   type KioskCourier,
-  type KioskDepartment,
   type KioskField,
-  type SitePerson,
+  type KioskHostSearch,
 } from "@nextreception/contract";
 
 // Trying the kiosk in the dashboard (Luke, 15 Dec): a visitor's way through
 // a site's setup as it is now, from the home screen to Thanks and back,
-// all in the browser. Nothing is sent: no one is signed in, told or
-// recognised. These are the rules the kiosk follows, so the try matches it.
+// in the browser but for the host search, which asks the API. Nothing is
+// sent: no one is signed in, told or recognised. These are the rules the
+// kiosk follows, so the try matches it.
 
 // A button that asks questions: any but sign-out.
 export type AskingButton = Exclude<KioskButton, { type: "SIGN_OUT" }>;
 
-// Who a visitor picked in "Who are you here to see?".
-export type HostPick =
-  | { kind: "PERSON"; id: number; name: string; detail: string }
-  | { kind: "DEPARTMENT"; id: number; name: string };
+// Who a visitor picked in "Who are you here to see?": one of the kiosk's
+// search results.
+export type HostPick = KioskHostSearch["results"][number];
+
+// What a person found says under their name: their title and department.
+export const pickDetail = (pick: HostPick): string =>
+  pick.kind === "DEPARTMENT"
+    ? "Department"
+    : [pick.title, pick.departmentName]
+        .filter((part) => part !== null && part !== "")
+        .join(" · ");
 
 // An answer, by its question's kind.
 export type TryAnswer =
@@ -87,56 +92,6 @@ export function checkTyped(
   return {
     problem: parsed.error.issues[0]?.message ?? "This answer can't be used.",
   };
-}
-
-// Text as the search compares it: without case or accents.
-const folded = (text: string) =>
-  text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("en-AU");
-
-// "Who are you here to see?": the site's active people whose name holds
-// every word typed, then the departments the visitor can pick, as many as
-// the kiosk shows. The kiosk's own search also finds people based at
-// other sites; this finds the site's own.
-export function searchHosts(
-  query: string,
-  scope: HostScope | undefined,
-  people: readonly SitePerson[],
-  departments: readonly KioskDepartment[],
-): HostPick[] | null {
-  if (query.trim().length < HOST_SEARCH.queryMin) return null;
-  const words = folded(query).split(/\s+/).filter(Boolean);
-  const matches = (name: string) => {
-    const name_ = folded(name);
-    return words.every((word) => name_.includes(word));
-  };
-  const found: HostPick[] = [];
-  if (scope !== "DEPARTMENTS") {
-    for (const person of people) {
-      if (person.isActive && matches(person.name)) {
-        found.push({
-          kind: "PERSON",
-          id: person.id,
-          name: person.name,
-          detail:
-            person.jobTitle === ""
-              ? person.departmentName
-              : `${person.jobTitle} · ${person.departmentName}`,
-        });
-      }
-    }
-  }
-  if (scope !== "PEOPLE") {
-    for (const department of departments) {
-      if (matches(department.name)) {
-        found.push({
-          kind: "DEPARTMENT",
-          id: department.id,
-          name: department.name,
-        });
-      }
-    }
-  }
-  return found.slice(0, HOST_SEARCH.results);
 }
 
 // First name and last initial, as the kiosk shows people: "Sam P.".

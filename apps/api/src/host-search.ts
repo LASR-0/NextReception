@@ -1,6 +1,7 @@
 import {
   HOST_SEARCH,
   type HostScope,
+  type KioskConfig,
   type KioskHostResult,
   type KioskHostSearch,
   type KioskHostSearchRequest,
@@ -23,16 +24,9 @@ import { readOnOffSetting } from "./settings.js";
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, "en-AU");
 
-// The button's host scope, when it's on the kiosk as published for the
-// version it reads (D57, D59) and asks who the visitor is here to see.
-async function hostScopeOf(
-  client: DatabaseClient,
-  siteId: number,
-  buttonId: number,
-  version: number,
-) {
-  const config = await publishedKioskConfig(client, siteId, null, version);
-  if (config === null) throw new HttpError("not_found", NOT_PUBLISHED);
+// The button's host scope, when it's in the configuration and asks who
+// the visitor is here to see.
+function hostScopeOf(config: KioskConfig, buttonId: number) {
   const button = config.buttons.find((b) => b.id === buttonId);
   if (button === undefined) {
     throw refusal([
@@ -62,18 +56,28 @@ async function hostScopeOf(
   return { scope, departments: config.departments };
 }
 
+// The kiosk's search: in the site's setup as published, for the version
+// the iPad reads (D57, D59).
 export async function searchHosts(
   client: DatabaseClient,
   siteId: number,
   request: KioskHostSearchRequest,
   version: number,
 ): Promise<KioskHostSearch> {
-  const { scope, departments } = await hostScopeOf(
-    client,
-    siteId,
-    request.buttonId,
-    version,
-  );
+  const config = await publishedKioskConfig(client, siteId, null, version);
+  if (config === null) throw new HttpError("not_found", NOT_PUBLISHED);
+  return searchHostsIn(client, siteId, config, request);
+}
+
+// The search in a configuration: the published one an iPad reads, or the
+// setup as it is now, for Kiosk setup's Try it (Luke, 15 Dec).
+export async function searchHostsIn(
+  client: DatabaseClient,
+  siteId: number,
+  config: KioskConfig,
+  request: KioskHostSearchRequest,
+): Promise<KioskHostSearch> {
+  const { scope, departments } = hostScopeOf(config, request.buttonId);
   const words = folded(request.query)
     .split(/\s+/u)
     .filter((word) => word !== "");

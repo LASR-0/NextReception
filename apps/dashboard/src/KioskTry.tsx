@@ -4,7 +4,6 @@ import type {
   KioskCourier,
   KioskField,
   KioskSite,
-  SitePerson,
 } from "@nextreception/contract";
 import {
   CheckIcon,
@@ -21,6 +20,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { HOST_SEARCH, type HostScope } from "@nextreception/contract";
+import { searchKioskHosts } from "./api.js";
 import { ICONS } from "./icons.js";
 import { HomeMiddle, Steps } from "./KioskPreview.js";
 import {
@@ -33,7 +34,7 @@ import {
   checkTyped,
   dispatchCourier,
   initials,
-  searchHosts,
+  pickDetail,
   visitOf,
 } from "./kiosk-try.js";
 import { hostSearchHint } from "./kiosk-view.js";
@@ -81,11 +82,11 @@ const classes = (...names: (string | false | undefined)[]) =>
 const THANKS_SECONDS = 10;
 
 export function KioskTry({
+  siteId,
   config,
-  people,
 }: {
+  siteId: number;
   config: KioskConfig;
-  people: readonly SitePerson[];
 }) {
   const { site } = config;
   const mode = site.themeMode === "DARK" ? "dark" : "light";
@@ -235,8 +236,7 @@ export function KioskTry({
                 field={field}
                 step={{ step: index + 1, steps: asked.length }}
                 given={answers[field.id]}
-                people={people}
-                config={config}
+                siteId={siteId}
                 onBack={() => {
                   setScreen(
                     index === 0
@@ -417,8 +417,7 @@ function QuestionScreen({
   field,
   step,
   given,
-  people,
-  config,
+  siteId,
   onBack,
   onAnswer,
 }: {
@@ -426,8 +425,7 @@ function QuestionScreen({
   field: KioskField;
   step: { step: number; steps: number };
   given: TryAnswer | undefined;
-  people: readonly SitePerson[];
-  config: KioskConfig;
+  siteId: number;
   onBack: () => void;
   onAnswer: (answer: TryAnswer | null) => void;
 }) {
@@ -449,9 +447,9 @@ function QuestionScreen({
       body = (
         <HostSearch
           field={field}
+          siteId={siteId}
+          buttonId={button.id}
           scope={button.type === "NOTIFY" ? undefined : button.hostScope}
-          people={people}
-          config={config}
           given={given}
           onPick={(pick) => {
             onAnswer({ kind: "host", pick });
@@ -622,27 +620,72 @@ function Typed({
   );
 }
 
-// "Who are you here to see?": the search, and what it finds.
+// "Who are you here to see?": the search, and what it finds. It asks the
+// API, which searches as the kiosk does, from the setup as it is now: as
+// the visitor types, once there are enough letters, a moment after the
+// last key.
+const SEARCH_PAUSE_MS = 150;
+
+type Found =
+  | { state: "ok"; results: HostPick[]; more: boolean }
+  | { state: "failed"; message: string };
+
 function HostSearch({
   field,
+  siteId,
+  buttonId,
   scope,
-  people,
-  config,
   given,
   onPick,
 }: {
   field: KioskField;
-  scope: Parameters<typeof searchHosts>[1];
-  people: readonly SitePerson[];
-  config: KioskConfig;
+  siteId: number;
+  buttonId: number;
+  scope: HostScope | undefined;
   given: TryAnswer | undefined;
   onPick: (pick: HostPick) => void;
 }) {
   const [query, setQuery] = useState(
     given?.kind === "host" ? given.pick.name : "",
   );
+  // What the latest search found, and what it searched for.
+  const [found, setFound] = useState<{ query: string; found: Found } | null>(
+    null,
+  );
   const input = useFocusOnOpen();
-  const found = searchHosts(query, scope, people, config.departments);
+  const searching = query.trim();
+  const enough = searching.length >= HOST_SEARCH.queryMin;
+
+  useEffect(() => {
+    if (!enough) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      void searchKioskHosts(siteId, buttonId, searching).then((result) => {
+        // A newer search has started: this answer is out of date.
+        if (!current) return;
+        setFound({
+          query: searching,
+          found:
+            result.state === "ok"
+              ? { state: "ok", ...result.data }
+              : {
+                  state: "failed",
+                  message:
+                    result.state === "refused"
+                      ? result.message
+                      : "The search isn't working just now. Try again.",
+                },
+        });
+      });
+    }, SEARCH_PAUSE_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [siteId, buttonId, searching, enough]);
+
+  // The last answer shows until the next comes, as the kiosk's does.
+  const shown = enough ? found?.found : undefined;
   return (
     <>
       <div className={preview.answerBox}>
@@ -661,36 +704,58 @@ function HostSearch({
         />
       </div>
       <div className={styles.scroll}>
-        {found === null ? null : found.length === 0 ? (
+        {shown === undefined ? null : shown.state === "failed" ? (
+          <p className={styles.problem} role="alert">
+            {shown.message}
+          </p>
+        ) : shown.results.length === 0 ? (
           <p className={styles.muted}>
             No one matches. Check the spelling, or ask at reception.
           </p>
         ) : (
-          <ul className={styles.rows} aria-label="Found">
-            {found.map((pick) => (
-              <li key={`${pick.kind}-${String(pick.id)}`}>
-                <button
-                  type="button"
-                  className={styles.row}
-                  onClick={() => {
-                    onPick(pick);
-                  }}
+          <>
+            <ul className={styles.rows} aria-label="Found">
+              {shown.results.map((pick) => (
+                <li
+                  key={
+                    pick.kind === "PERSON"
+                      ? `person-${String(pick.personId)}`
+                      : `department-${String(pick.departmentId)}`
+                  }
                 >
-                  <span className={styles.badge} aria-hidden="true">
-                    {pick.kind === "PERSON" ? (
-                      initials(pick.name)
-                    ) : (
-                      <PeopleIcon className={styles.badgeIcon} />
-                    )}
-                  </span>
-                  <span className={styles.rowName}>{pick.name}</span>
-                  <span className={styles.rowDetail}>
-                    {pick.kind === "PERSON" ? pick.detail : "Department"}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                  <button
+                    type="button"
+                    className={styles.row}
+                    onClick={() => {
+                      onPick(pick);
+                    }}
+                  >
+                    <span className={styles.badge} aria-hidden="true">
+                      {pick.kind === "PERSON" ? (
+                        initials(pick.name)
+                      ) : (
+                        <PeopleIcon className={styles.badgeIcon} />
+                      )}
+                    </span>
+                    <span className={styles.rowName}>
+                      {pick.name}
+                      {pick.kind === "PERSON" && pick.basedAt !== null && (
+                        <span className={styles.basedAt}>
+                          Based at {pick.basedAt}
+                        </span>
+                      )}
+                    </span>
+                    <span className={styles.rowDetail}>{pickDetail(pick)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {shown.more && (
+              <p className={styles.muted}>
+                More match than are shown. Type more of the name.
+              </p>
+            )}
+          </>
         )}
       </div>
     </>

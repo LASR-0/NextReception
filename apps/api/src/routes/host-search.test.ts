@@ -503,3 +503,81 @@ describe("POST /api/kiosk/hosts/search", () => {
     // while every test file runs at once.
   }, 20_000);
 });
+
+describe("POST /api/sites/:id/hosts/search", () => {
+  const preview = (
+    siteId: number,
+    buttonId: number,
+    query: unknown,
+    email = "admin@example.org",
+  ) =>
+    viaCaddy("POST", `/api/sites/${String(siteId)}/hosts/search`, {
+      body: { buttonId, query },
+      headers: { "X-User-Email": email, "Sec-Fetch-Site": "same-origin" },
+    });
+
+  test("searches as the kiosk does, for an admin's Try it", async () => {
+    const response = await preview(sites.north, buttons.both, "sewell");
+    expect(response.status).toBe(200);
+    expect(KioskHostSearch.parse(await response.json())).toEqual(
+      await found("sewell"),
+    );
+  });
+
+  test("searches the setup as it is now, on a site never published", async () => {
+    const draft = await addButton(sites.south, {
+      type: "CHECK_IN",
+      internalName: "Meetings draft",
+      label: "Here for a meeting",
+      hostScope: "PEOPLE",
+      fields: [
+        question("FULL_NAME", "Your full name"),
+        question("HOST", "Who are you here to see?"),
+      ],
+    });
+    const response = await preview(sites.south, draft, "sewell");
+    expect(response.status).toBe(200);
+    const { results } = KioskHostSearch.parse(await response.json());
+    // South's own person first; North's flagged with where they're based.
+    expect(
+      results.map((r) => (r.kind === "PERSON" ? [r.name, r.basedAt] : null)),
+    ).toEqual([
+      ["Robin Sewell", null],
+      ["Kim Sewell", "Example Yard"],
+      ["Sam Sewell", "North Office"],
+    ]);
+    // The kiosk's own search reads the published setup, which has none.
+    expect((await search("sewell", draft, tokens.south)).status).toBe(404);
+  });
+
+  test("is for admins, at a site that exists, with a button that asks for a host", async () => {
+    expect(
+      (await preview(sites.north, buttons.both, "sew", "someone@example.org"))
+        .status,
+    ).toBe(403);
+    expect((await preview(999_999, buttons.both, "sew")).status).toBe(404);
+    const refused = async (response: Response) => {
+      expect(response.status).toBe(400);
+      return ErrorResponse.parse(await response.json()).error.details;
+    };
+    expect(
+      await refused(await preview(sites.north, buttons.both, "s")),
+    ).toMatchObject([{ path: "query" }]);
+    expect(
+      await refused(await preview(sites.north, buttons.notify, "sew")),
+    ).toEqual([{ path: "buttonId", rule: "no_host_question" }]);
+    // A button of another site's isn't on this one's kiosk.
+    expect(
+      await refused(await preview(sites.south, buttons.both, "sew")),
+    ).toEqual([{ path: "buttonId", rule: "button_not_found" }]);
+  });
+
+  test("logs nothing searched for", async () => {
+    logLines.length = 0;
+    expect((await preview(sites.north, buttons.both, "zebedee")).status).toBe(
+      200,
+    );
+    expect(logLines.length).toBeGreaterThan(0);
+    expect(logLines.join("\n")).not.toContain("zebedee");
+  });
+});

@@ -2,15 +2,16 @@ import {
   KIOSK_CONFIG_VERSION,
   KioskConfig,
   KioskConfigQuery,
+  KioskHostSearch,
+  KioskHostSearchRequest,
 } from "@nextreception/contract";
 import { Router } from "express";
 import type { Branding } from "../branding.js";
-import { listButtons } from "../buttons.js";
+import { currentKioskConfig } from "../current-kiosk-config.js";
 import type { Database } from "../db.js";
-import { listSiteDepartments } from "../departments.js";
 import { HttpError } from "../errors.js";
+import { searchHostsIn } from "../host-search.js";
 import { requireAdmin } from "../identity.js";
-import { buildKioskConfig } from "../kiosk-config.js";
 import { parseBody } from "../parse-body.js";
 import { publishedKioskConfig } from "../publish.js";
 import { sendValid } from "../respond.js";
@@ -21,7 +22,8 @@ import { NO_SITE, pathId } from "./path-id.js";
 // An admin's preview of a site's kiosk configuration (brief 2, F1, F5), for
 // the version asked for (D57): from its setup as it is now, or as last
 // published, which is what the kiosk shows (D59). The kiosk's own route,
-// from the published setup, comes with devices in brief 3.
+// from the published setup, comes with devices in brief 3. And the
+// kiosk's host search in the setup as it is now, for Kiosk setup's Try it.
 export function kioskConfigRoutes(db: Database, branding: Branding): Router {
   const router = Router();
 
@@ -31,10 +33,11 @@ export function kioskConfigRoutes(db: Database, branding: Branding): Router {
       KioskConfigQuery,
       req.query,
     );
-    const site = await getSite(db, siteId);
     const logo = logoUrl(branding.logo);
 
     if (source === "published") {
+      // An unknown site is a 404, before whether it's published.
+      await getSite(db, siteId);
       const config = await publishedKioskConfig(db, siteId, logo, version);
       if (config === null) {
         throw new HttpError(
@@ -46,17 +49,32 @@ export function kioskConfigRoutes(db: Database, branding: Branding): Router {
       return;
     }
 
-    const { buttons } = await listButtons(db, siteId);
-    // A department with no active HRT manager based at the site is off its
-    // kiosk (D84, D86), as one the site hides is.
-    const departments = (await listSiteDepartments(db, siteId)).departments
-      .filter((department) => department.hasManagerAtSite)
-      .map(({ id, name, hidden }) => ({ id, name, hidden }));
-    const config = buildKioskConfig(
-      { site, logoUrl: logo, buttons, departments },
-      version,
+    sendValid(
+      res,
+      KioskConfig,
+      await currentKioskConfig(db, siteId, logo, version),
     );
-    sendValid(res, KioskConfig, config);
+  });
+
+  // "Who are you here to see?" as the kiosk answers it (D78): active people
+  // at any site, then the departments a visitor can pick, by the button's
+  // host scope; but from the setup as it is now, so Try it finds what the
+  // iPad will once it's published. The search is in the body, never
+  // logged, as the kiosk's is.
+  router.post("/sites/:id/hosts/search", requireAdmin(), async (req, res) => {
+    const siteId = pathId(req, NO_SITE);
+    const request = parseBody(KioskHostSearchRequest, req.body);
+    const config = await currentKioskConfig(
+      db,
+      siteId,
+      null,
+      KIOSK_CONFIG_VERSION,
+    );
+    sendValid(
+      res,
+      KioskHostSearch,
+      await searchHostsIn(db, siteId, config, request),
+    );
   });
 
   return router;

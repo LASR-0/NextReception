@@ -14,6 +14,7 @@ import {
   ErrorResponse,
   HrtSyncStatus,
   KioskConfig,
+  KioskHostSearch,
   Me,
   Organisation,
   PeopleSearchResult,
@@ -239,6 +240,19 @@ export const discardSiteChanges = (siteId: number) =>
 // changes and all: what the previews draw.
 export const fetchKioskPreview = (siteId: number, signal?: AbortSignal) =>
   getJson(`/api/sites/${String(siteId)}/kiosk-config`, KioskConfig, signal);
+
+// "Who are you here to see?" as the site's kiosk answers it, from its setup
+// as it is now, for Kiosk setup's Try it. The search goes in the body, as
+// the kiosk sends it.
+export const searchKioskHosts = (
+  siteId: number,
+  buttonId: number,
+  query: string,
+) =>
+  send("POST", `/api/sites/${String(siteId)}/hosts/search`, KioskHostSearch, {
+    buttonId,
+    query,
+  });
 
 // A site's buttons in kiosk order, on the kiosk or not (brief 2, D2), for
 // admins. Changes save to the setup, like the site's settings.

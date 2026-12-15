@@ -225,6 +225,18 @@
   white-space: nowrap;
 }
 
+/* Someone based at another site, as HostSearch.dc.html flags them. */
+.basedAt {
+  margin-left: calc(12 * var(--pt));
+  padding: calc(2 * var(--pt)) calc(10 * var(--pt));
+  border-radius: calc(999 * var(--pt));
+  background: var(--bgColor-attention-muted);
+  color: var(--fgColor-attention);
+  font-size: calc(16 * var(--pt));
+  font-weight: var(--base-text-weight-normal);
+  vertical-align: middle;
+}
+
 .rowDetail {
   overflow: hidden;
   color: var(--fgColor-muted);

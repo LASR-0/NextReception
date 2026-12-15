@@ -6,14 +6,13 @@ import {
   checkTyped,
   dispatchCourier,
   initials,
-  searchHosts,
+  pickDetail,
   shortName,
   visitOf,
 } from "./kiosk-try.js";
-import { aPerson } from "./test/people.js";
 
 // Trying the kiosk's rules: the questions asked, answers checked as the
-// API checks them, the host search, and what a visit says. Invented
+// API checks them, what a host found says, and what a visit says. Invented
 // people, departments and couriers.
 
 const field = (
@@ -115,55 +114,20 @@ describe("checkTyped", () => {
   });
 });
 
-describe("searchHosts", () => {
-  const people = [
-    aPerson({
-      name: "Sam Example",
-      jobTitle: "Fitter",
-      departmentName: "Workshop",
-    }),
-    aPerson({ name: "Zoë Sample", jobTitle: "", departmentName: "Office" }),
-    aPerson({ name: "Sam Gone", isActive: false }),
-  ];
-  const departments = [{ id: 1, name: "Sample Testing" }];
-
-  test("waits for two letters", () => {
-    expect(searchHosts("s", "BOTH", people, departments)).toBeNull();
-  });
-
-  test("finds active people by every word, case and accents ignored, then departments", () => {
-    expect(searchHosts("zoe", "BOTH", people, departments)).toEqual([
-      expect.objectContaining({
-        kind: "PERSON",
-        name: "Zoë Sample",
-        detail: "Office",
-      }),
-    ]);
-    expect(
-      searchHosts("sam", "BOTH", people, departments)?.map((h) => h.name),
-    ).toEqual(["Sam Example", "Zoë Sample", "Sample Testing"]);
-    expect(
-      searchHosts("sam ex", "BOTH", people, departments)?.map((h) => h.name),
-    ).toEqual(["Sam Example"]);
-  });
-
-  test("keeps to who the question can pick", () => {
-    expect(
-      searchHosts("sam", "PEOPLE", people, departments)?.map((h) => h.kind),
-    ).toEqual(["PERSON", "PERSON"]);
-    expect(
-      searchHosts("sam", "DEPARTMENTS", people, departments)?.map(
-        (h) => h.kind,
-      ),
-    ).toEqual(["DEPARTMENT"]);
-  });
-
-  test("shows at most as many as the kiosk", () => {
-    const many = Array.from({ length: 30 }, (_, i) =>
-      aPerson({ name: `Person ${String(i)} Example` }),
-    );
-    expect(searchHosts("example", "PEOPLE", many, [])).toHaveLength(20);
-  });
+test("says what the kiosk shows under someone found", () => {
+  const person = {
+    kind: "PERSON" as const,
+    personId: 1,
+    name: "Sam Example",
+    title: "Fitter",
+    departmentName: "Workshop",
+    basedAt: null,
+  };
+  expect(pickDetail(person)).toBe("Fitter · Workshop");
+  expect(pickDetail({ ...person, title: null })).toBe("Workshop");
+  expect(
+    pickDetail({ kind: "DEPARTMENT", departmentId: 1, name: "Workshop" }),
+  ).toBe("Department");
 });
 
 test("names a visitor as the kiosk shows them", () => {
@@ -179,7 +143,7 @@ test("a visit goes to who was picked, or the button's own people", () => {
       10: { kind: "typed", value: "Pat Example" },
       11: {
         kind: "host",
-        pick: { kind: "DEPARTMENT", id: 1, name: "Sample Testing" },
+        pick: { kind: "DEPARTMENT", departmentId: 1, name: "Sample Testing" },
       },
     }),
   ).toEqual({ shortName: "Pat E.", hostName: "Sample Testing" });
