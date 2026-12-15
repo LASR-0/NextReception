@@ -366,7 +366,7 @@ The visit is real: it's in the site's visits for the day and kept like any other
 
    The answer says goodbye by short name, with `"alreadySignedOut":false`; again, it says `true` and changes nothing. The Visits page shows them signed out within a few seconds, and `/api/visits/<visitId>` shows `SIGNED_OUT`, by `KIOSK`, and the device's name.
 
-   To try the dashboard's own buttons too, sign a second visitor in (step 5), and on the Visits page, signed in as the host, open them: **Claim this visitor**, a time under **Leaving at**, then **Sign out**. Each shows on any other open Visits page within a few seconds. An admin who isn't in HRT can't claim (only people in HRT can), but can sign out.
+   To try the dashboard's own buttons too, sign a second visitor in (step 5), and on the Visits page, signed in as the host, open them: **Claim this visitor**, a time under **Leaving at**, then **Sign out**. Each shows on any other open Visits page within a few seconds. An admin who isn't in HRT isn't offered **Claim this visitor** (only people in HRT can claim), but can set **Leaving at** and sign out.
 
 9. **Check the log, and tidy up.** On the server, from the checkout folder:
 

@@ -386,6 +386,32 @@ test("shows the API's refusal of an action", async () => {
   ).toBeDefined();
 });
 
+test("doesn't offer Claim to an admin who isn't in HRT, who can still sign out", async () => {
+  signedInAs(
+    {
+      ...staff,
+      email: "it.example@example.org",
+      name: "IT Example",
+      isAdmin: true,
+      personId: null,
+      siteId: null,
+    },
+    {},
+  );
+  renderAt("/visits/5?site=1");
+
+  const shown = await panel();
+  expect(within(shown).getByRole("button", { name: "Sign out" })).toBeDefined();
+  expect(
+    within(shown).getByRole("button", {
+      name: (name) => name.startsWith("Leaving at"),
+    }),
+  ).toBeDefined();
+  expect(
+    within(shown).queryByRole("button", { name: "Claim this visitor" }),
+  ).toBeNull();
+});
+
 test("offers nothing to do to someone who may only see the visit", async () => {
   signedInAs(staff, { "/api/visits/5": ok({ ...visit, canAct: false }) });
   renderAt("/visits/5?site=1");

@@ -129,6 +129,9 @@ export function VisitPanel() {
           key={visit.id}
           visit={visit}
           timeZone={timeZone}
+          // Only people in HRT can claim (the API refuses anyone else), so
+          // an admin who isn't in HRT isn't offered it.
+          canClaim={me.personId !== null}
           onUpdated={(updated) => {
             setLoaded({ id, result: { state: "ok", data: updated } });
             visitChanged();
@@ -143,10 +146,12 @@ export function VisitPanel() {
 function Details({
   visit,
   timeZone,
+  canClaim,
   onUpdated,
 }: {
   visit: VisitDetail;
   timeZone: string;
+  canClaim: boolean;
   onUpdated: (visit: VisitDetail) => void;
 }) {
   // What the last action said: done but changing nothing, refused, or the
@@ -203,6 +208,7 @@ function Details({
         <Actions
           visit={visit}
           timeZone={timeZone}
+          canClaim={canClaim}
           refusal={problem?.state === "refused" ? problem : null}
           onClaim={async () => {
             after(await claimVisit(visit.id), (claim) => {
@@ -301,6 +307,7 @@ function Details({
 function Actions({
   visit,
   timeZone,
+  canClaim,
   refusal,
   onClaim,
   onWindow,
@@ -308,6 +315,7 @@ function Actions({
 }: {
   visit: VisitDetail;
   timeZone: string;
+  canClaim: boolean;
   refusal: Refusal | null;
   onClaim: () => Promise<void>;
   onWindow: (until: string) => Promise<void>;
@@ -337,7 +345,7 @@ function Actions({
 
   return (
     <section className={styles.actions} aria-label="What you can do">
-      {visit.claimedByName === null && (
+      {canClaim && visit.claimedByName === null && (
         <div>
           <Button
             variant="primary"
