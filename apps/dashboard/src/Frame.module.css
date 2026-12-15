@@ -2,7 +2,8 @@
    background, as GitHub's, over the page in the muted one, a step lighter
    in dark and a soft grey in light. The page's side margins are about half
    what Primer's xlarge container left: 16px, and a quarter of the width
-   past 1280px. */
+   past 1280px. The bar's items sit out near the window's edges, not in
+   line with the page. */
 .frame {
   --frame-margin: calc(var(--base-size-16) + max(0px, (100vw - 80rem) / 4));
 
@@ -15,13 +16,21 @@
 }
 
 .bar {
-  padding: var(--base-size-16) var(--frame-margin);
+  padding: var(--base-size-16);
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
   background-color: var(--bgColor-default);
 }
 
 .layout {
   padding: var(--base-size-24) var(--frame-margin);
+}
+
+/* The menu's entries a little apart, so the one under the pointer doesn't
+   touch the current one. */
+.menu :global(ul) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-4);
 }
 
 /* The bar: the organisation's logo (or name) and the product name, then

@@ -269,10 +269,10 @@ test("names are shown as text, never as markup", async () => {
   expect(header().querySelector("b, i")).toBeNull();
 });
 
-// The site picker
+// The site picker: admins choose (Luke, 15 Dec)
 
-test("the site picker starts at the person's own site", async () => {
-  signedInAs(staff);
+test("the site picker starts at the admin's own site", async () => {
+  signedInAs(admin);
   renderAt("/you");
 
   const user = userEvent.setup();
@@ -286,7 +286,7 @@ test("the site picker starts at the person's own site", async () => {
 });
 
 test("a site chosen is remembered in this browser", async () => {
-  signedInAs(staff);
+  signedInAs(admin);
   const first = renderAt("/you");
   const user = userEvent.setup();
 
@@ -304,7 +304,7 @@ test("a site chosen is remembered in this browser", async () => {
 });
 
 test("with no site of their own, the picker starts at the first site", async () => {
-  signedInAs({ ...staff, siteId: null });
+  signedInAs({ ...admin, siteId: null });
   renderAt("/you");
 
   await waitFor(() => {
@@ -313,7 +313,7 @@ test("with no site of their own, the picker starts at the first site", async () 
 });
 
 test("with one site, the header names it and offers no choice", async () => {
-  signedInAs({ ...staff, sites: [north], siteId: null });
+  signedInAs({ ...admin, sites: [north], siteId: null });
   renderAt("/you");
 
   expect(await within(header()).findByText("Example North")).toBeDefined();
@@ -321,9 +321,107 @@ test("with one site, the header names it and offers no choice", async () => {
 });
 
 test("with no sites yet, there's no site picker", async () => {
-  signedInAs({ ...staff, sites: [], siteId: null });
+  signedInAs({ ...admin, sites: [], siteId: null });
   renderAt("/you");
 
   expect(await screen.findByRole("heading", { name: "You" })).toBeDefined();
   expect(hasSitePicker()).toBe(false);
+});
+
+test("anyone else sees their own site named, with no choice, whatever was chosen before", async () => {
+  window.localStorage.setItem("nextreception.site", String(north.id));
+  signedInAs(staff);
+  renderAt("/you");
+
+  expect(await within(header()).findByText("Example South")).toBeDefined();
+  expect(hasSitePicker()).toBe(false);
+});
+
+test("anyone else with no site of their own sees the first site named", async () => {
+  signedInAs({ ...staff, siteId: null });
+  renderAt("/you");
+
+  expect(await within(header()).findByText("Example North")).toBeDefined();
+  expect(hasSitePicker()).toBe(false);
+});
+
+test("anyone else following a link to another site's page sees that site named", async () => {
+  signedInAs(staff, { "/api/visits": ok({ visits: [] }) });
+  renderAt(`/visits?site=${String(north.id)}`);
+
+  expect(await within(header()).findByText("Example North")).toBeDefined();
+  expect(hasSitePicker()).toBe(false);
+});
+
+// Light or dark
+
+const colourMode = () =>
+  document.documentElement.getAttribute("data-color-mode");
+
+// Clicked with fireEvent: Primer's tooltip on the toggle, which opens as
+// user-event moves to and focuses it, never settles in happy-dom once the
+// button's label changes. It works in a browser.
+test("the page follows the system until the toggle picks the other mode, which is remembered", async () => {
+  signedInAs(staff);
+  const first = renderAt("/you");
+
+  const toDark = await within(header()).findByRole("button", {
+    name: "Switch to dark mode",
+  });
+  expect(colourMode()).toBe("auto");
+  fireEvent.click(toDark);
+  expect(colourMode()).toBe("dark");
+  fireEvent.click(
+    within(header()).getByRole("button", { name: "Switch to light mode" }),
+  );
+  expect(colourMode()).toBe("light");
+  fireEvent.click(
+    within(header()).getByRole("button", { name: "Switch to dark mode" }),
+  );
+  first.unmount();
+
+  renderAt("/you");
+  expect(
+    await within(header()).findByRole("button", {
+      name: "Switch to light mode",
+    }),
+  ).toBeDefined();
+});
+
+test("the toggle shows even when nobody is signed in", async () => {
+  fakeApi({});
+  renderAt("/you");
+
+  expect(
+    await within(header()).findByRole("button", {
+      name: "Switch to dark mode",
+    }),
+  ).toBeDefined();
+});
+
+// Sign out
+
+test("Sign out goes to the sign-out address the deployment gives", async () => {
+  signedInAs(staff, {
+    "/api/organisation": ok({
+      ...organisation,
+      signOutUrl: "https://auth.example.org/logout",
+    }),
+  });
+  renderAt("/you");
+
+  const signOut = await within(header()).findByRole("link", {
+    name: "Sign out",
+  });
+  expect(signOut.getAttribute("href")).toBe("https://auth.example.org/logout");
+});
+
+test("with no sign-out address, there's no Sign out", async () => {
+  signedInAs(staff);
+  renderAt("/you");
+
+  expect(
+    await within(header()).findByRole("link", { name: "Sam Example" }),
+  ).toBeDefined();
+  expect(within(header()).queryByRole("link", { name: "Sign out" })).toBeNull();
 });

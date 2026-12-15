@@ -36,6 +36,8 @@ const staff: Me = {
   siteId: north.id,
   sites: [north, south],
 };
+// Only admins pick a site (Luke, 15 Dec).
+const admin: Me = { ...staff, isAdmin: true };
 
 // 10 am on Monday 14 December 2026 in Brisbane. Only Date is faked, so
 // the page's own timers and the user's typing run as usual.
@@ -335,7 +337,7 @@ test("opens another day, in the address, and counts it as that day", async () =>
 });
 
 test("opens the site and day its address names", async () => {
-  signedInAs(staff, {
+  signedInAs(admin, {
     "/api/visits?siteId=2&date=2026-12-10": ok(
       listOf([aVisit({ siteId: 2 })], "2026-12-10", south),
     ),
@@ -354,7 +356,7 @@ test("opens the site and day its address names", async () => {
 });
 
 test("picking another site lists its visits, and the address follows", async () => {
-  const asked = signedInAs(staff, {
+  const asked = signedInAs(admin, {
     ...today(),
     "/api/visits?siteId=2&date=2026-12-14": ok(
       listOf(

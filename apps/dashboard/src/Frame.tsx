@@ -4,9 +4,12 @@ import type {
   RoutingWarnings,
   SiteChoice,
 } from "@nextreception/contract";
+import { MoonIcon, SignOutIcon, SunIcon } from "@primer/octicons-react";
 import {
   Heading,
+  IconButton,
   Link,
+  LinkButton,
   NavList,
   PageLayout,
   Spinner,
@@ -26,6 +29,12 @@ import {
   fetchOrganisation,
   fetchRoutingWarnings,
 } from "./api.js";
+import {
+  onSystemModeChange,
+  pickMode,
+  pickedMode,
+  shownMode,
+} from "./colour-mode.js";
 import type { FrameContext } from "./frame-context.js";
 import styles from "./Frame.module.css";
 import { MenuSelect } from "./MenuSelect.js";
@@ -39,8 +48,8 @@ import { ProblemWith } from "./states.js";
 import { WarningsBanner } from "./WarningsBanner.js";
 
 // The dashboard's frame (brief 5, A): the header (the organisation's logo
-// or name, the site picker, and who is signed in, a link to the You page,
-// D109), the menu of the pages they can use (D112), and the page for the
+// or name, the site picker, the light and dark toggle, who is signed in,
+// a link to the You page (D109), and Sign out), the menu of the pages they can use (D112), and the page for the
 // address (routes.tsx) in the middle. Who is signed in is fetched once
 // here; until that's known, or when they're signed out or the API can't be
 // reached, the middle says so instead of showing a page.
@@ -137,14 +146,20 @@ export function Frame() {
     setWarningsVersion((v) => v + 1);
   }, []);
   // A page whose address names its site (?site=3, so a link to it opens
-  // the same site) shows that one; any other, the picker's.
+  // the same site) shows that one; any other, the picker's. Only admins
+  // pick (Luke, 15 Dec): anyone else's pages show their own site, unless a
+  // link names another.
   const addressed =
     signedIn === null ? null : addressedSite(signedIn.sites, search);
   const site =
     signedIn === null
       ? null
       : (addressed ??
-        startingSite(signedIn.sites, chosenSite, signedIn.siteId));
+        startingSite(
+          signedIn.sites,
+          isAdmin ? chosenSite : null,
+          signedIn.siteId,
+        ));
   // A site opened from a link becomes the picker's choice.
   const addressedId = addressed?.id ?? null;
   useEffect(() => {
@@ -164,6 +179,7 @@ export function Frame() {
       });
     }
   };
+  const signOutUrl = organisation?.signOutUrl ?? null;
   const menu =
     signedIn === null
       ? []
@@ -175,14 +191,16 @@ export function Frame() {
         <div className={styles.header}>
           <Masthead organisation={organisation} />
           {signedIn !== null && (
-            <>
-              <SitePicker
-                sites={signedIn.sites}
-                site={site}
-                onChoose={chooseSite}
-              />
-              <Person me={signedIn} />
-            </>
+            <SitePicker
+              sites={isAdmin ? signedIn.sites : []}
+              site={site}
+              onChoose={chooseSite}
+            />
+          )}
+          <ColourModeToggle />
+          {signedIn !== null && <Person me={signedIn} />}
+          {signedIn !== null && signOutUrl !== null && (
+            <SignOut href={signOutUrl} />
           )}
         </div>
       </header>
@@ -193,7 +211,7 @@ export function Frame() {
       >
         {menu.length > 0 && (
           <PageLayout.Pane position="start" aria-label="Menu">
-            <NavList aria-label="Menu">
+            <NavList aria-label="Menu" className={styles.menu}>
               {menu.map((item) => (
                 <MenuItem key={item.to} to={item.to} label={item.label} />
               ))}
@@ -269,7 +287,8 @@ function Masthead({ organisation }: { organisation: Organisation | null }) {
   );
 }
 
-// The site the pages show. A choice only when there's more than one.
+// The site the pages show: a choice among the sites given, when there's
+// more than one, else just its name.
 function SitePicker({
   sites,
   site,
@@ -280,7 +299,7 @@ function SitePicker({
   onChoose: (id: number) => void;
 }) {
   if (site === null) return null;
-  if (sites.length === 1) {
+  if (sites.length <= 1) {
     return <Text className={styles.site}>{site.displayName}</Text>;
   }
   return (
@@ -299,6 +318,32 @@ function SitePicker({
   );
 }
 
+// Light or dark: the other one from what shows, starting from the system's
+// (colour-mode.ts). Until one is picked, it follows the system as that
+// changes.
+function ColourModeToggle() {
+  const [mode, setMode] = useState(shownMode);
+  useEffect(
+    () =>
+      onSystemModeChange(() => {
+        if (pickedMode() === null) setMode(shownMode());
+      }),
+    [],
+  );
+  const other = mode === "dark" ? "light" : "dark";
+  return (
+    <IconButton
+      icon={other === "dark" ? MoonIcon : SunIcon}
+      aria-label={`Switch to ${other} mode`}
+      variant="invisible"
+      onClick={() => {
+        pickMode(other);
+        setMode(other);
+      }}
+    />
+  );
+}
+
 // Who is signed in: a link to the You page.
 function Person({ me }: { me: Me }) {
   const current = useMatch("/you") !== null;
@@ -311,6 +356,22 @@ function Person({ me }: { me: Me }) {
     >
       {me.name ?? me.email}
     </Link>
+  );
+}
+
+// Sign out: the forward-auth service's sign-out address (SIGN_OUT_URL).
+// Signing in and out happen there; the dashboard only links to it, and
+// shows no button when the deployment doesn't say where it is.
+function SignOut({ href }: { href: string }) {
+  return (
+    <LinkButton
+      href={href}
+      variant="invisible"
+      size="small"
+      leadingVisual={SignOutIcon}
+    >
+      Sign out
+    </LinkButton>
   );
 }
 

@@ -4,10 +4,11 @@ import { fakeEventSource } from "./event-source.js";
 
 // Each component test starts from an empty page, the real fetch, a fake
 // EventSource (happy-dom has none, and a test sends its own messages) and
-// nothing stored: what one test rendered, stubbed or remembered never
-// reaches the next.
+// nothing stored, in the system's colour mode: what one test rendered,
+// stubbed, remembered or picked never reaches the next.
 beforeEach(() => {
   fakeEventSource();
+  document.documentElement.setAttribute("data-color-mode", "auto");
 });
 
 // SelectPanel announces through Primer's <live-region> element. Under
