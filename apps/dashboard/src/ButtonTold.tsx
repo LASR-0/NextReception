@@ -365,7 +365,11 @@ function PickPanel({
       onFilterChange={search}
       loading={!searched}
       message={message}
-      width="medium"
+      // Wide enough for a department or job title and its note on one
+      // line, and a fixed height, scrolled, however long the list (Luke,
+      // 15 Dec).
+      width="xlarge"
+      height="medium"
     />
   );
 }

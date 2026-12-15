@@ -382,7 +382,10 @@ export function BackupSection({
           onFilterChange={find}
           loading={filter.trim() !== "" && !searched}
           message={message}
-          width="medium"
+          // Wide enough for a name and job title on one line, and a fixed
+          // height, scrolled, however many are found.
+          width="xlarge"
+          height="medium"
         />
         {backupName !== null && (
           <Button

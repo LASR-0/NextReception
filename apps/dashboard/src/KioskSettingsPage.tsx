@@ -376,6 +376,10 @@ function TimeZonePicker({
         }}
         filterValue={filter}
         onFilterChange={setFilter}
+        // A fixed height, scrolled: there are hundreds of zones. Medium
+        // width keeps the longest names on one line.
+        width="medium"
+        height="medium"
         message={
           items.length === 0
             ? {

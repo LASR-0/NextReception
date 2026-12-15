@@ -1,5 +1,5 @@
-/* A bordered section: the header strip in the muted background, as
-   GitHub's settings boxes, over its contents in the default one. */
+/* A bordered section: the header strip in a light grey, as GitHub's
+   settings boxes, over its contents in the default background. */
 .panel {
   min-width: 0;
   border: var(--borderWidth-thin) solid var(--borderColor-default);
@@ -16,7 +16,36 @@
   padding: var(--base-size-12) var(--base-size-16);
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium) var(--borderRadius-medium) 0 0;
-  background: var(--bgColor-muted);
+  background: var(--panel-header-bgColor);
+}
+
+/* The strip's grey (Luke, 15 Dec): a lighter one than the page's. In light,
+   between the page's grey and the box's white; in dark, a step up from the
+   page's. Primer sets no color-scheme to go by, so by its own attributes. */
+.panel {
+  --panel-header-bgColor: color-mix(
+    in srgb,
+    var(--bgColor-muted) 45%,
+    var(--bgColor-default)
+  );
+}
+
+:global([data-color-mode="dark"]) .panel {
+  --panel-header-bgColor: color-mix(
+    in srgb,
+    var(--bgColor-muted) 88%,
+    var(--fgColor-muted)
+  );
+}
+
+@media (prefers-color-scheme: dark) {
+  :global([data-color-mode="auto"]) .panel {
+    --panel-header-bgColor: color-mix(
+      in srgb,
+      var(--bgColor-muted) 88%,
+      var(--fgColor-muted)
+    );
+  }
 }
 
 .titles {
