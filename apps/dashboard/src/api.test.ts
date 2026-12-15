@@ -94,10 +94,11 @@ describe("fetchMe", () => {
 });
 
 describe("fetchOrganisation", () => {
-  test("returns the name and logo URL", async () => {
+  test("returns the name, logo URL and where Sign out goes", async () => {
     const organisation = {
       name: "Example Org",
       logoUrl: "/api/organisation/logo?v=abc123",
+      signOutUrl: "https://auth.example.org/logout",
     };
     const fetchMock = serverAnswers(json(organisation));
     expect(await fetchOrganisation()).toEqual({
@@ -175,7 +176,7 @@ describe("startHrtSync", () => {
 });
 
 describe("send", () => {
-  const organisation = { name: "Example Org", logoUrl: null };
+  const organisation = { name: "Example Org", logoUrl: null, signOutUrl: null };
 
   test("sends JSON without following redirects, and checks the answer", async () => {
     const fetchMock = serverAnswers(json(organisation));

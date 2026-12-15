@@ -88,6 +88,7 @@ const config: Config = {
   organisationName: "Example Org",
   organisationLogoFile: null,
   organisationThemeFile: null,
+  signOutUrl: null,
   dashboardDir: null,
   filesDir: mkdtempSync(join(tmpdir(), "nextreception-whole-visit-")),
   hrtUrl: "unused",

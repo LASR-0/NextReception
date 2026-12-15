@@ -88,7 +88,11 @@ const refusal = (
 function signedInAs(me: Me, answers: Record<string, FakeAnswer> = {}) {
   return fakeApi({
     "/api/me": ok(me),
-    "/api/organisation": ok({ name: "Example Health", logoUrl: null }),
+    "/api/organisation": ok({
+      name: "Example Health",
+      logoUrl: null,
+      signOutUrl: null,
+    }),
     "/api/sites/1": ok(site),
     "/api/sites/1/buttons": ok({ buttons: [meetings, signOut] }),
     "/api/buttons/1": ok(meetings),
@@ -394,7 +398,11 @@ test("deletes a button once confirmed, or says why it can't", async () => {
   const user = userEvent.setup();
   const answers: Record<string, FakeAnswer> = {
     "/api/me": ok(admin),
-    "/api/organisation": ok({ name: "Example Health", logoUrl: null }),
+    "/api/organisation": ok({
+      name: "Example Health",
+      logoUrl: null,
+      signOutUrl: null,
+    }),
     "/api/sites/1": ok(site),
     "/api/sites/1/buttons": ok({ buttons: [meetings, signOut] }),
     "/api/buttons/1": ok(meetings),

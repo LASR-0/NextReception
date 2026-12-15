@@ -88,7 +88,11 @@ const refusal = (
 function signedInAs(me: Me, answers: Record<string, FakeAnswer> = {}) {
   return fakeApi({
     "/api/me": ok(me),
-    "/api/organisation": ok({ name: "Example Health", logoUrl: null }),
+    "/api/organisation": ok({
+      name: "Example Health",
+      logoUrl: null,
+      signOutUrl: null,
+    }),
     "/api/hrt-sync": ok(synced),
     "/api/devices": ok(listed),
     ...answers,
@@ -228,7 +232,11 @@ test("the code gives way to Paired once the iPad pairs with it", async () => {
   // Changed below, as the API's answers change when the iPad pairs.
   const answers: Record<string, FakeAnswer> = {
     "/api/me": ok(admin),
-    "/api/organisation": ok({ name: "Example Health", logoUrl: null }),
+    "/api/organisation": ok({
+      name: "Example Health",
+      logoUrl: null,
+      signOutUrl: null,
+    }),
     "/api/devices": ok(listed),
     "POST /api/devices": { status: 201, body: codeFor(kiosk, "482913") },
   };

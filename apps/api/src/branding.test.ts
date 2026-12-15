@@ -128,6 +128,7 @@ describe("loadBranding", () => {
     organisationName: "Example Org",
     organisationLogoFile: null,
     organisationThemeFile: null,
+    signOutUrl: null,
   } as Config;
 
   test("has no logo when none is set", () => {
@@ -139,6 +140,7 @@ describe("loadBranding", () => {
       ...config,
       organisationLogoFile: fileWith("set.webp", WEBP),
       organisationThemeFile: null,
+      signOutUrl: null,
     });
     expect(branding.logo?.contentType).toBe("image/webp");
   });

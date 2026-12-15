@@ -69,7 +69,14 @@ describe("Me", () => {
 describe("Organisation", () => {
   test("accepts a name with a logo on this server, or none", () => {
     for (const logoUrl of ["/api/organisation/logo?v=abc", null]) {
-      const organisation = { name: "Example Org", logoUrl };
+      const organisation = { name: "Example Org", logoUrl, signOutUrl: null };
+      expect(Organisation.parse(organisation)).toEqual(organisation);
+    }
+  });
+
+  test("accepts where Sign out goes, or none", () => {
+    for (const signOutUrl of ["https://auth.example.org/logout", "/logout"]) {
+      const organisation = { name: "Example Org", logoUrl: null, signOutUrl };
       expect(Organisation.parse(organisation)).toEqual(organisation);
     }
   });
@@ -78,14 +85,16 @@ describe("Organisation", () => {
     const organisation = {
       name: "Example Org",
       logoUrl: "https://elsewhere.example/logo.png",
+      signOutUrl: null,
     };
     expect(Organisation.safeParse(organisation).success).toBe(false);
   });
 
   test("rejects an empty name", () => {
-    expect(Organisation.safeParse({ name: "", logoUrl: null }).success).toBe(
-      false,
-    );
+    expect(
+      Organisation.safeParse({ name: "", logoUrl: null, signOutUrl: null })
+        .success,
+    ).toBe(false);
   });
 });
 

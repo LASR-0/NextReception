@@ -47,6 +47,7 @@ describe("loadConfig", () => {
       organisationName: "Example Org",
       organisationLogoFile: null,
       organisationThemeFile: null,
+      signOutUrl: null,
       dashboardDir: null,
       filesDir: "/files",
       hrtUrl: "http://127.0.0.1:5844",
@@ -73,6 +74,7 @@ describe("loadConfig", () => {
         ORGANISATION_NAME: "  Example Health  ",
         ORGANISATION_LOGO_FILE: "/branding/logo.svg",
         ORGANISATION_THEME_FILE: "/branding/theme.json",
+        SIGN_OUT_URL: "https://auth.example.org/logout?rd=reception",
         DASHBOARD_DIR: "/app/dashboard",
         HRT_URL: "https://hrt.example.org/",
         HRT_API_KEY: "another_key_fedcba9876543210fedcba9876543210",
@@ -103,6 +105,7 @@ describe("loadConfig", () => {
       organisationName: "Example Health",
       organisationLogoFile: "/branding/logo.svg",
       organisationThemeFile: "/branding/theme.json",
+      signOutUrl: "https://auth.example.org/logout?rd=reception",
       dashboardDir: "/app/dashboard",
       filesDir: "/srv/reception/files",
       hrtUrl: "https://hrt.example.org",
@@ -150,6 +153,7 @@ describe("loadConfig", () => {
         AUTH_NAME_HEADER: "",
         ORGANISATION_LOGO_FILE: "",
         ORGANISATION_THEME_FILE: "",
+        SIGN_OUT_URL: "",
       }),
     ).toMatchObject({
       port: 3000,
@@ -157,7 +161,14 @@ describe("loadConfig", () => {
       authNameHeader: null,
       organisationLogoFile: null,
       organisationThemeFile: null,
+      signOutUrl: null,
     });
+  });
+
+  test("takes a sign-out path on this server", () => {
+    expect(
+      loadConfig({ ...REQUIRED, SIGN_OUT_URL: "/oauth2/sign_out" }).signOutUrl,
+    ).toBe("/oauth2/sign_out");
   });
 
   test("ignores variables it doesn't know", () => {
@@ -301,6 +312,31 @@ describe("loadConfig", () => {
       "ORGANISATION_THEME_FILE",
       "theme.json",
       "ORGANISATION_THEME_FILE must be an absolute path",
+    ],
+    [
+      "SIGN_OUT_URL",
+      "logout",
+      "SIGN_OUT_URL must be a path like /logout or a URL like https://auth.example.org/logout",
+    ],
+    [
+      "SIGN_OUT_URL",
+      "//auth.example.org/logout",
+      "SIGN_OUT_URL must be a path like /logout or a URL like https://auth.example.org/logout",
+    ],
+    [
+      "SIGN_OUT_URL",
+      "http://auth.example.org/logout",
+      "SIGN_OUT_URL must be a path like /logout or a URL like https://auth.example.org/logout",
+    ],
+    [
+      "SIGN_OUT_URL",
+      "javascript:alert(1)",
+      "SIGN_OUT_URL must be a path like /logout or a URL like https://auth.example.org/logout",
+    ],
+    [
+      "SIGN_OUT_URL",
+      "https://user:pw@auth.example.org/",
+      "SIGN_OUT_URL must be a path like /logout or a URL like https://auth.example.org/logout",
     ],
   ])("rejects %s=%s, naming the setting", (name, value, message) => {
     expect(problemsFor({ ...REQUIRED, [name]: value })).toEqual([message]);

@@ -61,7 +61,11 @@ const listOf = (visits = [first]): VisitList => ({
 function signedIn(more: Record<string, FakeAnswer> = {}) {
   const answers: Record<string, FakeAnswer> = {
     "/api/me": ok(staff),
-    "/api/organisation": ok({ name: "Example Health", logoUrl: null }),
+    "/api/organisation": ok({
+      name: "Example Health",
+      logoUrl: null,
+      signOutUrl: null,
+    }),
     [LIST]: ok(listOf()),
     ...more,
   };

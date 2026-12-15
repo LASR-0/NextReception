@@ -97,7 +97,11 @@ const listOf = (visits: VisitDetail[]): VisitList => ({
 function signedInAs(me: Me, answers: Record<string, FakeAnswer>) {
   return fakeApi({
     "/api/me": ok(me),
-    "/api/organisation": ok({ name: "Example Health", logoUrl: null }),
+    "/api/organisation": ok({
+      name: "Example Health",
+      logoUrl: null,
+      signOutUrl: null,
+    }),
     "/api/visits?siteId=1&date=2026-12-14": ok(listOf([visit])),
     "/api/visits/5": ok(visit),
     ...answers,

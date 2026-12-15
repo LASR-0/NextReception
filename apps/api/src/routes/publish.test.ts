@@ -40,6 +40,7 @@ const config: Config = {
   organisationName: "Example Org",
   organisationLogoFile: null,
   organisationThemeFile: null,
+  signOutUrl: null,
   dashboardDir: null,
   filesDir: "/unused-files",
   hrtUrl: "unused",

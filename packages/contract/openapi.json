@@ -697,11 +697,19 @@
               "null"
             ],
             "description": "Where to fetch the logo, on this server; null when none is set"
+          },
+          "signOutUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where Sign out goes, the forward-auth service's sign-out address: a path on this server or an https URL; null when none is set, so there's no button"
           }
         },
         "required": [
           "name",
-          "logoUrl"
+          "logoUrl",
+          "signOutUrl"
         ]
       },
       "VisitEvent": {

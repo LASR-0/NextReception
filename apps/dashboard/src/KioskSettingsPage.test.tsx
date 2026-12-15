@@ -36,7 +36,11 @@ const site = aSite({ receptionPhone: "07 5550 1234" });
 function signedInAs(me: Me, answers: Record<string, FakeAnswer> = {}) {
   return fakeApi({
     "/api/me": ok(me),
-    "/api/organisation": ok({ name: "Example Health", logoUrl: null }),
+    "/api/organisation": ok({
+      name: "Example Health",
+      logoUrl: null,
+      signOutUrl: null,
+    }),
     "/api/sites/1": ok(site),
     "/api/sites/1/kiosk-config": ok(previewOf(site)),
     ...answers,
@@ -243,7 +247,11 @@ test("a time zone is found by typing, and saves when picked", async () => {
 test("a new name reaches the header's site", async () => {
   const answers: Record<string, FakeAnswer> = {
     "/api/me": ok(admin),
-    "/api/organisation": ok({ name: "Example Health", logoUrl: null }),
+    "/api/organisation": ok({
+      name: "Example Health",
+      logoUrl: null,
+      signOutUrl: null,
+    }),
     "/api/sites/1": ok(site),
     "PATCH /api/sites/1": ok(
       aSite({

@@ -52,6 +52,7 @@ const config: Config = {
   organisationName: "Example Org",
   organisationLogoFile: null,
   organisationThemeFile: null,
+  signOutUrl: null,
   dashboardDir: null,
   // A folder of its own, made before the tests.
   filesDir: mkdtempSync(join(tmpdir(), "nextreception-sign-in-")),

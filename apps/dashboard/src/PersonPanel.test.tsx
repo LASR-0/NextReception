@@ -99,7 +99,11 @@ const refusal = (
 function signedInAs(me: Me, answers: Record<string, FakeAnswer> = {}) {
   return fakeApi({
     "/api/me": ok(me),
-    "/api/organisation": ok({ name: "Example Health", logoUrl: null }),
+    "/api/organisation": ok({
+      name: "Example Health",
+      logoUrl: null,
+      signOutUrl: null,
+    }),
     "/api/hrt-sync": ok(synced),
     "/api/sites/1/people": ok(listed),
     "/api/people/1/chain": ok(samsChain),

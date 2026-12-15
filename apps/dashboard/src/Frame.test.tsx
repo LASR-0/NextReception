@@ -16,7 +16,11 @@ import {
 // the header (organisation, site picker, who is signed in) and what shows
 // before a page can. Invented organisation, people and sites.
 
-const organisation = { name: "Example Health", logoUrl: null };
+const organisation = {
+  name: "Example Health",
+  logoUrl: null,
+  signOutUrl: null,
+};
 const north = {
   id: 1,
   displayName: "Example North",
@@ -246,7 +250,11 @@ test("names are shown as text, never as markup", async () => {
   signedInAs(
     { ...staff, name: "<i>Sam</i> Example" },
     {
-      "/api/organisation": ok({ name: "<b>Example</b> Health", logoUrl: null }),
+      "/api/organisation": ok({
+        name: "<b>Example</b> Health",
+        logoUrl: null,
+        signOutUrl: null,
+      }),
     },
   );
   renderAt("/you");

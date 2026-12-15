@@ -104,7 +104,11 @@ const listOf = (
 function signedInAs(me: Me, answers: Record<string, FakeAnswer>) {
   return fakeApi({
     "/api/me": ok(me),
-    "/api/organisation": ok({ name: "Example Health", logoUrl: null }),
+    "/api/organisation": ok({
+      name: "Example Health",
+      logoUrl: null,
+      signOutUrl: null,
+    }),
     ...answers,
   });
 }

@@ -191,6 +191,7 @@ const server = createApp(config, {
   api: apiRoutes({
     branding,
     theme,
+    signOutUrl: config.signOutUrl,
     db,
     filesDir: config.filesDir,
     hrtSync,

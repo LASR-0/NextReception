@@ -158,7 +158,11 @@ const signOut = aButton({
 function signedInAs(me: Me, answers: Record<string, FakeAnswer> = {}) {
   return fakeApi({
     "/api/me": ok(me),
-    "/api/organisation": ok({ name: "Example Health", logoUrl: null }),
+    "/api/organisation": ok({
+      name: "Example Health",
+      logoUrl: null,
+      signOutUrl: null,
+    }),
     "/api/sites/1": ok(site),
     "/api/sites/1/buttons": ok({ buttons: [help, deliveries, signOut] }),
     "/api/buttons/3": ok(help),

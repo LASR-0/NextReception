@@ -25,6 +25,9 @@ export interface RouteDependencies {
   branding: Branding;
   // The organisation's theme for the dashboard; none by default.
   theme?: Theme | null;
+  // Where the dashboard's Sign out button goes (SIGN_OUT_URL); none by
+  // default.
+  signOutUrl?: string | null;
   db: Database;
   // Where visitors' photos are kept (FILES_DIR).
   filesDir: string;
@@ -43,6 +46,7 @@ export interface RouteDependencies {
 export function apiRoutes({
   branding,
   theme = null,
+  signOutUrl = null,
   db,
   filesDir,
   hrtSync,
@@ -57,7 +61,7 @@ export function apiRoutes({
   router.use(awayRoutes(db, now));
   router.use(backupRoutes(db));
   router.use(personEmailRoutes(db));
-  router.use(organisationRoutes(branding, theme));
+  router.use(organisationRoutes(branding, theme, signOutUrl));
   router.use(hrtSyncRoutes(hrtSync));
   router.use(siteRoutes(db));
   router.use(buttonRoutes(db));

@@ -143,6 +143,38 @@ const serviceUrl = (name: string) =>
     return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
   });
 
+// Where the dashboard's Sign out button goes: the forward-auth service's
+// sign-out address, on this server (a path) or its own (https; plain http
+// only for local development). No credentials.
+const signOutUrl = (name: string) =>
+  z.string().transform((value, ctx) => {
+    const problem = `${name} must be a path like /logout or a URL like https://auth.example.org/logout`;
+    if (value.startsWith("/") && !value.startsWith("//")) {
+      if (/[\s\\]/.test(value)) {
+        ctx.addIssue({ code: "custom", message: problem });
+        return z.NEVER;
+      }
+      return value;
+    }
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      ctx.addIssue({ code: "custom", message: problem });
+      return z.NEVER;
+    }
+    const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+    const ok =
+      (url.protocol === "https:" || (url.protocol === "http:" && local)) &&
+      url.username === "" &&
+      url.password === "";
+    if (!ok) {
+      ctx.addIssue({ code: "custom", message: problem });
+      return z.NEVER;
+    }
+    return url.href;
+  });
+
 // A mail server's host name or IPv4 address: letters, digits, dots and
 // hyphens.
 const HOST = /^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/;
@@ -265,6 +297,14 @@ const Environment = z.object({
     absolutePath("ORGANISATION_THEME_FILE").optional(),
   ),
 
+  // Optional: where the dashboard's Sign out button goes, the forward-auth
+  // service's sign-out address. Without it, there's no button: signing
+  // out is done there.
+  SIGN_OUT_URL: z.preprocess(
+    unsetIfEmpty,
+    signOutUrl("SIGN_OUT_URL").optional(),
+  ),
+
   // Optional: the built dashboard's folder, which the API then serves (the
   // image sets it). Unset in development, where Vite serves the dashboard.
   DASHBOARD_DIR: z.preprocess(
@@ -367,6 +407,8 @@ export interface Config {
   organisationName: string;
   organisationLogoFile: string | null;
   organisationThemeFile: string | null;
+  // Null when SIGN_OUT_URL is unset.
+  signOutUrl: string | null;
   dashboardDir: string | null;
   filesDir: string;
   hrtUrl: string;
@@ -436,6 +478,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     organisationName: data.ORGANISATION_NAME,
     organisationLogoFile: data.ORGANISATION_LOGO_FILE ?? null,
     organisationThemeFile: data.ORGANISATION_THEME_FILE ?? null,
+    signOutUrl: data.SIGN_OUT_URL ?? null,
     dashboardDir: data.DASHBOARD_DIR ?? null,
     filesDir: data.FILES_DIR,
     hrtUrl: data.HRT_URL,

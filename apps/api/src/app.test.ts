@@ -35,6 +35,7 @@ const config: Config = {
   organisationName: "Example Org",
   organisationLogoFile: null,
   organisationThemeFile: null,
+  signOutUrl: null,
   dashboardDir: null,
   filesDir: "/unused-files",
   hrtUrl: "http://127.0.0.1:1",
@@ -108,6 +109,14 @@ api.use(
   organisationRoutes(
     { name: "Example Org", logo: null },
     { css: THEME_CSS, version: versionOf(THEME_CSS) },
+  ),
+);
+api.use(
+  "/signs-out",
+  organisationRoutes(
+    { name: "Example Org", logo: null },
+    null,
+    "https://auth.example.org/logout",
   ),
 );
 api.get("/admin-only", requireAdmin(), (_req, res) => {
@@ -825,6 +834,7 @@ describe("GET /api/organisation", () => {
     expect(Organisation.parse(await response.json())).toEqual({
       name: "Example Org",
       logoUrl: "/api/organisation/logo?v=abc123",
+      signOutUrl: null,
     });
   });
 
@@ -833,6 +843,16 @@ describe("GET /api/organisation", () => {
     expect(await response.json()).toEqual({
       name: "Example Org",
       logoUrl: null,
+      signOutUrl: null,
+    });
+  });
+
+  test("gives where Sign out goes, when that's set", async () => {
+    const response = await send("/api/signs-out/organisation");
+    expect(await response.json()).toEqual({
+      name: "Example Org",
+      logoUrl: null,
+      signOutUrl: "https://auth.example.org/logout",
     });
   });
 

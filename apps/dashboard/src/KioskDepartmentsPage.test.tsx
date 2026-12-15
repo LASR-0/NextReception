@@ -89,7 +89,11 @@ const marketing = department({
 function signedInAs(me: Me, answers: Record<string, FakeAnswer> = {}) {
   return fakeApi({
     "/api/me": ok(me),
-    "/api/organisation": ok({ name: "Example Health", logoUrl: null }),
+    "/api/organisation": ok({
+      name: "Example Health",
+      logoUrl: null,
+      signOutUrl: null,
+    }),
     "/api/sites/1": ok(site),
     "/api/sites/1/kiosk-config": ok(previewOf(site)),
     "/api/sites/1/departments": ok({
