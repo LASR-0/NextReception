@@ -10,6 +10,7 @@ import { KioskDepartmentsPage } from "./KioskDepartmentsPage.js";
 import { KioskHomePage } from "./KioskHomePage.js";
 import { KioskSettingsPage } from "./KioskSettingsPage.js";
 import { KioskSetupPage } from "./KioskSetupPage.js";
+import { KioskTryPage } from "./KioskTryPage.js";
 import { NotAllowed } from "./NotAllowed.js";
 import { NotFound } from "./NotFound.js";
 import { PeoplePage } from "./PeoplePage.js";
@@ -45,6 +46,7 @@ export const routes: RouteObject[] = [
           { path: "buttons/:buttonId", element: <KioskButtonEditor /> },
           { path: "departments", element: <KioskDepartmentsPage /> },
           { path: "settings", element: <KioskSettingsPage /> },
+          { path: "try", element: <KioskTryPage /> },
         ],
       },
       {

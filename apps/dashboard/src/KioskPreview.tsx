@@ -9,7 +9,6 @@ import {
   CalendarIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  PlusIcon,
   SearchIcon,
 } from "@primer/octicons-react";
 import { ICONS } from "./icons.js";
@@ -55,7 +54,7 @@ export function KioskHomePreview({
           </div>
           <div className={styles.side}>
             <p className={styles.site}>{site.displayName}</p>
-            <Middle site={site} />
+            <HomeMiddle site={site} />
             <div className={styles.signIn}>{site.startButtonLabel}</div>
             {site.showSignOutButton && (
               <div className={styles.signOut}>Leaving? Sign out</div>
@@ -72,7 +71,7 @@ export function KioskHomePreview({
             </p>
           </div>
           <div className={styles.middle}>
-            <Middle site={site} />
+            <HomeMiddle site={site} />
             <div className={styles.signIn}>{site.startButtonLabel}</div>
           </div>
           <div className={styles.bottom}>
@@ -88,7 +87,7 @@ export function KioskHomePreview({
 }
 
 // The logo and the welcome, as the layout has them.
-function Middle({ site }: { site: KioskSite }) {
+export function HomeMiddle({ site }: { site: KioskSite }) {
   return (
     <>
       {layoutParts(site.layout).map((part) =>
@@ -251,7 +250,7 @@ export function KioskQuestionPreview({
 }
 
 // "Step 2 of 4", and a bar for each step.
-function Steps({ step, steps }: { step: number; steps: number }) {
+export function Steps({ step, steps }: { step: number; steps: number }) {
   return (
     <span className={styles.steps}>
       Step {step} of {steps}
@@ -300,17 +299,17 @@ function Answer({ screen }: { screen: QuestionScreen }) {
         </div>
       );
     case "COURIER":
-      return (
+      // Only the couriers set up: "Someone else" is one an admin adds, not
+      // one the kiosk always shows (brief 3, D66).
+      return screen.couriers.length === 0 ? (
+        <span className={styles.unwritten}>The couriers show here.</span>
+      ) : (
         <div className={styles.couriers}>
           {screen.couriers.map((name, index) => (
             <span key={index} className={styles.choice}>
               {name}
             </span>
           ))}
-          <span className={styles.someoneElse}>
-            <PlusIcon className={styles.answerIcon} />
-            Someone else
-          </span>
         </div>
       );
     case "PHOTO":

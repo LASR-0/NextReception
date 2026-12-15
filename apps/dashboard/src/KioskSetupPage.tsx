@@ -51,6 +51,8 @@ const TABS = [
   { to: "/kiosk/buttons", label: "Buttons" },
   { to: "/kiosk/departments", label: "Departments" },
   { to: "/kiosk/settings", label: "Site settings" },
+  // The kiosk to use as a visitor would (Luke, 15 Dec).
+  { to: "/kiosk/try", label: "Try it" },
 ] as const;
 
 export function KioskSetupPage() {

@@ -239,3 +239,33 @@
   color: var(--fgColor-muted);
   font-size: var(--text-body-size-small);
 }
+
+/* Try it: Start again and Full screen; the kiosk; what's different from
+   the iPad. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--base-size-8);
+}
+
+.stage:fullscreen {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  padding: var(--base-size-24);
+  background: #000000;
+}
+
+.stage:fullscreen > * {
+  width: min(100%, calc((100vh - 48px) * 1194 / 834));
+}
+
+.tryNotes {
+  display: grid;
+  gap: var(--base-size-4);
+  margin: 0;
+  padding-left: var(--base-size-20);
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+}

@@ -420,8 +420,7 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.choice,
-.someoneElse {
+.choice {
   display: flex;
   box-sizing: border-box;
   min-height: calc(104 * var(--pt));
@@ -436,12 +435,6 @@
   font-weight: var(--base-text-weight-semibold);
   text-align: center;
   overflow-wrap: anywhere;
-}
-
-.someoneElse {
-  border-style: dashed;
-  background: var(--bgColor-default);
-  color: var(--fgColor-accent);
 }
 
 /* The photo (Photo.dc.html): the camera with its oval, and the button. */
