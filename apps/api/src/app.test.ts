@@ -15,6 +15,7 @@ import { sendValid } from "./respond.js";
 import { apiRoutes } from "./routes/index.js";
 import { parseBody } from "./parse-body.js";
 import { organisationRoutes } from "./routes/organisation.js";
+import { signOutRoutes } from "./routes/sign-out.js";
 import { PROXY_SECRET_HEADER } from "./proxy-secret.js";
 import { NO_THEME_CSS, themeCss, versionOf } from "./theme.js";
 import { migratedDatabase } from "./test-support/database.js";
@@ -36,6 +37,7 @@ const config: Config = {
   organisationLogoFile: null,
   organisationThemeFile: null,
   signOutUrl: null,
+  signOutCookies: null,
   dashboardDir: null,
   filesDir: "/unused-files",
   hrtUrl: "http://127.0.0.1:1",
@@ -119,6 +121,16 @@ api.use(
     "https://auth.example.org/logout",
   ),
 );
+// Sign out clearing an invented sign-in service's cookies.
+const SIGN_OUT_COOKIES = {
+  names: ["__Secure-example.session_token", "__Secure-example.session_data"],
+  domain: "example.org",
+};
+api.use(
+  "/clears-cookies",
+  organisationRoutes({ name: "Example Org", logo: null }, null, null, true),
+);
+api.use("/clears-cookies", signOutRoutes(SIGN_OUT_COOKIES));
 api.get("/admin-only", requireAdmin(), (_req, res) => {
   res.json({ ok: true });
 });
@@ -835,6 +847,7 @@ describe("GET /api/organisation", () => {
       name: "Example Org",
       logoUrl: "/api/organisation/logo?v=abc123",
       signOutUrl: null,
+      signOutClearsCookies: false,
     });
   });
 
@@ -844,6 +857,7 @@ describe("GET /api/organisation", () => {
       name: "Example Org",
       logoUrl: null,
       signOutUrl: null,
+      signOutClearsCookies: false,
     });
   });
 
@@ -853,12 +867,52 @@ describe("GET /api/organisation", () => {
       name: "Example Org",
       logoUrl: null,
       signOutUrl: "https://auth.example.org/logout",
+      signOutClearsCookies: false,
+    });
+  });
+
+  test("says when Sign out clears the sign-in's cookies", async () => {
+    const response = await send("/api/clears-cookies/organisation");
+    expect(await response.json()).toEqual({
+      name: "Example Org",
+      logoUrl: null,
+      signOutUrl: null,
+      signOutClearsCookies: true,
     });
   });
 
   test("refuses anyone not signed in", async () => {
     const response = await viaProxy(`/api/organisation`);
     expect(response.status).toBe(401);
+  });
+});
+
+describe("POST /api/sign-out", () => {
+  test("expires each of the sign-in's cookies for their domain", async () => {
+    const response = await send("/api/clears-cookies/sign-out", {
+      method: "POST",
+    });
+    expect(response.status).toBe(204);
+    expect(response.headers.getSetCookie()).toEqual(
+      SIGN_OUT_COOKIES.names.map(
+        (name) =>
+          `${name}=; Domain=example.org; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax`,
+      ),
+    );
+  });
+
+  test("refuses another site's request, so it can't sign people out", async () => {
+    const response = await send("/api/clears-cookies/sign-out", {
+      method: "POST",
+      headers: { "Sec-Fetch-Site": "cross-site" },
+    });
+    expect(response.status).toBe(403);
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  test("isn't there when no cookies are set to clear", async () => {
+    const response = await send("/api/sign-out", { method: "POST" });
+    expect(response.status).toBe(404);
   });
 });
 

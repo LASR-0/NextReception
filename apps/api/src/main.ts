@@ -192,6 +192,7 @@ const server = createApp(config, {
     branding,
     theme,
     signOutUrl: config.signOutUrl,
+    signOutCookies: config.signOutCookies,
     db,
     filesDir: config.filesDir,
     hrtSync,

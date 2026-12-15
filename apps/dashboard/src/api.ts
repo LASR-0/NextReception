@@ -426,6 +426,10 @@ export async function startHrtSync(): Promise<StartSyncResult> {
     : { state: "unavailable" };
 }
 
+// Clears the sign-in's session cookies (SIGN_OUT_COOKIES), when the
+// organisation says Sign out does.
+export const signOut = () => send("POST", "/api/sign-out", NoContent);
+
 // For a change answered with 204 and no body (a delete): its empty body
 // reads as null, which is all this accepts.
 export const NoContent: Schema<null> = {

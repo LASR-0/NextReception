@@ -69,16 +69,36 @@ describe("Me", () => {
 describe("Organisation", () => {
   test("accepts a name with a logo on this server, or none", () => {
     for (const logoUrl of ["/api/organisation/logo?v=abc", null]) {
-      const organisation = { name: "Example Org", logoUrl, signOutUrl: null };
+      const organisation = {
+        name: "Example Org",
+        logoUrl,
+        signOutUrl: null,
+        signOutClearsCookies: false,
+      };
       expect(Organisation.parse(organisation)).toEqual(organisation);
     }
   });
 
   test("accepts where Sign out goes, or none", () => {
     for (const signOutUrl of ["https://auth.example.org/logout", "/logout"]) {
-      const organisation = { name: "Example Org", logoUrl: null, signOutUrl };
+      const organisation = {
+        name: "Example Org",
+        logoUrl: null,
+        signOutUrl,
+        signOutClearsCookies: true,
+      };
       expect(Organisation.parse(organisation)).toEqual(organisation);
     }
+  });
+
+  test("reads an older answer without signOutClearsCookies as not clearing", () => {
+    expect(
+      Organisation.parse({
+        name: "Example Org",
+        logoUrl: null,
+        signOutUrl: null,
+      }).signOutClearsCookies,
+    ).toBe(false);
   });
 
   test("rejects a logo on another server", () => {

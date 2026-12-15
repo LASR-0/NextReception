@@ -135,6 +135,19 @@ export function buildOpenApiDocument(): OpenApiDocument {
     },
   });
 
+  registry.registerPath({
+    method: "post",
+    path: "/api/sign-out",
+    operationId: "signOut",
+    summary: "Clear the sign-in's session cookies",
+    description:
+      "Only when SIGN_OUT_COOKIES is set (Organisation.signOutClearsCookies): expires those cookies for SIGN_OUT_COOKIE_DOMAIN, so the next page asks to sign in. The forward-auth service's record of the session lasts until it expires. Otherwise 404.",
+    responses: {
+      204: { description: "The cookies are cleared (Set-Cookie)" },
+      ...errorResponses,
+    },
+  });
+
   // The image itself, in whichever of the four types the file is.
   const image = { schema: { type: "string" as const, format: "binary" } };
   registry.registerPath({

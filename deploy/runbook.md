@@ -95,7 +95,8 @@ sudo editor /etc/nextreception/nextreception.env
 | `PROXY_SECRET` | A new secret: `openssl rand -hex 32`. Caddy gets the same value (step 5) |
 | `PUBLIC_ORIGIN` | `https://` and the hostname, with no path |
 | `ORGANISATION_NAME` | Shown in the dashboard's header |
-| `SIGN_OUT_URL` | Optional: HRT's sign-out address, for the dashboard's **Sign out** button. Without it there's no button |
+| `SIGN_OUT_URL` | Optional: a sign-out address for the dashboard's **Sign out** button to go to. HRT has none (its sign-out is a button), so leave it unset and use the next two |
+| `SIGN_OUT_COOKIES`, `SIGN_OUT_COOKIE_DOMAIN` | Optional, together: HRT's session cookies, by name and comma-separated, and the domain they're set for, as the browser's cookie list shows them on HRT (DevTools, Application, Cookies). **Sign out** then clears them and opens NextReception's start, where HRT asks to sign in. It signs that browser out of HRT and every app behind its sign-in; HRT's own record of the session lasts until it expires. `PUBLIC_ORIGIN`'s host must be in the domain, or the API won't start. With none of the three set, there's no **Sign out** button |
 | `HRT_URL` | From step 2 |
 | `HRT_API_KEY` | The key from HRT |
 | `EMAIL_DOMAIN` | The domain of staff email addresses |
@@ -210,7 +211,7 @@ In a browser, at NextReception's address:
 6. The live updates come through Caddy: in the console, run `new EventSource("/api/events").addEventListener("heartbeat", () => console.log(new Date()))`. It prints the time every 25 seconds, for as long as the page stays open. Nothing printed after a minute means something between the browser and the API is holding the stream back; times in bunches, that it's buffering it.
 7. A page's address works on its own: open Kiosk setup, choose its Buttons tab and reload. The same tab, for the same site, opens again; so does the address pasted into a new tab.
 8. With `ORGANISATION_LOGO_FILE` and `ORGANISATION_THEME_FILE` set, the header shows the logo and the primary buttons and links take the organisation's colours, in light and dark (switch the computer's appearance and the page follows, until the header's sun or moon picks one).
-9. With `SIGN_OUT_URL` set, **Sign out** in the header signs you out of HRT, and opening NextReception again sends you to sign in.
+9. With `SIGN_OUT_COOKIES` set, **Sign out** in the header takes you to HRT's sign-in, and HRT itself asks you to sign in again too.
 
 To check the Caddy block itself against a real Caddy, with forged headers, run `deploy/caddy/test/check.sh` on a development machine (see the comment at its top). It holds the live updates stream open for 28 seconds; `STREAM_CHECK_SECONDS=610` holds it for ten minutes.
 

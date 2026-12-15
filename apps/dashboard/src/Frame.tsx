@@ -16,6 +16,7 @@ import {
   ToolsIcon,
 } from "@primer/octicons-react";
 import {
+  Button,
   Heading,
   IconButton,
   Link,
@@ -37,7 +38,9 @@ import {
   fetchMe,
   fetchOrganisation,
   fetchRoutingWarnings,
+  signOut,
 } from "./api.js";
+import { browser } from "./browser.js";
 import {
   onSystemModeChange,
   pickMode,
@@ -199,6 +202,7 @@ export function Frame() {
     }
   };
   const signOutUrl = organisation?.signOutUrl ?? null;
+  const signOutClears = organisation?.signOutClearsCookies ?? false;
   const menu =
     signedIn === null
       ? []
@@ -219,8 +223,8 @@ export function Frame() {
               />
             )}
             {signedIn !== null && <Person me={signedIn} />}
-            {signedIn !== null && signOutUrl !== null && (
-              <SignOut href={signOutUrl} />
+            {signedIn !== null && (signOutUrl !== null || signOutClears) && (
+              <SignOut href={signOutUrl} clearsCookies={signOutClears} />
             )}
           </div>
         </div>
@@ -376,19 +380,59 @@ function Person({ me }: { me: Me }) {
   );
 }
 
-// Sign out: the forward-auth service's sign-out address (SIGN_OUT_URL).
-// Signing in and out happen there; the dashboard only links to it, and
-// shows no button when the deployment doesn't say where it is.
-function SignOut({ href }: { href: string }) {
+// Sign out. Signing in and out are the forward-auth service's: where the
+// service shares its session cookies with this address, the API clears
+// them (SIGN_OUT_COOKIES) and the page goes to the service's sign-out
+// address, or back to the start, where the service asks to sign in;
+// otherwise it's a link to that address (SIGN_OUT_URL). The frame shows no
+// button when the deployment sets neither.
+function SignOut({
+  href,
+  clearsCookies,
+}: {
+  href: string | null;
+  clearsCookies: boolean;
+}) {
+  const [state, setState] = useState<"ready" | "busy" | "failed">("ready");
+  if (!clearsCookies && href !== null) {
+    return (
+      <LinkButton
+        href={href}
+        variant="invisible"
+        size="small"
+        leadingVisual={SignOutIcon}
+      >
+        Sign out
+      </LinkButton>
+    );
+  }
   return (
-    <LinkButton
-      href={href}
-      variant="invisible"
-      size="small"
-      leadingVisual={SignOutIcon}
-    >
-      Sign out
-    </LinkButton>
+    <>
+      <Button
+        variant="invisible"
+        size="small"
+        leadingVisual={SignOutIcon}
+        loading={state === "busy"}
+        onClick={() => {
+          setState("busy");
+          void signOut().then((result) => {
+            // Already signed out is as good.
+            if (result.state === "ok" || result.state === "signed-out") {
+              browser.go(href ?? "/");
+            } else {
+              setState("failed");
+            }
+          });
+        }}
+      >
+        Sign out
+      </Button>
+      {state === "failed" && (
+        <span className={styles.signOutFailed} role="alert">
+          Couldn&rsquo;t sign out. Try again.
+        </span>
+      )}
+    </>
   );
 }
 

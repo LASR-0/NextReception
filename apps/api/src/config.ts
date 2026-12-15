@@ -143,6 +143,49 @@ const serviceUrl = (name: string) =>
     return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
   });
 
+// The forward-auth service's session cookies, which Sign out clears: their
+// names, comma-separated, each a cookie name as RFC 6265 allows. A
+// __Host- cookie can't be set for a domain, so it can't be cleared from
+// here.
+const COOKIE_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const cookieNames = (name: string) =>
+  z.string().transform((value, ctx) => {
+    const names = value
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => part !== "");
+    const bad = names.find(
+      (part) => !COOKIE_NAME.test(part) || part.startsWith("__Host-"),
+    );
+    if (names.length === 0 || bad !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${name} must be cookie names, comma-separated, like __Secure-session_token, none starting __Host-`,
+      });
+      return z.NEVER;
+    }
+    return names;
+  });
+
+// The domain those cookies are set for, as the browser lists it, without
+// a leading dot.
+const cookieDomain = (name: string) =>
+  z.string().transform((value, ctx) => {
+    const domain = value.trim().replace(/^\./, "").toLowerCase();
+    if (
+      !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/.test(
+        domain,
+      )
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${name} must be a domain like example.org`,
+      });
+      return z.NEVER;
+    }
+    return domain;
+  });
+
 // Where the dashboard's Sign out button goes: the forward-auth service's
 // sign-out address, on this server (a path) or its own (https; plain http
 // only for local development). No credentials.
@@ -305,6 +348,21 @@ const Environment = z.object({
     signOutUrl("SIGN_OUT_URL").optional(),
   ),
 
+  // Optional, together: the forward-auth service's session cookies and the
+  // domain they're set for, when it shares them with this server's address
+  // (a parent domain). Sign out then clears them in the browser, which
+  // signs it out of the service and every app behind it, before going to
+  // SIGN_OUT_URL, or back to the start, where the service asks to sign in.
+  // The service's own record of the session lasts until it expires.
+  SIGN_OUT_COOKIES: z.preprocess(
+    unsetIfEmpty,
+    cookieNames("SIGN_OUT_COOKIES").optional(),
+  ),
+  SIGN_OUT_COOKIE_DOMAIN: z.preprocess(
+    unsetIfEmpty,
+    cookieDomain("SIGN_OUT_COOKIE_DOMAIN").optional(),
+  ),
+
   // Optional: the built dashboard's folder, which the API then serves (the
   // image sets it). Unset in development, where Vite serves the dashboard.
   DASHBOARD_DIR: z.preprocess(
@@ -392,6 +450,39 @@ function mailProblems(data: z.infer<typeof Environment>): string[] {
   return problems;
 }
 
+// The sign-out cookies need their domain, one this server's address is in
+// (else the browser ignores the change), and https if any is __Secure-.
+function signOutCookieProblems(data: z.infer<typeof Environment>): string[] {
+  const names = data.SIGN_OUT_COOKIES;
+  const domain = data.SIGN_OUT_COOKIE_DOMAIN;
+  if (names === undefined && domain === undefined) return [];
+  if (names === undefined || domain === undefined) {
+    return ["SIGN_OUT_COOKIES and SIGN_OUT_COOKIE_DOMAIN must be set together"];
+  }
+  const url = new URL(data.PUBLIC_ORIGIN);
+  const problems: string[] = [];
+  if (url.hostname !== domain && !url.hostname.endsWith(`.${domain}`)) {
+    problems.push(
+      `SIGN_OUT_COOKIE_DOMAIN must be PUBLIC_ORIGIN's host or a domain it's in (${url.hostname} isn't in ${domain})`,
+    );
+  }
+  if (
+    url.protocol !== "https:" &&
+    names.some((name) => name.startsWith("__Secure-"))
+  ) {
+    problems.push(
+      "SIGN_OUT_COOKIES has a __Secure- cookie, which only an https PUBLIC_ORIGIN can clear",
+    );
+  }
+  return problems;
+}
+
+// The cookies Sign out clears, and the domain they're set for.
+export interface SignOutCookies {
+  names: readonly string[];
+  domain: string;
+}
+
 export interface Config {
   port: number;
   bodyLimitBytes: number;
@@ -409,6 +500,8 @@ export interface Config {
   organisationThemeFile: string | null;
   // Null when SIGN_OUT_URL is unset.
   signOutUrl: string | null;
+  // Null when SIGN_OUT_COOKIES is unset.
+  signOutCookies: SignOutCookies | null;
   dashboardDir: string | null;
   filesDir: string;
   hrtUrl: string;
@@ -461,7 +554,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     );
   }
   const data = result.data;
-  const problems = mailProblems(data);
+  const problems = [...mailProblems(data), ...signOutCookieProblems(data)];
   if (problems.length > 0) throw new ConfigError(problems);
   return {
     port: data.PORT,
@@ -479,6 +572,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     organisationLogoFile: data.ORGANISATION_LOGO_FILE ?? null,
     organisationThemeFile: data.ORGANISATION_THEME_FILE ?? null,
     signOutUrl: data.SIGN_OUT_URL ?? null,
+    signOutCookies:
+      data.SIGN_OUT_COOKIES === undefined ||
+      data.SIGN_OUT_COOKIE_DOMAIN === undefined
+        ? null
+        : {
+            names: data.SIGN_OUT_COOKIES,
+            domain: data.SIGN_OUT_COOKIE_DOMAIN,
+          },
     dashboardDir: data.DASHBOARD_DIR ?? null,
     filesDir: data.FILES_DIR,
     hrtUrl: data.HRT_URL,

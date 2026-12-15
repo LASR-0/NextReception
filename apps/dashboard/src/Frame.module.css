@@ -77,3 +77,9 @@
   display: block;
   padding: var(--base-size-24) var(--frame-margin);
 }
+
+/* Sign out couldn't clear the sign-in's cookies. */
+.signOutFailed {
+  color: var(--fgColor-danger);
+  font-size: var(--text-body-size-small);
+}

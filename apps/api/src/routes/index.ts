@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { Branding } from "../branding.js";
+import type { SignOutCookies } from "../config.js";
 import type { Database } from "../db.js";
 import type { EventStreams } from "../event-streams.js";
 import type { SyncRunner } from "../hrt/runner.js";
@@ -19,6 +20,7 @@ import { peopleRoutes } from "./people.js";
 import { personEmailRoutes } from "./person-email.js";
 import { routingWarningRoutes } from "./routing-warnings.js";
 import { settingsRoutes } from "./settings.js";
+import { signOutRoutes } from "./sign-out.js";
 import { siteRoutes } from "./sites.js";
 import { visitRoutes } from "./visits.js";
 
@@ -26,9 +28,12 @@ export interface RouteDependencies {
   branding: Branding;
   // The organisation's theme for the dashboard; none by default.
   theme?: Theme | null;
-  // Where the dashboard's Sign out button goes (SIGN_OUT_URL); none by
-  // default.
+  // Where the dashboard's Sign out button goes after (SIGN_OUT_URL); none
+  // by default.
   signOutUrl?: string | null;
+  // The session cookies Sign out clears (SIGN_OUT_COOKIES); none by
+  // default, so there's no POST /api/sign-out.
+  signOutCookies?: SignOutCookies | null;
   db: Database;
   // Where visitors' photos are kept (FILES_DIR).
   filesDir: string;
@@ -48,6 +53,7 @@ export function apiRoutes({
   branding,
   theme = null,
   signOutUrl = null,
+  signOutCookies = null,
   db,
   filesDir,
   hrtSync,
@@ -62,7 +68,10 @@ export function apiRoutes({
   router.use(awayRoutes(db, now));
   router.use(backupRoutes(db));
   router.use(personEmailRoutes(db));
-  router.use(organisationRoutes(branding, theme, signOutUrl));
+  router.use(
+    organisationRoutes(branding, theme, signOutUrl, signOutCookies !== null),
+  );
+  router.use(signOutRoutes(signOutCookies));
   router.use(hrtSyncRoutes(hrtSync));
   router.use(siteRoutes(db));
   router.use(buttonRoutes(db));

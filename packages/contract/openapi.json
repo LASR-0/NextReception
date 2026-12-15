@@ -719,7 +719,12 @@
               "string",
               "null"
             ],
-            "description": "Where Sign out goes, the forward-auth service's sign-out address: a path on this server or an https URL; null when none is set, so there's no button"
+            "description": "Where Sign out goes, the forward-auth service's sign-out address: a path on this server or an https URL; null when none is set"
+          },
+          "signOutClearsCookies": {
+            "type": "boolean",
+            "default": false,
+            "description": "Sign out first sends POST /api/sign-out, which clears the forward-auth service's session cookies, then goes to signOutUrl or the start. With this false and no signOutUrl, there's no button"
           }
         },
         "required": [
@@ -4319,6 +4324,38 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sign-out": {
+      "post": {
+        "operationId": "signOut",
+        "summary": "Clear the sign-in's session cookies",
+        "description": "Only when SIGN_OUT_COOKIES is set (Organisation.signOutClearsCookies): expires those cookies for SIGN_OUT_COOKIE_DOMAIN, so the next page asks to sign in. The forward-auth service's record of the session lasts until it expires. Otherwise 404.",
+        "responses": {
+          "204": {
+            "description": "The cookies are cleared (Set-Cookie)"
           },
           "401": {
             "description": "No signed-in identity reached the API",

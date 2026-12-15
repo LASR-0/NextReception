@@ -48,6 +48,7 @@ describe("loadConfig", () => {
       organisationLogoFile: null,
       organisationThemeFile: null,
       signOutUrl: null,
+      signOutCookies: null,
       dashboardDir: null,
       filesDir: "/files",
       hrtUrl: "http://127.0.0.1:5844",
@@ -75,6 +76,8 @@ describe("loadConfig", () => {
         ORGANISATION_LOGO_FILE: "/branding/logo.svg",
         ORGANISATION_THEME_FILE: "/branding/theme.json",
         SIGN_OUT_URL: "https://auth.example.org/logout?rd=reception",
+        SIGN_OUT_COOKIES: "session",
+        SIGN_OUT_COOKIE_DOMAIN: "example.org",
         DASHBOARD_DIR: "/app/dashboard",
         HRT_URL: "https://hrt.example.org/",
         HRT_API_KEY: "another_key_fedcba9876543210fedcba9876543210",
@@ -106,6 +109,7 @@ describe("loadConfig", () => {
       organisationLogoFile: "/branding/logo.svg",
       organisationThemeFile: "/branding/theme.json",
       signOutUrl: "https://auth.example.org/logout?rd=reception",
+      signOutCookies: { names: ["session"], domain: "example.org" },
       dashboardDir: "/app/dashboard",
       filesDir: "/srv/reception/files",
       hrtUrl: "https://hrt.example.org",
@@ -154,6 +158,8 @@ describe("loadConfig", () => {
         ORGANISATION_LOGO_FILE: "",
         ORGANISATION_THEME_FILE: "",
         SIGN_OUT_URL: "",
+        SIGN_OUT_COOKIES: "",
+        SIGN_OUT_COOKIE_DOMAIN: "",
       }),
     ).toMatchObject({
       port: 3000,
@@ -162,6 +168,7 @@ describe("loadConfig", () => {
       organisationLogoFile: null,
       organisationThemeFile: null,
       signOutUrl: null,
+      signOutCookies: null,
     });
   });
 
@@ -169,6 +176,80 @@ describe("loadConfig", () => {
     expect(
       loadConfig({ ...REQUIRED, SIGN_OUT_URL: "/oauth2/sign_out" }).signOutUrl,
     ).toBe("/oauth2/sign_out");
+  });
+
+  test("takes the sign-in's cookies for Sign out to clear, and their domain", () => {
+    expect(
+      loadConfig({
+        ...REQUIRED,
+        SIGN_OUT_COOKIES:
+          " __Secure-example.session_token , __Secure-example.session_data",
+        SIGN_OUT_COOKIE_DOMAIN: ".Example.org",
+      }).signOutCookies,
+    ).toEqual({
+      names: [
+        "__Secure-example.session_token",
+        "__Secure-example.session_data",
+      ],
+      domain: "example.org",
+    });
+    // Its own host will do too.
+    expect(
+      loadConfig({
+        ...REQUIRED,
+        SIGN_OUT_COOKIES: "session",
+        SIGN_OUT_COOKIE_DOMAIN: "reception.example.org",
+      }).signOutCookies?.domain,
+    ).toBe("reception.example.org");
+  });
+
+  test("refuses sign-out cookies it couldn't clear", () => {
+    const cookies = { ...REQUIRED, SIGN_OUT_COOKIES: "session" };
+    expect(problemsFor(cookies)).toEqual([
+      "SIGN_OUT_COOKIES and SIGN_OUT_COOKIE_DOMAIN must be set together",
+    ]);
+    expect(
+      problemsFor({ ...REQUIRED, SIGN_OUT_COOKIE_DOMAIN: "example.org" }),
+    ).toEqual([
+      "SIGN_OUT_COOKIES and SIGN_OUT_COOKIE_DOMAIN must be set together",
+    ]);
+    // A domain this server isn't in: the browser would ignore the change.
+    expect(
+      problemsFor({ ...cookies, SIGN_OUT_COOKIE_DOMAIN: "example.net" }),
+    ).toEqual([
+      "SIGN_OUT_COOKIE_DOMAIN must be PUBLIC_ORIGIN's host or a domain it's in (reception.example.org isn't in example.net)",
+    ]);
+    expect(
+      problemsFor({ ...cookies, SIGN_OUT_COOKIE_DOMAIN: "ample.org" }),
+    ).toHaveLength(1);
+    // A __Secure- cookie can only be changed over https.
+    expect(
+      problemsFor({
+        ...REQUIRED,
+        PUBLIC_ORIGIN: "http://localhost:5173",
+        SIGN_OUT_COOKIES: "__Secure-session",
+        SIGN_OUT_COOKIE_DOMAIN: "localhost",
+      }),
+    ).toEqual([
+      "SIGN_OUT_COOKIES has a __Secure- cookie, which only an https PUBLIC_ORIGIN can clear",
+    ]);
+    for (const names of ["__Host-session", "bad name", "a;b", ","]) {
+      expect(
+        problemsFor({
+          ...REQUIRED,
+          SIGN_OUT_COOKIES: names,
+          SIGN_OUT_COOKIE_DOMAIN: "example.org",
+        }),
+      ).toEqual([
+        "SIGN_OUT_COOKIES must be cookie names, comma-separated, like __Secure-session_token, none starting __Host-",
+      ]);
+    }
+    expect(
+      problemsFor({
+        ...cookies,
+        SIGN_OUT_COOKIE_DOMAIN: "https://example.org",
+      }),
+    ).toEqual(["SIGN_OUT_COOKIE_DOMAIN must be a domain like example.org"]);
   });
 
   test("ignores variables it doesn't know", () => {

@@ -52,6 +52,7 @@ const config: Config = {
   organisationLogoFile: null,
   organisationThemeFile: null,
   signOutUrl: null,
+  signOutCookies: null,
   dashboardDir: null,
   filesDir: mkdtempSync(join(tmpdir(), "nextreception-returning-")),
   hrtUrl: "unused",

@@ -1,7 +1,8 @@
 import type { Me } from "@nextreception/contract";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { browser } from "./browser.js";
 import {
   type FakeAnswer,
   chosenIn,
@@ -424,6 +425,66 @@ test("Sign out goes to the sign-out address the deployment gives", async () => {
     name: "Sign out",
   });
   expect(signOut.getAttribute("href")).toBe("https://auth.example.org/logout");
+});
+
+test("Sign out clears the sign-in's cookies, then goes back to the start to sign in", async () => {
+  const go = vi.spyOn(browser, "go").mockImplementation(() => undefined);
+  const asked = signedInAs(staff, {
+    "/api/organisation": ok({ ...organisation, signOutClearsCookies: true }),
+    "POST /api/sign-out": { status: 204 },
+  });
+  renderAt("/you");
+  const user = userEvent.setup();
+
+  await user.click(
+    await within(header()).findByRole("button", { name: "Sign out" }),
+  );
+  await waitFor(() => {
+    expect(go).toHaveBeenCalledWith("/");
+  });
+  expect(asked).toContain("POST /api/sign-out");
+  go.mockRestore();
+});
+
+test("after clearing the cookies, Sign out goes to the sign-out address if there is one", async () => {
+  const go = vi.spyOn(browser, "go").mockImplementation(() => undefined);
+  signedInAs(staff, {
+    "/api/organisation": ok({
+      ...organisation,
+      signOutUrl: "https://auth.example.org/logout",
+      signOutClearsCookies: true,
+    }),
+    "POST /api/sign-out": { status: 204 },
+  });
+  renderAt("/you");
+  const user = userEvent.setup();
+
+  await user.click(
+    await within(header()).findByRole("button", { name: "Sign out" }),
+  );
+  await waitFor(() => {
+    expect(go).toHaveBeenCalledWith("https://auth.example.org/logout");
+  });
+  go.mockRestore();
+});
+
+test("says so when Sign out couldn't clear the cookies, and stays", async () => {
+  const go = vi.spyOn(browser, "go").mockImplementation(() => undefined);
+  signedInAs(staff, {
+    "/api/organisation": ok({ ...organisation, signOutClearsCookies: true }),
+    "POST /api/sign-out": { status: 503 },
+  });
+  renderAt("/you");
+  const user = userEvent.setup();
+
+  await user.click(
+    await within(header()).findByRole("button", { name: "Sign out" }),
+  );
+  expect(
+    await within(header()).findByText("Couldn’t sign out. Try again."),
+  ).toBeDefined();
+  expect(go).not.toHaveBeenCalled();
+  go.mockRestore();
 });
 
 test("with no sign-out address, there's no Sign out", async () => {

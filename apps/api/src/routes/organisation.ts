@@ -36,12 +36,13 @@ export function sendLogo(
   res.type(logo.contentType).send(logo.bytes);
 }
 
-// The organisation's name and logo for the dashboard header, where its
-// Sign out button goes, and its theme (D108). Any staff member may ask.
+// The organisation's name and logo for the dashboard header, what its
+// Sign out button does, and its theme (D108). Any staff member may ask.
 export function organisationRoutes(
   { name, logo }: Branding,
   theme: Theme | null = null,
   signOutUrl: string | null = null,
+  signOutClearsCookies = false,
 ): Router {
   const router = Router();
 
@@ -67,6 +68,7 @@ export function organisationRoutes(
       name,
       logoUrl: logoUrl(logo),
       signOutUrl,
+      signOutClearsCookies,
     });
   });
 
