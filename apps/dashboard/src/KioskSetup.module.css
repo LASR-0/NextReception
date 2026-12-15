@@ -43,7 +43,8 @@
   gap: var(--base-size-20);
 }
 
-/* The preview stays in view while the settings scroll. */
+/* The preview stays in view while the settings scroll. A card on the
+   page's muted background, as inset is the same grey in light. */
 .preview {
   position: sticky;
   top: var(--base-size-16);
@@ -51,8 +52,9 @@
   flex-direction: column;
   gap: var(--base-size-12);
   padding: var(--base-size-16);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-large);
-  background: var(--bgColor-inset);
+  background: var(--bgColor-default);
 }
 
 .previewTop {
@@ -91,6 +93,7 @@
   padding: 0;
   border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
   list-style: none;
 }
 
@@ -178,6 +181,7 @@
   padding: var(--base-size-16);
   border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
 }
 
 /* A question kept but not asked. */

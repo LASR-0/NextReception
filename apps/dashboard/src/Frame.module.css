@@ -1,4 +1,30 @@
-/* The header: the organisation's logo (or name) and the product name, then
+/* The frame (Luke, 15 Dec): a bar across the top in the default
+   background, as GitHub's, over the page in the muted one, a step lighter
+   in dark and a soft grey in light. The page's side margins are about half
+   what Primer's xlarge container left: 16px, and a quarter of the width
+   past 1280px. */
+.frame {
+  --frame-margin: calc(var(--base-size-16) + max(0px, (100vw - 80rem) / 4));
+
+  min-height: 100vh;
+  background-color: var(--bgColor-muted);
+}
+
+:global(body) {
+  background-color: var(--bgColor-muted);
+}
+
+.bar {
+  padding: var(--base-size-16) var(--frame-margin);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
+  background-color: var(--bgColor-default);
+}
+
+.layout {
+  padding: var(--base-size-24) var(--frame-margin);
+}
+
+/* The bar: the organisation's logo (or name) and the product name, then
    the site picker and who is signed in, at the end. */
 .header {
   display: flex;

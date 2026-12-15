@@ -170,8 +170,8 @@ export function Frame() {
       : MENU.filter((item) => !item.forAdmins || signedIn.isAdmin);
 
   return (
-    <PageLayout>
-      <PageLayout.Header>
+    <div className={styles.frame}>
+      <header className={styles.bar}>
         <div className={styles.header}>
           <Masthead organisation={organisation} />
           {signedIn !== null && (
@@ -185,37 +185,43 @@ export function Frame() {
             </>
           )}
         </div>
-      </PageLayout.Header>
-      {menu.length > 0 && (
-        <PageLayout.Pane position="start" aria-label="Menu">
-          <NavList aria-label="Menu">
-            {menu.map((item) => (
-              <MenuItem key={item.to} to={item.to} label={item.label} />
-            ))}
-          </NavList>
-        </PageLayout.Pane>
-      )}
-      <PageLayout.Content>
-        {signedIn === null ? (
-          <NotSignedIn me={me} />
-        ) : (
-          <>
-            <WarningsBanner warnings={isAdmin ? warnings : null} />
-            <Outlet
-              context={
-                {
-                  me: signedIn,
-                  site,
-                  sitesChanged,
-                  warnings: isAdmin ? warnings : null,
-                  warningsChanged,
-                } satisfies FrameContext
-              }
-            />
-          </>
+      </header>
+      <PageLayout
+        containerWidth="full"
+        padding="none"
+        className={styles.layout}
+      >
+        {menu.length > 0 && (
+          <PageLayout.Pane position="start" aria-label="Menu">
+            <NavList aria-label="Menu">
+              {menu.map((item) => (
+                <MenuItem key={item.to} to={item.to} label={item.label} />
+              ))}
+            </NavList>
+          </PageLayout.Pane>
         )}
-      </PageLayout.Content>
-    </PageLayout>
+        <PageLayout.Content>
+          {signedIn === null ? (
+            <NotSignedIn me={me} />
+          ) : (
+            <>
+              <WarningsBanner warnings={isAdmin ? warnings : null} />
+              <Outlet
+                context={
+                  {
+                    me: signedIn,
+                    site,
+                    sitesChanged,
+                    warnings: isAdmin ? warnings : null,
+                    warningsChanged,
+                  } satisfies FrameContext
+                }
+              />
+            </>
+          )}
+        </PageLayout.Content>
+      </PageLayout>
+    </div>
   );
 }
 
