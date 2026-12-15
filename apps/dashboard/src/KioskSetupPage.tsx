@@ -133,11 +133,10 @@ function SiteKioskSetup({
     setConfirming(null);
     if (result.state === "ok") {
       siteChanged(result.data);
-      if (startAgain) {
-        setVersion((v) => v + 1);
-        // Discard can put back the site's name or time zone.
-        frame.sitesChanged();
-      }
+      // The header's sites give each one's name as saved and its zone as
+      // published: Publish can change the zone, and Discard both.
+      frame.sitesChanged();
+      if (startAgain) setVersion((v) => v + 1);
     } else {
       setFailed(result);
     }

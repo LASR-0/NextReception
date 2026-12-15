@@ -8,6 +8,7 @@ import type { Config } from "../config.js";
 import type { Database } from "../db.js";
 import { createLogger } from "../logger.js";
 import { seedSettings } from "../settings.js";
+import { publishSite } from "../publish.js";
 import { createSite } from "../sites.js";
 import {
   type TestDatabase,
@@ -203,5 +204,31 @@ describe("GET /api/me", () => {
     const admin = await me("admin@example.org");
     expect(admin.isAdmin).toBe(true);
     expect(admin.hasSiteRole).toBe(false);
+  });
+
+  test("gives a published site's zone as published, not one saved since", async () => {
+    const north = sites.North;
+    if (north === undefined) throw new Error("North wasn't set up");
+    await publishSite(db, north, "admin@example.org");
+    await db.site.update({
+      where: { id: sites.North },
+      data: { timezone: "Australia/Perth" },
+    });
+    try {
+      // Its day still runs by Brisbane until the new zone is published.
+      expect((await me("sam@example.org")).sites).toEqual(everySite());
+      await publishSite(db, north, "admin@example.org");
+      expect((await me("sam@example.org")).sites[0]).toEqual({
+        id: sites.North,
+        displayName: "Example North",
+        timezone: "Australia/Perth",
+      });
+    } finally {
+      await db.site.update({
+        where: { id: sites.North },
+        data: { timezone: "Australia/Brisbane" },
+      });
+      await db.publishedSiteSetup.delete({ where: { siteId: sites.North } });
+    }
   });
 });

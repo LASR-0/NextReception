@@ -443,6 +443,26 @@ describe("GET /api/visits", () => {
     });
   });
 
+  test("runs the day by the zone published, not one saved since", async () => {
+    await db.site.update({
+      where: { id: sites.north },
+      data: { timezone: "Pacific/Kiritimati" },
+    });
+    try {
+      const response = await asAdmin("GET", `/api/visits?${north()}`);
+      const list = VisitList.parse(await response.json());
+      expect(list.site.timezone).toBe("Australia/Perth");
+      expect(list.date).toBe(
+        Temporal.Now.plainDateISO("Australia/Perth").toString(),
+      );
+    } finally {
+      await db.site.update({
+        where: { id: sites.north },
+        data: { timezone: "Australia/Perth" },
+      });
+    }
+  });
+
   test("lists everyone on site that day in the site's time: signed in then, or still there from before", async () => {
     const { id: deviceId } = await db.device.findFirstOrThrow({
       where: { siteId: sites.north },

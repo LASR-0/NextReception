@@ -118,8 +118,11 @@ export async function listVisits(
   if (site === null) {
     throw new HttpError("not_found", NO_SITE);
   }
-  const date = query.date ?? todayIn(site.timezone, now);
-  const { start, end } = dayBounds(date, site.timezone);
+  // The zone the site's day runs by: the published one, as the end-of-day
+  // sign-out and the reminder go by, not one saved and not yet published.
+  const { timezone } = await siteClock(client, site.id);
+  const date = query.date ?? todayIn(timezone, now);
+  const { start, end } = dayBounds(date, timezone);
   const rows = await client.visit.findMany({
     where: {
       siteId: site.id,
@@ -138,7 +141,7 @@ export async function listVisits(
     const { canSee, canAct } = access.permissionsFor(visit);
     return canSee ? [toSummary(visit, canAct, now)] : [];
   });
-  return { site, date, visits };
+  return { site: { ...site, timezone }, date, visits };
 }
 
 // A visit the caller may see, with its answers.

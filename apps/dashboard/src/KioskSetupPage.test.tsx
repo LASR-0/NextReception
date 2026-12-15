@@ -218,6 +218,12 @@ test("publishes once confirmed", async () => {
       "Published 14 Dec 2026, 10:00 am by alex.example@example.org. The iPads show what's here.",
     ),
   ).toBeDefined();
+  // The header's sites are fetched again: a time zone published changes
+  // the one they give.
+  const published = asked.indexOf("POST /api/sites/1/publish");
+  await waitFor(() => {
+    expect(asked.slice(published)).toContain("/api/me");
+  });
 });
 
 test("discards once confirmed, and the settings go back to what's published", async () => {
