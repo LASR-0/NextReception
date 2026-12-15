@@ -228,22 +228,26 @@ test("the header names the organisation, and the tab's title follows", async () 
   expect(document.title).toBe("Reception · Example Health");
 });
 
-test("the organisation's logo stands for its name, which shows if the logo won't load", async () => {
+test("the organisation's logo shows before its name, and goes if it won't load", async () => {
   signedInAs(staff, {
     "/api/organisation": ok({ ...organisation, logoUrl: "/api/logo" }),
   });
   renderAt("/you");
 
-  const logo = await screen.findByRole("img", { name: "Example Health" });
-  expect(logo.getAttribute("src")).toBe("/api/logo");
-
-  fireEvent.error(logo);
+  const heading = await screen.findByRole("heading", { level: 1 });
   await waitFor(() => {
-    expect(screen.queryByRole("img")).toBeNull();
+    expect(heading.textContent).toBe("Example Health Reception");
   });
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
-    "Example Health",
-  );
+  const logo = heading.querySelector("img");
+  expect(logo?.getAttribute("src")).toBe("/api/logo");
+  // The name is beside it, so it's not said twice.
+  expect(logo?.getAttribute("alt")).toBe("");
+
+  if (logo !== null) fireEvent.error(logo);
+  await waitFor(() => {
+    expect(heading.querySelector("img")).toBeNull();
+  });
+  expect(heading.textContent).toBe("Example Health Reception");
 });
 
 test("names are shown as text, never as markup", async () => {

@@ -4,16 +4,24 @@ import type {
   RoutingWarnings,
   SiteChoice,
 } from "@nextreception/contract";
-import { MoonIcon, SignOutIcon, SunIcon } from "@primer/octicons-react";
+import {
+  DeviceMobileIcon,
+  IdBadgeIcon,
+  type Icon,
+  MoonIcon,
+  PeopleIcon,
+  SignOutIcon,
+  SunIcon,
+  ToolsIcon,
+} from "@primer/octicons-react";
 import {
   Heading,
   IconButton,
   Link,
   LinkButton,
-  NavList,
-  PageLayout,
   Spinner,
   Text,
+  UnderlineNav,
 } from "@primer/react";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -47,25 +55,34 @@ import {
 import { ProblemWith } from "./states.js";
 import { WarningsBanner } from "./WarningsBanner.js";
 
-// The dashboard's frame (brief 5, A): the header (the organisation's logo
-// or name, the site picker, the light and dark toggle, who is signed in,
-// a link to the You page (D109), and Sign out), the menu of the pages they can use (D112), and the page for the
-// address (routes.tsx) in the middle. Who is signed in is fetched once
-// here; until that's known, or when they're signed out or the API can't be
-// reached, the middle says so instead of showing a page.
+// The dashboard's frame (brief 5, A): a bar across the top, as GitHub's
+// (Luke, 15 Dec). Its top row has the organisation's logo and name and the
+// product's on the left, and the light and dark toggle, the site picker,
+// who is signed in (a link to the You page, D109) and Sign out on the
+// right; its bottom row, the menu of the pages they can use (D112), its
+// current page underlined on the bar's edge. Then the page for the address
+// (routes.tsx). Who is signed in is fetched once here; until that's known,
+// or when they're signed out or the API can't be reached, the page says so
+// instead.
 
-// The menu: each page's address, its name and whether it's for admins
-// only (D112). The You page is reached from the header.
+// The menu: each page's address, its name, its icon and whether it's for
+// admins only (D112). The You page is reached from the header.
 interface MenuEntry {
   to: string;
   label: string;
+  icon: Icon;
   forAdmins: boolean;
 }
 const MENU: readonly MenuEntry[] = [
-  { to: "/visits", label: "Visits", forAdmins: false },
-  { to: "/kiosk", label: "Kiosk setup", forAdmins: true },
-  { to: "/people", label: "People", forAdmins: true },
-  { to: "/devices", label: "Devices", forAdmins: true },
+  { to: "/visits", label: "Visits", icon: IdBadgeIcon, forAdmins: false },
+  { to: "/kiosk", label: "Kiosk setup", icon: ToolsIcon, forAdmins: true },
+  { to: "/people", label: "People", icon: PeopleIcon, forAdmins: true },
+  {
+    to: "/devices",
+    label: "Devices",
+    icon: DeviceMobileIcon,
+    forAdmins: true,
+  },
 ];
 
 export function Frame() {
@@ -188,101 +205,99 @@ export function Frame() {
   return (
     <div className={styles.frame}>
       <header className={styles.bar}>
-        <div className={styles.header}>
+        <div className={styles.top}>
           <Masthead organisation={organisation} />
-          {signedIn !== null && (
-            <SitePicker
-              sites={isAdmin ? signedIn.sites : []}
-              site={site}
-              onChoose={chooseSite}
-            />
-          )}
-          <ColourModeToggle />
-          {signedIn !== null && <Person me={signedIn} />}
-          {signedIn !== null && signOutUrl !== null && (
-            <SignOut href={signOutUrl} />
-          )}
-        </div>
-      </header>
-      <PageLayout
-        containerWidth="full"
-        padding="none"
-        className={styles.layout}
-      >
-        {menu.length > 0 && (
-          <PageLayout.Pane position="start" aria-label="Menu">
-            <NavList aria-label="Menu" className={styles.menu}>
-              {menu.map((item) => (
-                <MenuItem key={item.to} to={item.to} label={item.label} />
-              ))}
-            </NavList>
-          </PageLayout.Pane>
-        )}
-        <PageLayout.Content>
-          {signedIn === null ? (
-            <NotSignedIn me={me} />
-          ) : (
-            <>
-              <WarningsBanner warnings={isAdmin ? warnings : null} />
-              <Outlet
-                context={
-                  {
-                    me: signedIn,
-                    site,
-                    sitesChanged,
-                    warnings: isAdmin ? warnings : null,
-                    warningsChanged,
-                  } satisfies FrameContext
-                }
+          <div className={styles.end}>
+            <ColourModeToggle />
+            {signedIn !== null && (
+              <SitePicker
+                sites={isAdmin ? signedIn.sites : []}
+                site={site}
+                onChoose={chooseSite}
               />
-            </>
-          )}
-        </PageLayout.Content>
-      </PageLayout>
+            )}
+            {signedIn !== null && <Person me={signedIn} />}
+            {signedIn !== null && signOutUrl !== null && (
+              <SignOut href={signOutUrl} />
+            )}
+          </div>
+        </div>
+        {menu.length > 0 && (
+          <UnderlineNav
+            aria-label="Menu"
+            variant="flush"
+            hideIconsBreakpoint="small"
+            className={styles.menu}
+          >
+            {menu.map((item) => (
+              <MenuItem key={item.to} item={item} />
+            ))}
+          </UnderlineNav>
+        )}
+      </header>
+      <main className={styles.page}>
+        {signedIn === null ? (
+          <NotSignedIn me={me} />
+        ) : (
+          <>
+            <WarningsBanner warnings={isAdmin ? warnings : null} />
+            <Outlet
+              context={
+                {
+                  me: signedIn,
+                  site,
+                  sitesChanged,
+                  warnings: isAdmin ? warnings : null,
+                  warningsChanged,
+                } satisfies FrameContext
+              }
+            />
+          </>
+        )}
+      </main>
     </div>
   );
 }
 
 // A menu entry: a link to its page, marked current on that page and the
 // pages under it.
-function MenuItem({ to, label }: { to: string; label: string }) {
-  const current = useMatch({ path: to, end: false }) !== null;
+function MenuItem({ item }: { item: MenuEntry }) {
+  const current = useMatch({ path: item.to, end: false }) !== null;
   return (
-    <NavList.Item
+    <UnderlineNav.Item
       as={RouterLink}
-      to={to}
+      to={item.to}
+      leadingVisual={<item.icon />}
       aria-current={current ? "page" : undefined}
     >
-      {label}
-    </NavList.Item>
+      {item.label}
+    </UnderlineNav.Item>
   );
 }
 
-// The logo, with the organisation's name as its text alternative, or the name
-// itself when there's no logo or it won't load. Then the product name.
+// The logo, if there is one and it loads, then the organisation's name
+// (Luke, 15 Dec), which the logo needs no text alternative beside, then
+// the product's.
 function Masthead({ organisation }: { organisation: Organisation | null }) {
   const [logoFailed, setLogoFailed] = useState(false);
-
-  let brand = null;
-  if (organisation !== null) {
-    brand =
-      organisation.logoUrl === null || logoFailed ? (
-        <span>{organisation.name}</span>
-      ) : (
-        <img
-          className={styles.logo}
-          src={organisation.logoUrl}
-          alt={organisation.name}
-          onError={() => {
-            setLogoFailed(true);
-          }}
-        />
-      );
-  }
-
   return (
     <Heading as="h1" variant="small" className={styles.masthead}>
-      {brand} <span className={styles.product}>Reception</span>
+      {organisation !== null && (
+        <>
+          {organisation.logoUrl !== null && !logoFailed && (
+            <img
+              className={styles.logo}
+              src={organisation.logoUrl}
+              alt=""
+              onError={() => {
+                setLogoFailed(true);
+              }}
+            />
+          )}
+          <span>{organisation.name}</span>{" "}
+        </>
+      )}
+      <span className={styles.product}>Reception</span>
     </Heading>
   );
 }

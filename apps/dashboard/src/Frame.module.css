@@ -1,11 +1,12 @@
 /* The frame (Luke, 15 Dec): a bar across the top in the default
    background, as GitHub's, over the page in the muted one, a step lighter
-   in dark and a soft grey in light. The page's side margins are about half
-   what Primer's xlarge container left: 16px, and a quarter of the width
-   past 1280px. The bar's items sit out near the window's edges, not in
-   line with the page. */
+   in dark and a soft grey in light. The bar's items and the page share
+   their side margins: 85% of the 16px, and a quarter of the width past
+   1280px, that they were. */
 .frame {
-  --frame-margin: calc(var(--base-size-16) + max(0px, (100vw - 80rem) / 4));
+  --frame-margin: calc(
+    0.85 * (var(--base-size-16) + max(0px, (100vw - 80rem) / 4))
+  );
 
   min-height: 100vh;
   background-color: var(--bgColor-muted);
@@ -15,45 +16,36 @@
   background-color: var(--bgColor-muted);
 }
 
+/* The bar: a row with the masthead on the left and the toggle, site, who
+   is signed in and Sign out on the right, then the menu, whose current
+   page's underline sits on the bar's bottom edge. */
 .bar {
-  padding: var(--base-size-16);
+  padding: 0 var(--frame-margin);
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
   background-color: var(--bgColor-default);
 }
 
-.layout {
-  padding: var(--base-size-24) var(--frame-margin);
-}
-
-/* The menu's entries a little apart, so the one under the pointer doesn't
-   touch the current one. */
-.menu :global(ul) {
+.top {
   display: flex;
-  flex-direction: column;
-  gap: var(--base-size-4);
-}
-
-/* The bar: the organisation's logo (or name) and the product name, then
-   the site picker and who is signed in, at the end. */
-.header {
-  display: flex;
+  min-height: var(--base-size-48);
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--base-size-16);
+  gap: var(--base-size-8) var(--base-size-16);
+  padding-top: var(--base-size-12);
 }
 
 .masthead {
   display: flex;
   align-items: center;
   gap: var(--base-size-12);
-  margin-right: auto;
+  margin: 0 auto 0 0;
 }
 
 .logo {
   display: block;
   height: var(--base-size-32);
   width: auto;
-  max-width: 15rem;
+  max-width: 10rem;
   object-fit: contain;
 }
 
@@ -62,10 +54,26 @@
   font-weight: var(--base-text-weight-normal);
 }
 
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--base-size-12);
+}
+
+.menu {
+  box-shadow: none;
+}
+
 .site {
   width: auto;
 }
 
 .person {
   font-weight: var(--base-text-weight-semibold);
+}
+
+.page {
+  display: block;
+  padding: var(--base-size-24) var(--frame-margin);
 }
