@@ -388,7 +388,12 @@ test("edits a delivery button's couriers and directions", async () => {
   });
   const body = sent(asked, "PUT /api/buttons/5");
   expect(body.couriers).toEqual([
-    { name: "Bike Couriers", routing: "RECIPIENT", isActive: true },
+    {
+      name: "Bike Couriers",
+      routing: "RECIPIENT",
+      isActive: true,
+      logoImageId: null,
+    },
     {
       id: 51,
       name: "Speedy Parcels",
@@ -403,6 +408,195 @@ test("edits a delivery button's couriers and directions", async () => {
   expect(body.recipients).toEqual([
     { kind: "PERSON", personId: 21, role: "RECIPIENT" },
   ]);
+});
+
+// A file chosen for upload: its bytes don't matter to the fake API.
+const pngFile = (name: string) =>
+  new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], name, {
+    type: "image/png",
+  });
+
+test("uploads a courier's logo, which is saved with the button", async () => {
+  // The file picker offers only the types taken; a file dropped on it, or
+  // chosen as "All files", can be anything.
+  const user = userEvent.setup({ applyAccept: false });
+  const asked = signedInAs(admin, {
+    "POST /api/images": {
+      status: 201,
+      body: {
+        id: 81,
+        kind: "COURIER_LOGO",
+        url: "/api/images/81",
+        width: 512,
+        height: 128,
+      },
+    },
+    "PUT /api/buttons/5": ok(deliveries),
+  });
+  renderAt("/kiosk/buttons/5?site=1");
+  const form = await editor("Edit Deliveries");
+  const speedy = screen.getByRole("listitem", {
+    name: "Courier 1: Speedy Parcels",
+  });
+
+  // Not an image: refused here, without sending it.
+  await user.upload(
+    within(speedy).getByLabelText("Choose logo for Speedy Parcels"),
+    new File(["GIF89a"], "speedy.gif", { type: "image/gif" }),
+  );
+  expect(
+    await within(speedy).findByText("Choose a PNG, JPEG or WebP image."),
+  ).toBeDefined();
+  expect(asked.some((a) => a.startsWith("POST /api/images"))).toBe(false);
+
+  await user.upload(
+    within(speedy).getByLabelText("Choose logo for Speedy Parcels"),
+    pngFile("speedy.png"),
+  );
+  const logo = await within(speedy).findByRole("img", {
+    name: "logo for Speedy Parcels",
+  });
+  expect(logo.getAttribute("src")).toBe("/api/images/81");
+  expect(
+    within(speedy).queryByText("Choose a PNG, JPEG or WebP image."),
+  ).toBeNull();
+  const upload = sent(asked, "POST /api/images") as unknown as {
+    kind: string;
+    data: string;
+  };
+  expect(upload).toEqual({ kind: "COURIER_LOGO", data: "iVBORw0KGgo=" });
+  expect(
+    within(speedy).getByRole("button", {
+      name: "Replace logo for Speedy Parcels",
+    }),
+  ).toBeDefined();
+  // The courier's tile in the preview carries it.
+  await choose(user, "Screen", "Question 1: Which courier are you with?");
+  expect(
+    screen
+      .getByRole("img", { name: /^The screen for question 1/ })
+      .querySelector('img[src="/api/images/81"]'),
+  ).not.toBeNull();
+
+  await user.click(within(form).getByRole("button", { name: "Save" }));
+  await waitFor(() => {
+    expect(asked.some((a) => a.startsWith("PUT /api/buttons/5 "))).toBe(true);
+  });
+  expect(sent(asked, "PUT /api/buttons/5").couriers).toEqual([
+    {
+      id: 51,
+      name: "Speedy Parcels",
+      routing: "DISPATCH",
+      isActive: true,
+      logoImageId: 81,
+    },
+  ]);
+});
+
+test("shows the API's refusal of an upload, and removes a logo", async () => {
+  const user = userEvent.setup();
+  const withLogo = {
+    ...deliveries,
+    couriers: [{ ...deliveries.couriers[0], logoImageId: 80 }],
+  };
+  const asked = signedInAs(admin, {
+    "/api/buttons/5": ok(withLogo),
+    "POST /api/images": {
+      status: 400,
+      body: {
+        error: {
+          code: "bad_request",
+          message: "The image has too many pixels.",
+          requestId: "req-1",
+          details: [{ path: "data", rule: "image_too_many_pixels" }],
+        },
+      },
+    },
+    "PUT /api/buttons/5": ok(deliveries),
+  });
+  renderAt("/kiosk/buttons/5?site=1");
+  const form = await editor("Edit Deliveries");
+  const speedy = screen.getByRole("listitem", {
+    name: "Courier 1: Speedy Parcels",
+  });
+  expect(
+    within(speedy)
+      .getByRole("img", { name: "logo for Speedy Parcels" })
+      .getAttribute("src"),
+  ).toBe("/api/images/80");
+
+  await user.upload(
+    within(speedy).getByLabelText("Choose logo for Speedy Parcels"),
+    pngFile("huge.png"),
+  );
+  expect(
+    await within(speedy).findByText("The image has too many pixels."),
+  ).toBeDefined();
+  // The logo it had stays.
+  expect(
+    within(speedy).getByRole("img", { name: "logo for Speedy Parcels" }),
+  ).toBeDefined();
+
+  await user.click(
+    within(speedy).getByRole("button", {
+      name: "Remove logo for Speedy Parcels",
+    }),
+  );
+  expect(within(speedy).queryByRole("img")).toBeNull();
+  await user.click(within(form).getByRole("button", { name: "Save" }));
+  await waitFor(() => {
+    expect(asked.some((a) => a.startsWith("PUT /api/buttons/5 "))).toBe(true);
+  });
+  expect(
+    sent(asked, "PUT /api/buttons/5").couriers.map((c) => c.logoImageId),
+  ).toEqual([null]);
+});
+
+test("uploads a directions photo, shown on the directions screen", async () => {
+  const user = userEvent.setup();
+  const asked = signedInAs(admin, {
+    "POST /api/images": {
+      status: 201,
+      body: {
+        id: 82,
+        kind: "DIRECTIONS_PHOTO",
+        url: "/api/images/82",
+        width: 1600,
+        height: 1200,
+      },
+    },
+    "PUT /api/buttons/5": ok(deliveries),
+  });
+  renderAt("/kiosk/buttons/5?site=1");
+  const form = await editor("Edit Deliveries");
+
+  await user.upload(
+    within(form).getByLabelText("Choose directions photo"),
+    pngFile("dock.png"),
+  );
+  // Choosing one shows the directions screen, with it.
+  const shown = await screen.findByRole("img", {
+    name: /^The directions screen/,
+  });
+  expect(
+    within(shown)
+      .getByRole("img", { name: "A photo of where to go" })
+      .getAttribute("src"),
+  ).toBe("/api/images/82");
+  expect(within(shown).getByText("Speedy Parcels")).toBeDefined();
+  expect(within(shown).queryByText("The directions show here.")).toBeNull();
+  expect(sent(asked, "POST /api/images")).toEqual({
+    kind: "DIRECTIONS_PHOTO",
+    data: "iVBORw0KGgo=",
+  });
+
+  await user.click(within(form).getByRole("button", { name: "Save" }));
+  await waitFor(() => {
+    expect(asked.some((a) => a.startsWith("PUT /api/buttons/5 "))).toBe(true);
+  });
+  const body = sent(asked, "PUT /api/buttons/5");
+  expect(body.directionsImageId).toBe(82);
+  expect(body.deliveryDirections).toBeNull();
 });
 
 test("adds a delivery button with a courier to name", async () => {

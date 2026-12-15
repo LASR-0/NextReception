@@ -13,6 +13,9 @@ import {
   type ErrorDetail,
   ErrorResponse,
   HrtSyncStatus,
+  IMAGE_LIMITS,
+  IMAGE_TYPES,
+  type ImageKind,
   KioskConfig,
   KioskHostSearch,
   Me,
@@ -24,6 +27,7 @@ import {
   SiteDepartmentList,
   SitePeople,
   type UpdateSiteRequest,
+  UploadedImage,
   VisitClaim,
   VisitDetail,
   VisitList,
@@ -294,6 +298,57 @@ export const copyButton = (id: number, siteId: number) =>
   send("POST", `/api/buttons/${String(id)}/copy`, Button, { siteId });
 
 // Kiosk iPads (brief 3, C2), for admins: every site's.
+// An image for the kiosk (a courier's logo, a delivery's directions
+// photo), sent as base64. A file that isn't a PNG, JPEG or WebP, or is
+// over the limit, is refused here as the API would refuse it, without
+// sending 8 MB to be told so. The API re-encodes what it keeps.
+export async function uploadImage(
+  kind: ImageKind,
+  file: Blob,
+): Promise<SendResult<UploadedImage>> {
+  if (!(IMAGE_TYPES as readonly string[]).includes(file.type)) {
+    return refusedHere(
+      "Choose a PNG, JPEG or WebP image.",
+      "image_not_supported",
+    );
+  }
+  if (file.size > IMAGE_LIMITS.maxBytes) {
+    return refusedHere(
+      "The image is too large. Choose one under 8 MB.",
+      "image_too_large",
+    );
+  }
+  const data = await base64Of(file);
+  if (data === null) {
+    return refusedHere("The image couldn't be read.", "image_unreadable");
+  }
+  return send("POST", "/api/images", UploadedImage, { kind, data });
+}
+
+const refusedHere = (message: string, rule: string): Refusal => ({
+  state: "refused",
+  status: 400,
+  code: "bad_request",
+  message,
+  details: [{ path: "data", rule }],
+});
+
+// A file's bytes in base64, or null if the browser can't read it.
+function base64Of(file: Blob): Promise<string | null> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = typeof reader.result === "string" ? reader.result : "";
+      const comma = url.indexOf(",");
+      resolve(comma === -1 ? null : url.slice(comma + 1));
+    };
+    reader.onerror = () => {
+      resolve(null);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export const fetchDevices = (signal?: AbortSignal) =>
   getJson("/api/devices", DeviceList, signal);
 

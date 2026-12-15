@@ -6,6 +6,7 @@ import {
   type ButtonInput,
   type CourierInput,
   ButtonType,
+  imagePath,
   type KioskConfig,
 } from "@nextreception/contract";
 import {
@@ -71,9 +72,11 @@ import {
 import { CouriersSection, type Here, RecipientsSection } from "./ButtonTold.js";
 import { BUTTON_TYPES } from "./button-view.js";
 import { Confirm } from "./Confirm.js";
+import { ImagePicker } from "./ImagePicker.js";
 import { type KioskOutlet, useKioskSetup } from "./KioskSetupPage.js";
 import {
   KioskButtonsPreview,
+  KioskDirectionsPreview,
   KioskQuestionPreview,
   type PreviewTile,
 } from "./KioskPreview.js";
@@ -239,7 +242,8 @@ function Editor({
   // The question whose screen the preview shows, by its key; null for the
   // button screen (Luke, 15 Dec). One since removed shows the button
   // screen.
-  const [shownKey, setShownKey] = useState<number | null>(null);
+  // "directions" for a delivery's directions screen.
+  const [shownKey, setShownKey] = useState<number | "directions" | null>(null);
   // Set once saved or deleted, so leaving isn't asked about.
   const leaving = useRef(false);
 
@@ -421,7 +425,7 @@ function Editor({
     !preview.data.buttons.some((b) => b.id === tile.id);
   // The question shown in the preview, if any.
   const shownIndex =
-    showsQuestions(type) && shownKey !== null
+    showsQuestions(type) && typeof shownKey === "number"
       ? draft.keys.indexOf(shownKey)
       : -1;
   const shownField = input.fields[shownIndex];
@@ -432,8 +436,21 @@ function Editor({
           value: String(draft.keys[index]),
           label: `Question ${String(index + 1)}: ${questionName(field)}`,
         })),
+        ...(showsCouriers(type)
+          ? [{ value: "directions", label: "Directions" }]
+          : []),
       ]
     : [];
+  const showsDirections = showsCouriers(type) && shownKey === "directions";
+  const couriers = input.couriers.filter(
+    (courier) => courier.isActive && courier.name.trim() !== "",
+  );
+  // Directions are shown for a courier whose deliveries go to the people
+  // told: the first of those, for the preview.
+  const dispatched = couriers.find((courier) => courier.routing === "DISPATCH");
+  const showDirections = () => {
+    setShownKey("directions");
+  };
 
   return (
     <div className={styles.split}>
@@ -749,10 +766,23 @@ function Editor({
                       const text = event.target.value;
                       set({ deliveryDirections: text === "" ? null : text });
                     }}
+                    onFocus={showDirections}
                     rows={3}
                     block
                   />
                 }
+              />
+              <ImagePicker
+                kind="DIRECTIONS_PHOTO"
+                imageId={input.directionsImageId ?? null}
+                label="Photo"
+                what="directions photo"
+                caption="Optional: shown with the directions, such as the door to use. PNG, JPEG or WebP, under 8 MB."
+                problem={at("directionsImageId")}
+                onChange={(directionsImageId) => {
+                  set({ directionsImageId });
+                  showDirections();
+                }}
               />
             </Panel>
           </>
@@ -896,9 +926,21 @@ function Editor({
               label="Screen"
               labelHidden
               options={screens}
-              value={shownField === undefined ? "buttons" : String(shownKey)}
+              value={
+                showsDirections
+                  ? "directions"
+                  : shownField === undefined
+                    ? "buttons"
+                    : String(shownKey)
+              }
               onChange={(value) => {
-                setShownKey(value === "buttons" ? null : Number(value));
+                setShownKey(
+                  value === "buttons"
+                    ? null
+                    : value === "directions"
+                      ? "directions"
+                      : Number(value),
+                );
               }}
             />
           ) : undefined
@@ -908,6 +950,13 @@ function Editor({
           <Loading what="the preview" />
         ) : preview.state !== "ok" ? (
           <ProblemWith result={preview} />
+        ) : showsDirections ? (
+          <KioskDirectionsPreview
+            site={preview.data.site}
+            courier={dispatched?.name ?? "The courier"}
+            directions={input.deliveryDirections}
+            photoUrl={urlOf(input.directionsImageId)}
+          />
         ) : shownField !== undefined ? (
           <KioskQuestionPreview
             site={preview.data.site}
@@ -916,11 +965,10 @@ function Editor({
               field: shownField,
               step: questionStep(input.fields, shownIndex),
               hostScope: input.hostScope,
-              couriers: input.couriers
-                .filter(
-                  (courier) => courier.isActive && courier.name.trim() !== "",
-                )
-                .map((courier) => courier.name),
+              couriers: couriers.map((courier) => ({
+                name: courier.name,
+                logoUrl: urlOf(courier.logoImageId),
+              })),
             }}
           />
         ) : (
@@ -931,15 +979,22 @@ function Editor({
           />
         )}
         <p className={styles.muted}>
-          {shownField !== undefined
-            ? shownField.isActive
-              ? `Question ${String(shownIndex + 1)} as visitors see it, as you change it.`
-              : `Question ${String(shownIndex + 1)} is off, so visitors aren't asked it. It's shown to see how it looks.`
-            : saved === null
-              ? "A new button goes at the end of the list. It's marked here as you write it."
-              : offKiosk
-                ? "This button is off, so visitors don't see it. It's shown at the end, marked, to see how it looks."
-                : "The button screen, with this button marked as you change it."}
+          {showsDirections
+            ? input.deliveryDirections === null &&
+              urlOf(input.directionsImageId) === null
+              ? "With no directions or photo, drivers go straight on to Thanks."
+              : dispatched === undefined
+                ? "Drivers see this after the questions, for a courier whose deliveries go to the people told. No courier's do yet."
+                : "Drivers see this after the questions, for a courier whose deliveries go to the people told."
+            : shownField !== undefined
+              ? shownField.isActive
+                ? `Question ${String(shownIndex + 1)} as visitors see it, as you change it.`
+                : `Question ${String(shownIndex + 1)} is off, so visitors aren't asked it. It's shown to see how it looks.`
+              : saved === null
+                ? "A new button goes at the end of the list. It's marked here as you write it."
+                : offKiosk
+                  ? "This button is off, so visitors don't see it. It's shown at the end, marked, to see how it looks."
+                  : "The button screen, with this button marked as you change it."}
         </p>
       </Panel>
 
@@ -978,6 +1033,10 @@ function Editor({
     </div>
   );
 }
+
+// Where the dashboard fetches an uploaded image, if there is one.
+const urlOf = (id: number | null | undefined) =>
+  id === null || id === undefined ? null : imagePath(id);
 
 // A labelled text, its caption, and its problem.
 function Field({

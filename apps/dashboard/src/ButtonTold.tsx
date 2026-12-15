@@ -30,6 +30,7 @@ import {
   toldJobTitle,
   toldPerson,
 } from "./button-editor.js";
+import { ImagePicker } from "./ImagePicker.js";
 import { MenuSelect } from "./MenuSelect.js";
 import { Panel } from "./Panel.js";
 import styles from "./KioskSetup.module.css";
@@ -478,6 +479,17 @@ export function CouriersSection({
                     </FormControl.Validation>
                   )}
                 </FormControl>
+                <ImagePicker
+                  kind="COURIER_LOGO"
+                  imageId={courier.logoImageId ?? null}
+                  label="Logo"
+                  what={`logo for ${name}`}
+                  caption="Optional: shown on the courier's tile with its name. PNG, JPEG or WebP, under 8 MB."
+                  problem={at(`${path}.logoImageId`)}
+                  onChange={(logoImageId) => {
+                    set({ logoImageId });
+                  }}
+                />
                 <div>
                   <MenuSelect
                     label="Deliveries go to"

@@ -9,7 +9,6 @@ import {
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  PackageIcon,
   PeopleIcon,
   SearchIcon,
 } from "@primer/octicons-react";
@@ -23,7 +22,12 @@ import {
 import { HOST_SEARCH, type HostScope } from "@nextreception/contract";
 import { searchKioskHosts } from "./api.js";
 import { ICONS } from "./icons.js";
-import { HomeMiddle, Steps } from "./KioskPreview.js";
+import {
+  CourierTile,
+  DirectionsBody,
+  HomeMiddle,
+  Steps,
+} from "./KioskPreview.js";
 import {
   type AskingButton,
   type HostPick,
@@ -161,7 +165,7 @@ export function KioskTry({
     if (
       button.type === "DELIVERY" &&
       courier !== null &&
-      button.deliveryDirections !== null
+      (button.deliveryDirections !== null || button.directionsPhotoUrl !== null)
     ) {
       setScreen({ kind: "directions", button, courier });
     } else {
@@ -253,7 +257,8 @@ export function KioskTry({
         {screen.kind === "directions" && (
           <DirectionsScreen
             courier={screen.courier}
-            directions={screen.button.deliveryDirections ?? ""}
+            directions={screen.button.deliveryDirections}
+            photoUrl={screen.button.directionsPhotoUrl}
             onBack={() => {
               const asked = askedFields(screen.button, answers);
               setScreen({
@@ -488,6 +493,7 @@ function QuestionScreen({
       body = (
         <Picks
           options={couriers.map((courier) => courier.name)}
+          logos={couriers.map((courier) => courier.logoUrl)}
           picked={given?.kind === "courier" ? given.courier.name : undefined}
           onPick={(name) => {
             const courier = couriers.find((c) => c.name === name);
@@ -769,12 +775,15 @@ function Picks({
   onPick,
   skip,
   wide = false,
+  logos,
 }: {
   options: readonly string[];
   picked: string | undefined;
   onPick: (option: string) => void;
   skip: ReactNode;
   wide?: boolean;
+  // The couriers' logos, by option.
+  logos?: readonly (string | null)[];
 }) {
   return (
     <div className={styles.scroll}>
@@ -789,7 +798,13 @@ function Picks({
               onPick(option);
             }}
           >
-            {option}
+            {logos === undefined ? (
+              option
+            ) : (
+              <CourierTile
+                courier={{ name: option, logoUrl: logos[index] ?? null }}
+              />
+            )}
           </button>
         ))}
       </div>
@@ -877,11 +892,13 @@ function Photo({
 function DirectionsScreen({
   courier,
   directions,
+  photoUrl,
   onBack,
   onNext,
 }: {
   courier: KioskCourier;
-  directions: string;
+  directions: string | null;
+  photoUrl: string | null;
   onBack: () => void;
   onNext: () => void;
 }) {
@@ -891,13 +908,11 @@ function DirectionsScreen({
         <BackButton onBack={onBack} />
       </div>
       <p className={styles.heading}>Where to go</p>
-      <div className={styles.directions}>
-        <PackageIcon className={styles.bigIcon} />
-        <div className={styles.directionsText}>
-          <p className={styles.courier}>{courier.name}</p>
-          <p className={styles.body}>{directions}</p>
-        </div>
-      </div>
+      <DirectionsBody
+        courier={courier.name}
+        directions={directions}
+        photoUrl={photoUrl}
+      />
       <div className={styles.end}>
         <button type="button" className={preview.next} onClick={onNext}>
           Next

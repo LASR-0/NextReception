@@ -269,3 +269,64 @@
   color: var(--fgColor-muted);
   font-size: var(--text-body-size-small);
 }
+
+/* An uploaded image: a courier's logo, a delivery's directions photo. The
+   thumbnail sits on a checked ground so a logo's transparency shows. */
+.image {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-4);
+}
+
+.imageLabel {
+  font-size: var(--text-body-size-medium);
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.imageRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--base-size-12);
+}
+
+.imageLogo,
+.imagePhoto,
+.imageNoLogo,
+.imageNoPhoto {
+  box-sizing: border-box;
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+}
+
+.imageLogo,
+.imageNoLogo {
+  width: 96px;
+  height: 64px;
+}
+
+.imagePhoto,
+.imageNoPhoto {
+  width: 160px;
+  height: 120px;
+}
+
+.imageLogo,
+.imagePhoto {
+  object-fit: contain;
+  background: repeating-conic-gradient(
+      var(--bgColor-muted) 0% 25%,
+      var(--bgColor-default) 0% 50%
+    )
+    50% / 16px 16px;
+}
+
+.imageNoLogo,
+.imageNoPhoto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+}

@@ -82,7 +82,7 @@ const config: KioskConfig = {
   departments: [{ id: 7, name: "Workshop" }],
 };
 
-function tryingIt() {
+function tryingIt(configured: KioskConfig = config) {
   const asked = fakeApi({
     "/api/me": ok(admin),
     "/api/organisation": ok({
@@ -91,7 +91,7 @@ function tryingIt() {
       signOutUrl: null,
     }),
     "/api/sites/1": ok(site),
-    "/api/sites/1/kiosk-config": ok(config),
+    "/api/sites/1/kiosk-config": ok(configured),
     // The API's search, as the kiosk's (its own tests check the matching).
     "POST /api/sites/1/hosts/search": ok({
       results: [
@@ -213,6 +213,47 @@ test("asks a driver who it's for only after a courier that goes to them, and sho
   await user.click(ipad.getByRole("button", { name: "Example Parcels" }));
   expect(ipad.getByText("Step 2 of 2")).toBeDefined();
   expect(ipad.getByRole("searchbox", { name: "Who is it for?" })).toBeDefined();
+});
+
+test("shows couriers' logos, and directions that are only a photo", async () => {
+  const user = userEvent.setup();
+  tryingIt({
+    ...config,
+    buttons: config.buttons.map((button) =>
+      button.type === "DELIVERY"
+        ? {
+            ...button,
+            couriers: button.couriers.map((courier) =>
+              courier.id === 1
+                ? { ...courier, logoUrl: "/api/images/81" }
+                : courier,
+            ),
+            deliveryDirections: null,
+            directionsPhotoUrl: "/api/images/82",
+          }
+        : button,
+    ),
+  });
+  const ipad = within(await kiosk());
+
+  await user.click(ipad.getByRole("button", { name: "Tap to sign in" }));
+  await user.click(ipad.getByRole("button", { name: /Deliveries/ }));
+  const freight = ipad.getByRole("button", { name: "Example Freight" });
+  expect(freight.querySelector("img")?.getAttribute("src")).toBe(
+    "/api/images/81",
+  );
+  expect(
+    ipad.getByRole("button", { name: "Example Parcels" }).querySelector("img"),
+  ).toBeNull();
+  await user.click(freight);
+  expect(ipad.getByText("Where to go")).toBeDefined();
+  expect(
+    ipad
+      .getByRole("img", { name: "A photo of where to go" })
+      .getAttribute("src"),
+  ).toBe("/api/images/82");
+  await user.click(ipad.getByRole("button", { name: "Next" }));
+  expect(ipad.getByText("Thanks for the delivery")).toBeDefined();
 });
 
 test("a visitor signed in while trying it can sign out again", async () => {

@@ -9,8 +9,10 @@ import {
   CalendarIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  PackageIcon,
   SearchIcon,
 } from "@primer/octicons-react";
+import type { ReactNode } from "react";
 import { ICONS } from "./icons.js";
 import { hostSearchHint, layoutParts } from "./kiosk-view.js";
 import { dayIn, formatShortDate, formatTime } from "./times.js";
@@ -185,8 +187,14 @@ export interface QuestionScreen {
   step: { step: number; steps: number } | null;
   // Who a question of who they're here to see can pick.
   hostScope: HostScope | null;
-  // The couriers a delivery button offers: the active ones with a name.
-  couriers: readonly string[];
+  // The couriers a delivery button offers: the active ones with a name,
+  // and where each one's logo is, if it has one.
+  couriers: readonly PreviewCourier[];
+}
+
+export interface PreviewCourier {
+  name: string;
+  logoUrl: string | null;
 }
 
 const TYPED_ANSWERS: ReadonlySet<FieldType> = new Set([
@@ -305,9 +313,9 @@ function Answer({ screen }: { screen: QuestionScreen }) {
         <span className={styles.unwritten}>The couriers show here.</span>
       ) : (
         <div className={styles.couriers}>
-          {screen.couriers.map((name, index) => (
+          {screen.couriers.map((courier, index) => (
             <span key={index} className={styles.choice}>
-              {name}
+              <CourierTile courier={courier} />
             </span>
           ))}
         </div>
@@ -356,5 +364,107 @@ function NextButton() {
       Next
       <ChevronRightIcon className={styles.backIcon} />
     </span>
+  );
+}
+
+// A courier's tile: its logo, if it has one, over its name. The logo is
+// decoration: the name says which courier it is.
+export function CourierTile({ courier }: { courier: PreviewCourier }) {
+  return courier.logoUrl === null ? (
+    courier.name
+  ) : (
+    <span className={styles.courierWithLogo}>
+      <img className={styles.courierLogo} src={courier.logoUrl} alt="" />
+      {courier.name}
+    </span>
+  );
+}
+
+// Where a driver goes before anyone is told: the courier, the directions
+// and the photo, either of which can be left out.
+export function DirectionsBody({
+  courier,
+  directions,
+  photoUrl,
+}: {
+  courier: string;
+  directions: ReactNode;
+  photoUrl: string | null;
+}) {
+  return (
+    <div className={styles.directionsWith}>
+      <div className={styles.directions}>
+        <PackageIcon className={styles.directionsIcon} />
+        <div className={styles.directionsText}>
+          <p className={styles.directionsCourier}>{courier}</p>
+          {directions !== null && directions !== undefined && (
+            <p className={styles.directionsBody}>{directions}</p>
+          )}
+        </div>
+      </div>
+      {photoUrl !== null && (
+        <img
+          className={styles.directionsPhoto}
+          src={photoUrl}
+          alt="A photo of where to go"
+        />
+      )}
+    </div>
+  );
+}
+
+// The directions screen, as the editor shows it: for a courier whose
+// deliveries go to the people told, after its questions.
+export function KioskDirectionsPreview({
+  site,
+  courier,
+  directions,
+  photoUrl,
+}: {
+  site: KioskSite;
+  courier: string;
+  directions: string | null;
+  photoUrl: string | null;
+}) {
+  const mode = site.themeMode === "DARK" ? "dark" : "light";
+  return (
+    <div
+      className={styles.ipad}
+      data-color-mode={mode}
+      data-light-theme="light"
+      data-dark-theme="dark"
+      role="img"
+      aria-label={`The directions screen, in the ${mode} theme`}
+    >
+      <div className={styles.question}>
+        <div className={styles.questionWhole}>
+          <div className={styles.top}>
+            <span className={styles.back}>
+              <ChevronLeftIcon className={styles.backIcon} />
+              Back
+            </span>
+          </div>
+          <p className={styles.questionTitle}>Where to go</p>
+          <DirectionsBody
+            courier={courier}
+            directions={
+              directions ??
+              (photoUrl === null ? (
+                <span className={styles.unwritten}>
+                  The directions show here.
+                </span>
+              ) : null)
+            }
+            photoUrl={photoUrl}
+          />
+          <span className={styles.directionsNext}>
+            <span className={styles.next}>
+              Next
+              <ChevronRightIcon className={styles.backIcon} />
+            </span>
+          </span>
+        </div>
+      </div>
+    </div>
   );
 }

@@ -468,3 +468,79 @@
   font-size: calc(22 * var(--pt));
   white-space: normal;
 }
+
+/* A courier's logo over its name. */
+.courierWithLogo {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(8 * var(--pt));
+  padding: calc(10 * var(--pt)) 0;
+}
+
+.courierLogo {
+  max-width: 100%;
+  height: calc(48 * var(--pt));
+  object-fit: contain;
+}
+
+/* Where a driver goes: the directions, and the photo beside them. */
+.directionsWith {
+  display: flex;
+  min-height: 0;
+  align-items: flex-start;
+  gap: calc(24 * var(--pt));
+}
+
+.directions {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: flex-start;
+  gap: calc(24 * var(--pt));
+  padding: calc(32 * var(--pt));
+  border-radius: calc(12 * var(--pt));
+  background: var(--bgColor-attention-muted);
+}
+
+.directionsIcon {
+  flex-shrink: 0;
+  width: calc(48 * var(--pt));
+  height: calc(48 * var(--pt));
+  color: var(--fgColor-attention);
+}
+
+.directionsText {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: calc(12 * var(--pt));
+}
+
+.directionsCourier {
+  margin: 0;
+  font-size: calc(26 * var(--pt));
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.directionsBody {
+  margin: 0;
+  font-size: calc(24 * var(--pt));
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.directionsPhoto {
+  max-width: 50%;
+  max-height: calc(440 * var(--pt));
+  border-radius: calc(12 * var(--pt));
+  object-fit: contain;
+}
+
+.directionsNext {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+}

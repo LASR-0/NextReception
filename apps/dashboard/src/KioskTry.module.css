@@ -277,40 +277,6 @@
   font-weight: var(--base-text-weight-semibold);
 }
 
-/* A delivery to dispatch: where the driver goes. */
-.directions {
-  display: flex;
-  align-items: flex-start;
-  gap: calc(24 * var(--pt));
-  padding: calc(32 * var(--pt));
-  border-radius: calc(12 * var(--pt));
-  background: var(--bgColor-attention-muted);
-}
-
-.bigIcon {
-  flex-shrink: 0;
-  width: calc(48 * var(--pt));
-  height: calc(48 * var(--pt));
-  color: var(--fgColor-attention);
-}
-
-.directionsText {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: calc(12 * var(--pt));
-}
-
-.courier {
-  margin: 0;
-  font-size: calc(26 * var(--pt));
-  font-weight: var(--base-text-weight-semibold);
-}
-
-.directionsText .body {
-  color: var(--fgColor-default);
-}
-
 .end {
   display: flex;
   justify-content: flex-end;

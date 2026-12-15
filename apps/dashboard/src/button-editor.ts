@@ -61,6 +61,7 @@ export function inputOf(button: Button): ButtonInput {
     thanksBody: button.thanksBody,
     returningVisitors: button.returningVisitors,
     deliveryDirections: button.deliveryDirections,
+    directionsImageId: button.directionsImageId,
     fields: button.fields.map((field) => ({
       id: field.id,
       type: field.type,
@@ -156,6 +157,7 @@ export function starter(type: ButtonType): ButtonInput {
     thanksBody: "",
     returningVisitors: false,
     deliveryDirections: null,
+    directionsImageId: null,
     fields:
       type === "CHECK_IN"
         ? [newQuestion("FULL_NAME"), newQuestion("HOST")]
@@ -271,8 +273,9 @@ export function editorPaths(input: ButtonInput): string[] {
       ? [
           "couriers",
           "deliveryDirections",
+          "directionsImageId",
           ...input.couriers.flatMap((_, i) =>
-            ["", ".id", ".name", ".routing", ".isActive"].map(
+            ["", ".id", ".name", ".routing", ".isActive", ".logoImageId"].map(
               (part) => `couriers[${String(i)}]${part}`,
             ),
           ),
@@ -343,6 +346,7 @@ export const newCourier = (): CourierInput => ({
   name: "",
   routing: "DISPATCH",
   isActive: true,
+  logoImageId: null,
 });
 
 // Where a courier's deliveries go (D66).
