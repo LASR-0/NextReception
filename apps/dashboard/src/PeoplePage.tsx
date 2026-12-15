@@ -316,44 +316,46 @@ function PeopleTable({
     );
   }
   return (
-    <Table.Container>
-      <Table.Title as="h3" id="people-shown">
-        {shown.length === 1 ? "1 person" : `${String(shown.length)} people`}
-      </Table.Title>
-      <DataTable
-        aria-labelledby="people-shown"
-        data={shown}
-        columns={[
-          {
-            id: "name",
-            header: "Name",
-            rowHeader: true,
-            width: "growCollapse",
-            renderCell: (person) => <Name person={person} search={search} />,
-          },
-          {
-            header: "Department",
-            field: "departmentName",
-            width: "growCollapse",
-          },
-          {
-            id: "status",
-            header: "Status",
-            width: "auto",
-            renderCell: (person) => (
-              <Status person={person} today={people.today} />
-            ),
-          },
-          {
-            id: "backup",
-            header: "Backup",
-            width: "growCollapse",
-            renderCell: (person) =>
-              person.backupName ?? <Text className={styles.muted}>None</Text>,
-          },
-        ]}
-      />
-    </Table.Container>
+    <div className={styles.tableScroll}>
+      <Table.Container>
+        <Table.Title as="h3" id="people-shown">
+          {shown.length === 1 ? "1 person" : `${String(shown.length)} people`}
+        </Table.Title>
+        <DataTable
+          aria-labelledby="people-shown"
+          data={shown}
+          columns={[
+            {
+              id: "name",
+              header: "Name",
+              rowHeader: true,
+              width: "growCollapse",
+              renderCell: (person) => <Name person={person} search={search} />,
+            },
+            {
+              header: "Department",
+              field: "departmentName",
+              width: "growCollapse",
+            },
+            {
+              id: "status",
+              header: "Status",
+              width: "auto",
+              renderCell: (person) => (
+                <Status person={person} today={people.today} />
+              ),
+            },
+            {
+              id: "backup",
+              header: "Backup",
+              width: "growCollapse",
+              renderCell: (person) =>
+                person.backupName ?? <Text className={styles.muted}>None</Text>,
+            },
+          ]}
+        />
+      </Table.Container>
+    </div>
   );
 }
 

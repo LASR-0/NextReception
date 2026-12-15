@@ -348,65 +348,67 @@ function VisitTable({
       : formatMoment(at, timeZone);
 
   return (
-    <Table.Container>
-      <Table.Title as="h3" id="visits-shown">
-        {shown.length === 1 ? "1 visit" : `${String(shown.length)} visits`}
-      </Table.Title>
-      <DataTable
-        aria-labelledby="visits-shown"
-        data={shown}
-        columns={[
-          {
-            id: "visitor",
-            header: "Visitor",
-            rowHeader: true,
-            width: "growCollapse",
-            renderCell: (visit) => <Visitor visit={visit} search={search} />,
-          },
-          { header: "Type", field: "buttonLabel", width: "growCollapse" },
-          {
-            id: "hereFor",
-            header: "Here for",
-            width: "growCollapse",
-            renderCell: (visit) => <HereFor visit={visit} />,
-          },
-          {
-            id: "status",
-            header: "Status",
-            width: "auto",
-            renderCell: (visit) => {
-              const status = statusOf(visit);
-              return <Label variant={status.variant}>{status.label}</Label>;
+    <div className={styles.tableScroll}>
+      <Table.Container>
+        <Table.Title as="h3" id="visits-shown">
+          {shown.length === 1 ? "1 visit" : `${String(shown.length)} visits`}
+        </Table.Title>
+        <DataTable
+          aria-labelledby="visits-shown"
+          data={shown}
+          columns={[
+            {
+              id: "visitor",
+              header: "Visitor",
+              rowHeader: true,
+              width: "growCollapse",
+              renderCell: (visit) => <Visitor visit={visit} search={search} />,
             },
-          },
-          {
-            id: "in",
-            header: "In",
-            width: "auto",
-            renderCell: (visit) => when(visit.signedInAt),
-          },
-          {
-            id: "out",
-            header: "Out",
-            width: "auto",
-            renderCell: (visit) => {
-              if (visit.signedOutAt !== null) return when(visit.signedOutAt);
-              if (
-                visit.status === "SIGNED_IN" &&
-                visit.expectedOutAt !== null
-              ) {
-                return (
-                  <Text className={styles.muted}>
-                    by {when(visit.expectedOutAt)}
-                  </Text>
-                );
-              }
-              return null;
+            { header: "Type", field: "buttonLabel", width: "growCollapse" },
+            {
+              id: "hereFor",
+              header: "Here for",
+              width: "growCollapse",
+              renderCell: (visit) => <HereFor visit={visit} />,
             },
-          },
-        ]}
-      />
-    </Table.Container>
+            {
+              id: "status",
+              header: "Status",
+              width: "auto",
+              renderCell: (visit) => {
+                const status = statusOf(visit);
+                return <Label variant={status.variant}>{status.label}</Label>;
+              },
+            },
+            {
+              id: "in",
+              header: "In",
+              width: "auto",
+              renderCell: (visit) => when(visit.signedInAt),
+            },
+            {
+              id: "out",
+              header: "Out",
+              width: "auto",
+              renderCell: (visit) => {
+                if (visit.signedOutAt !== null) return when(visit.signedOutAt);
+                if (
+                  visit.status === "SIGNED_IN" &&
+                  visit.expectedOutAt !== null
+                ) {
+                  return (
+                    <Text className={styles.muted}>
+                      by {when(visit.expectedOutAt)}
+                    </Text>
+                  );
+                }
+                return null;
+              },
+            },
+          ]}
+        />
+      </Table.Container>
+    </div>
   );
 }
 

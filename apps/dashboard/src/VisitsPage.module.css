@@ -68,3 +68,13 @@
 .live {
   margin-bottom: var(--base-size-16);
 }
+
+/* On a narrow screen the table keeps its columns and scrolls sideways, as
+   GitHub's do, instead of squeezing them until their text overlaps. */
+.tableScroll :global(.TableOverflowWrapper) {
+  overflow-x: auto;
+}
+
+.tableScroll table {
+  min-width: 46rem;
+}
