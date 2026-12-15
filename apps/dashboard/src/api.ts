@@ -24,6 +24,7 @@ import {
   PersonEmail,
   Site,
   SiteDepartment,
+  SiteList,
   SiteDepartmentList,
   SitePeople,
   type UpdateSiteRequest,
@@ -227,6 +228,14 @@ export const searchMyBackupChoices = (query: string) =>
 
 // A site's settings and whether its setup is published (D59), for admins.
 // A change saves to the setup the kiosk doesn't show until it's published.
+// Every site, and the HRT locations a new one can be made from (admins).
+export const fetchSites = (signal?: AbortSignal) =>
+  getJson("/api/sites", SiteList, signal);
+
+// A new site for an HRT location, with the usual settings (D55).
+export const addSite = (locationId: number) =>
+  send("POST", "/api/sites", Site, { locationId });
+
 export const fetchSite = (siteId: number, signal?: AbortSignal) =>
   getJson(`/api/sites/${String(siteId)}`, Site, signal);
 

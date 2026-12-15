@@ -8,6 +8,7 @@ import {
   DeviceMobileIcon,
   IdBadgeIcon,
   type Icon,
+  LocationIcon,
   MoonIcon,
   PeopleIcon,
   SignOutIcon,
@@ -83,6 +84,7 @@ const MENU: readonly MenuEntry[] = [
     icon: DeviceMobileIcon,
     forAdmins: true,
   },
+  { to: "/sites", label: "Sites", icon: LocationIcon, forAdmins: true },
 ];
 
 export function Frame() {

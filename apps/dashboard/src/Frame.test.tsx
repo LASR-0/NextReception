@@ -84,7 +84,13 @@ test("the start opens Visits, marked in the menu, with the admins' pages for adm
   });
   expect(await screen.findByRole("heading", { name: "Visits" })).toBeDefined();
   expect(currentInMenu()).toEqual(["Visits"]);
-  expect(menuLinks()).toEqual(["Visits", "Kiosk setup", "People", "Devices"]);
+  expect(menuLinks()).toEqual([
+    "Visits",
+    "Kiosk setup",
+    "People",
+    "Devices",
+    "Sites",
+  ]);
 });
 
 test("for anyone else, the start opens Visits too, and People isn't in the menu", async () => {

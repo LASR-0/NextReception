@@ -216,7 +216,15 @@ To check the Caddy block itself against a real Caddy, with forged headers, run `
 
 ## Setting a site up
 
-Until the dashboard has pages for it, a site is set up with the `site-setup` command, from a setup file: one site's settings, buttons (with their questions, couriers and recipients) and the departments it hides, as JSON. People are named by email and departments by name. A department shows on a site's kiosk only if HRT lists an active manager for it based at that site (D84, D86): those managers are who it notifies, and a manager at another site is never told, so fix a missing one in HRT. A button's recipient is one of three kinds (D85): a person, `{"kind": "PERSON", "email": ..., "role": ...}` (a recipient with no `kind` is a person); a department's HRT managers based at the site, all of them, `{"kind": "DEPARTMENT_MANAGERS", "department": ..., "role": ...}`; or everyone active at the site with an HRT job title, `{"kind": "JOB_TITLE", "jobTitle": ..., "role": ...}`, case ignored. Keep the real sites' files outside the repo.
+In the dashboard, as an admin: **Sites**, then **Add a site**, picks an HRT location that has no site yet. The new site starts with the location's name and time zone, the usual settings and no buttons, and opens in **Kiosk setup**, where its home screen, buttons, departments and settings are set up; **Publish to kiosk** sends them to its iPads. Deleting a site isn't in the dashboard. An admin can, signed in at NextReception's address, from the browser's developer tools console, with the site's id (`site_setup sites` lists them):
+
+```js
+(await fetch("/api/sites/4", { method: "DELETE" })).status
+```
+
+`204` is deleted. A site with buttons, iPads or visits on record is refused, with the reason in the answer's body; delete its buttons and devices first. A site with visits can't be deleted until they've all reached the end of their retention.
+
+The `site-setup` command does the same from a setup file, to copy a setup between sites or keep one outside the dashboard: one site's settings, buttons (with their questions, couriers and recipients) and the departments it hides, as JSON. People are named by email and departments by name. A department shows on a site's kiosk only if HRT lists an active manager for it based at that site (D84, D86): those managers are who it notifies, and a manager at another site is never told, so fix a missing one in HRT. A button's recipient is one of three kinds (D85): a person, `{"kind": "PERSON", "email": ..., "role": ...}` (a recipient with no `kind` is a person); a department's HRT managers based at the site, all of them, `{"kind": "DEPARTMENT_MANAGERS", "department": ..., "role": ...}`; or everyone active at the site with an HRT job title, `{"kind": "JOB_TITLE", "jobTitle": ..., "role": ...}`, case ignored. Keep the real sites' files outside the repo.
 
 On the server, from the folder with `compose.yaml` (`-T`, so files can go in and out):
 
@@ -246,29 +254,24 @@ An import is all or nothing: any problem (an email no one has, a department that
 
 On a development machine, the same commands run as `pnpm --filter @nextreception/api --silent site-setup ...` (`--silent` keeps pnpm's own lines out of an exported file).
 
-To check what the kiosk will show, as an admin in the browser: `/api/sites/1/kiosk-config` is the setup as it is now, and `/api/sites/1/kiosk-config?source=published` is what's published. `/api/sites/1` says whether the site has unpublished changes. `/api/sites/1/departments` lists the departments, each with `hasHrtManager`, `hasManagerAtSite` and `onKiosk`: one with `hasManagerAtSite` false is off that site's kiosk until someone gives it a manager there in HRT (with `hasHrtManager` true, its managers are all at other sites). Discarding them (`POST /api/sites/1/discard`) waits for the dashboard's pages.
+To check what the kiosk will show, as an admin in the browser: `/api/sites/1/kiosk-config` is the setup as it is now, and `/api/sites/1/kiosk-config?source=published` is what's published. `/api/sites/1` says whether the site has unpublished changes. `/api/sites/1/departments` lists the departments, each with `hasHrtManager`, `hasManagerAtSite` and `onKiosk`: one with `hasManagerAtSite` false is off that site's kiosk until someone gives it a manager there in HRT (with `hasHrtManager` true, its managers are all at other sites). Kiosk setup in the dashboard shows the same: its preview, its Departments tab, and **Discard changes**.
 
 ## Pairing a kiosk iPad
 
 Each reception iPad is a device of one site: it shows that site's published setup, and visitors who sign in on it are that site's. Pairing gives the iPad a token, which it keeps in its Keychain and sends with every request; the server keeps only a hash of it.
 
-1. **Add the device.** Until the dashboard's Devices page exists, an admin does this in the browser: signed in at NextReception's address, open the developer tools' console and run, with the site's id (`site_setup sites` lists them) and a name for the iPad:
-
-   ```js
-   await (await fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ siteId: 1, name: "Front desk" }) })).json()
-   ```
-
-   The answer has a six-digit `pairingCode`. It works once, until `pairingExpiresAt` (10 minutes), and isn't shown again.
-
+1. **Add the device.** In the dashboard, as an admin: **Devices**, with the site picked, then **Add device** and a name for the iPad. It shows a six-digit code, which works once, for 10 minutes, and isn't shown again.
 2. **Type the code on the iPad**, in the app's pairing screen.
-3. **Check the device list** (`/api/devices` in the browser): the device is `PAIRED`, and `isOnline` once it checks in, within about a minute.
+3. **Check the device**, on the Devices page: it shows as paired, and online once it checks in, within about a minute.
 
-Afterwards, with the device's `id` (from the list), in the console:
+Afterwards, from the device's card on the Devices page:
 
-- **The code expired, or a new iPad replaces this one:** `POST /api/devices/<id>/pair-again` gives a new code. If the device was paired, its old iPad is stopped at once.
-- **An iPad is lost, or retired:** `POST /api/devices/<id>/unpair` stops it on its next request. The device stays, to be paired again.
-- **Rename it:** `PATCH /api/devices/<id>` with `{"name": "..."}`.
-- **Delete it:** `DELETE /api/devices/<id>`, only for a device no visitor signed in on (otherwise, unpair it).
+- **The code expired, or a new iPad replaces this one:** **Pair again** gives a new code. If the device was paired, its old iPad is stopped at once.
+- **An iPad is lost, or retired:** **Unpair** stops it on its next request. The device stays, to be paired again.
+- **Rename** it.
+- **Delete** it, only for a device no visitor signed in on (otherwise, unpair it).
+
+The same can be done through the API, as the Devices page does: `POST /api/devices` with `{"siteId": ..., "name": ...}`, then `POST /api/devices/<id>/pair-again`, `/unpair`, `PATCH` and `DELETE /api/devices/<id>`.
 
 Ten wrong codes within 10 minutes, from any iPad, stop all pairing until they're 10 minutes old, and log a `pairing_locked` alert line (below). Wait, then try again.
 

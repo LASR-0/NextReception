@@ -15,6 +15,7 @@ import { NotAllowed } from "./NotAllowed.js";
 import { NotFound } from "./NotFound.js";
 import { PeoplePage } from "./PeoplePage.js";
 import { PersonPanel } from "./PersonPanel.js";
+import { SitesPage } from "./SitesPage.js";
 import { VisitPanel } from "./VisitPanel.js";
 import { VisitsPage } from "./VisitsPage.js";
 import { YouPage } from "./YouPage.js";
@@ -63,6 +64,14 @@ export const routes: RouteObject[] = [
         element: (
           <AdminsOnly>
             <DevicesPage />
+          </AdminsOnly>
+        ),
+      },
+      {
+        path: "sites",
+        element: (
+          <AdminsOnly>
+            <SitesPage />
           </AdminsOnly>
         ),
       },
