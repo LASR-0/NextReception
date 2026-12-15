@@ -17,7 +17,8 @@ import {
 } from "./buttons.js";
 import type { Database, DatabaseClient } from "./db.js";
 import type { Prisma } from "./generated/prisma/client.js";
-import { type Problem, refusal } from "./parse-body.js";
+import { imageProblems } from "./images.js";
+import { type Problem, pathText, refusal } from "./parse-body.js";
 import { HttpError } from "./errors.js";
 
 // A site's whole setup as a setup file (brief 2, F2; D43): its settings,
@@ -92,6 +93,11 @@ export async function exportSiteSetup(
     thanksBody: button.thanksBody,
     returningVisitors: button.returningVisitors,
     deliveryDirections: button.deliveryDirections,
+    // Images only when there are some, so a setup published before they
+    // could be added reads the same as one without.
+    ...(button.directionsImageId === null
+      ? {}
+      : { directionsImageId: button.directionsImageId }),
     fields: button.fields.map((field) => ({
       id: field.id,
       type: field.type,
@@ -101,12 +107,15 @@ export async function exportSiteSetup(
       ...(field.options === undefined ? {} : { options: field.options }),
       isActive: field.isActive,
     })),
-    couriers: button.couriers.map(({ id, name, routing, isActive }) => ({
-      id,
-      name,
-      routing,
-      isActive,
-    })),
+    couriers: button.couriers.map(
+      ({ id, name, routing, isActive, logoImageId }) => ({
+        id,
+        name,
+        routing,
+        isActive,
+        ...(logoImageId === null ? {} : { logoImageId }),
+      }),
+    ),
     recipients: button.recipients
       .map((recipient): SetupRecipient => {
         switch (recipient.kind) {
@@ -518,6 +527,13 @@ async function resolveSetup(
     return { departmentId, hidden: entry.hidden };
   });
 
+  // Images must be on this server, uploaded for what they're used as.
+  for (const [i, button] of setup.buttons.entries()) {
+    for (const { path, rule, sentence } of await imageProblems(tx, button)) {
+      add(pathText(["buttons", i, ...path]), rule, sentence);
+    }
+  }
+
   if (problems.length > 0) throw refusal(problems);
   return { recipients, departments };
 }
@@ -561,6 +577,7 @@ async function writeSetup(
       thanksBody: button.thanksBody,
       returningVisitors: button.returningVisitors,
       deliveryDirections: button.deliveryDirections,
+      directionsImageId: button.directionsImageId ?? null,
       fields: button.fields,
       couriers: button.couriers,
       recipients: resolved.recipients[position] ?? [],

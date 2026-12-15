@@ -38,6 +38,9 @@ export interface KioskSetup {
     | "receptionPhone"
   >;
   logoUrl: string | null;
+  // Where the reader fetches an uploaded image: the kiosk by its own route,
+  // an admin's preview by the dashboard's.
+  imageUrl: (id: number) => string;
   // In the site's order, active or not.
   buttons: readonly Pick<
     Button,
@@ -52,6 +55,7 @@ export interface KioskSetup {
     | "thanksBody"
     | "returningVisitors"
     | "deliveryDirections"
+    | "directionsImageId"
     | "fields"
     | "couriers"
   >[];
@@ -87,6 +91,7 @@ export function buildKioskConfig(
         iconKnown: (icon) => known("IconPreset", icon),
         hostScopeKnown: (scope) => known("HostScope", scope),
         routingKnown: (routing) => known("CourierRouting", routing),
+        imageUrl: setup.imageUrl,
       },
     );
     return kioskButton === null ? [] : [kioskButton];
@@ -123,12 +128,13 @@ interface Known {
   iconKnown: (icon: string) => boolean;
   hostScopeKnown: (scope: string) => boolean;
   routingKnown: (routing: string) => boolean;
+  imageUrl: (id: number) => string;
 }
 
 // One active button as the kiosk sees it, or null if it can't show it.
 function toKioskButton(
   button: SetupButton,
-  { iconKnown, hostScopeKnown, routingKnown }: Known,
+  { iconKnown, hostScopeKnown, routingKnown, imageUrl }: Known,
 ): KioskButton | null {
   const base = {
     id: button.id,
@@ -195,8 +201,17 @@ function toKioskButton(
           .filter(
             (courier) => courier.isActive && routingKnown(courier.routing),
           )
-          .map(({ id, name, routing }) => ({ id, name, routing })),
+          .map(({ id, name, routing, logoImageId }) => ({
+            id,
+            name,
+            routing,
+            logoUrl: logoImageId === null ? null : imageUrl(logoImageId),
+          })),
         deliveryDirections: button.deliveryDirections,
+        directionsPhotoUrl:
+          button.directionsImageId === null
+            ? null
+            : imageUrl(button.directionsImageId),
         ...(asksForHost && button.hostScope !== null
           ? { hostScope: button.hostScope }
           : {}),

@@ -162,6 +162,16 @@ export {
   isCalendarDate,
 } from "./schemas/sign-in.js";
 export {
+  IMAGE_LIMITS,
+  IMAGE_TYPES,
+  IMAGE_UPLOAD_BODY_LIMIT_BYTES,
+  ImageKind,
+  UploadImageRequest,
+  UploadedImage,
+  imagePath,
+  kioskImagePath,
+} from "./schemas/image.js";
+export {
   SETTING_LIMITS,
   Settings,
   UpdateSettingsRequest,

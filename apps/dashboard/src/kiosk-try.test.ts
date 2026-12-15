@@ -31,11 +31,13 @@ const freight = {
   id: 1,
   name: "Example Freight",
   routing: "DISPATCH" as const,
+  logoUrl: null,
 };
 const parcels = {
   id: 2,
   name: "Example Parcels",
   routing: "RECIPIENT" as const,
+  logoUrl: null,
 };
 
 const delivery: Extract<KioskButton, { type: "DELIVERY" }> = {
@@ -50,6 +52,7 @@ const delivery: Extract<KioskButton, { type: "DELIVERY" }> = {
   couriers: [freight, parcels],
   hostScope: "PEOPLE",
   deliveryDirections: "Round the back, to the roller door.",
+  directionsPhotoUrl: null,
 };
 
 const meeting: AskingButton = {

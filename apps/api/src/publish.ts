@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { KioskConfig, Site } from "@nextreception/contract";
-import { SiteSetup } from "@nextreception/contract";
+import { SiteSetup, kioskImagePath } from "@nextreception/contract";
 import { recordAudit } from "./audit.js";
 import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
@@ -224,6 +224,7 @@ export function publishedKioskSetup(
   setup: SiteSetup,
   departments: readonly { id: number; name: string }[],
   logoUrl: string | null,
+  imageUrl: (id: number) => string = kioskImagePath,
 ): KioskSetup {
   const id = (value: number | undefined) => {
     if (value === undefined) throw new Error("A published setup has every id");
@@ -237,13 +238,16 @@ export function publishedKioskSetup(
   return {
     site: setup.settings,
     logoUrl,
+    imageUrl,
     buttons: setup.buttons.map((button) => ({
       ...button,
       id: id(button.id),
+      directionsImageId: button.directionsImageId ?? null,
       fields: button.fields.map((field) => ({ ...field, id: id(field.id) })),
       couriers: button.couriers.map((courier) => ({
         ...courier,
         id: id(courier.id),
+        logoImageId: courier.logoImageId ?? null,
       })),
     })),
     departments: departments.map(({ id: departmentId, name }) => ({
@@ -261,12 +265,14 @@ export const NOT_PUBLISHED =
 
 // What a site's kiosk shows, for the configuration version it reads (D57):
 // its published setup, with HRT's active departments as they are now.
+// Images by the kiosk's route, unless the reader is an admin's preview.
 // Null until the site is first published.
 export async function publishedKioskConfig(
   client: DatabaseClient,
   siteId: number,
   logoUrl: string | null,
   version: number,
+  imageUrl: (id: number) => string = kioskImagePath,
 ): Promise<KioskConfig | null> {
   const published = await publishedSetup(client, siteId);
   if (published === null) return null;
@@ -275,7 +281,7 @@ export async function publishedKioskConfig(
     await siteLocationId(client, siteId),
   );
   return buildKioskConfig(
-    publishedKioskSetup(published.setup, departments, logoUrl),
+    publishedKioskSetup(published.setup, departments, logoUrl, imageUrl),
     version,
   );
 }

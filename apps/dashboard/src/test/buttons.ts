@@ -22,6 +22,7 @@ export function aButton(fields: Partial<Button> = {}): Button {
     thanksBody: "Your host is on their way.",
     returningVisitors: false,
     deliveryDirections: null,
+    directionsImageId: null,
     fields: [],
     couriers: [],
     recipients: [],

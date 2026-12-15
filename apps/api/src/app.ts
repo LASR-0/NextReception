@@ -156,9 +156,9 @@ export function createApp(
   });
 
   // JSON bodies up to BODY_LIMIT_BYTES, except the kiosk's sign-in, which
-  // may carry a photo (D63): its route reads its own body, with a larger
-  // limit, only once the device's token and rate limit have let it
-  // through. Express matches routes without case or a trailing slash, so
+  // may carry a photo (D63), and an admin's image upload: each route reads
+  // its own body, with a larger limit, only once the device's token and
+  // rate limit, or the admin check, have let it through. Express matches routes without case or a trailing slash, so
   // this does too. A path that only looks like it (encoded, say) doesn't
   // reach that route, and one this misses is read here, with the smaller
   // limit, which the route then leaves alone. As express.json's own check
@@ -170,7 +170,9 @@ export function createApp(
       inflate: false,
       type: (req) =>
         mediaType(req.headers["content-type"]) === "application/json" &&
-        !KIOSK_SIGN_IN.test((req.url ?? "").split("?")[0] ?? ""),
+        !OWN_BODY_LIMIT.some((route) =>
+          route.test((req.url ?? "").split("?")[0] ?? ""),
+        ),
     }),
   );
 
@@ -210,6 +212,10 @@ const LINK_PATH = /^\/links(\/|$)/i;
 
 // The kiosk's sign-in route (routes/kiosk.ts), which reads its own body.
 const KIOSK_SIGN_IN = /^\/api\/kiosk\/sign-in\/?$/i;
+// An admin's image upload (Luke, 15 Dec), which may carry a phone's photo.
+const IMAGE_UPLOAD = /^\/api\/images\/?$/i;
+// The routes that read their own bodies, with larger limits.
+const OWN_BODY_LIMIT = [KIOSK_SIGN_IN, IMAGE_UPLOAD];
 
 // Kiosk routes when the app is given none, as in tests of other routes.
 function refuseKiosk(): Router {

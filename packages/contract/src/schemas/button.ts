@@ -79,6 +79,12 @@ export const CourierInput = z
     name: plainText({ max: BUTTON_TEXT_LIMITS.courierName }).min(1),
     routing: CourierRouting,
     isActive: z.boolean(),
+    logoImageId: id
+      .nullable()
+      .optional()
+      .describe(
+        "Its logo on the kiosk: a COURIER_LOGO image from POST /api/images; null or left out for none",
+      ),
   })
   .meta({ id: "CourierInput" });
 export type CourierInput = z.infer<typeof CourierInput>;
@@ -170,6 +176,12 @@ export const ButtonInput = z.strictObject({
   })
     .nullable()
     .describe("DELIVERY only: shown to drivers before anyone is told"),
+  directionsImageId: id
+    .nullable()
+    .optional()
+    .describe(
+      "DELIVERY only: a photo with the directions, a DIRECTIONS_PHOTO image from POST /api/images; null or left out for none",
+    ),
   fields: z.array(ButtonFieldInput).max(BUTTON_LIST_LIMITS.fields),
   couriers: z
     .array(CourierInput)
@@ -310,6 +322,13 @@ export function buttonProblems(button: ButtonInput): ButtonProblem[] {
         ["deliveryDirections"],
         "directions_only_on_delivery",
         "Only a delivery button has directions for drivers.",
+      );
+    }
+    if ((button.directionsImageId ?? null) !== null) {
+      add(
+        ["directionsImageId"],
+        "directions_only_on_delivery",
+        "Only a delivery button has a photo with its directions.",
       );
     }
   }
@@ -517,6 +536,11 @@ export const Courier = z
     name: z.string(),
     routing: CourierRouting,
     isActive: z.boolean(),
+    logoImageId: z
+      .number()
+      .int()
+      .nullable()
+      .describe("Its logo, fetched from /api/images/{id}; null for none"),
   })
   .meta({ id: "Courier" });
 export type Courier = z.infer<typeof Courier>;
@@ -593,6 +617,13 @@ export const Button = z
     thanksBody: z.string(),
     returningVisitors: z.boolean(),
     deliveryDirections: z.string().nullable(),
+    directionsImageId: z
+      .number()
+      .int()
+      .nullable()
+      .describe(
+        "The directions' photo, fetched from /api/images/{id}; null for none",
+      ),
     fields: z.array(ButtonField).describe("In the order they're asked"),
     couriers: z.array(Courier).describe("In the order they're shown"),
     recipients: z

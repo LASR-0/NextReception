@@ -259,8 +259,11 @@ model Button {
   // When on, email is the first question and a known visitor's details are
   // filled in.
   returningVisitors   Boolean
-  // DELIVERY only: shown to drivers before anyone is told (D52).
+  // DELIVERY only: shown to drivers before anyone is told (D52), with a
+  // photo if the admin added one (Luke, 15 Dec).
   deliveryDirections  String?
+  directionsImageId   Int?
+  directionsImage     Image?     @relation("DirectionsPhoto", fields: [directionsImageId], references: [id], onDelete: Restrict)
 
   fields     ButtonField[]
   recipients ButtonRecipient[]
@@ -353,10 +356,42 @@ model DeliveryCompany {
   routing  CourierRouting
   position Int
   isActive Boolean
+  // Its logo on the kiosk's tile, if the admin added one (Luke, 15 Dec).
+  logoImageId Int?
+  logoImage   Image?        @relation("CourierLogo", fields: [logoImageId], references: [id], onDelete: Restrict)
 
   visits Visit[]
 
   @@index([buttonId])
+}
+
+// What an uploaded image is for (Luke, 15 Dec, reopening D44 for these
+// two).
+enum ImageKind {
+  COURIER_LOGO
+  DIRECTIONS_PHOTO
+}
+
+// An image an admin uploaded for the kiosk: a courier's logo or a
+// delivery's directions photo. The server's own re-encoding, never what was
+// uploaded, with no metadata left in it, kept in the database so the
+// nightly backup has it (Luke, 15 Dec). Never changed: a new upload is a
+// new image, so its id names it in a published setup, and a kiosk can keep
+// it. One no button, courier or published setup uses is deleted a day
+// after it was uploaded.
+model Image {
+  id        Int       @id @default(autoincrement())
+  kind      ImageKind
+  mimeType  String
+  data      Bytes
+  width     Int
+  height    Int
+  createdAt DateTime  @default(now())
+
+  couriers DeliveryCompany[] @relation("CourierLogo")
+  buttons  Button[]          @relation("DirectionsPhoto")
+
+  @@index([createdAt])
 }
 
 // A department left off one site's kiosk (D48). None are hidden until an
@@ -426,8 +461,8 @@ model Device {
   @@index([siteId])
 }
 
-// What a stored file is. Visitor photos only for now: logos, backgrounds,
-// icons and courier logos join when uploads do (D44).
+// What a stored file is: visitor photos. Images an admin uploads are kept
+// in the database instead (Image).
 enum StoredFileKind {
   VISITOR_PHOTO
 }

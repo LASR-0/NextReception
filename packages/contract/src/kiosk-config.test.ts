@@ -109,10 +109,16 @@ const config = {
         },
       ],
       couriers: [
-        { id: 1, name: "Example Freight", routing: "DISPATCH" },
-        { id: 2, name: "Example Food", routing: "RECIPIENT" },
+        {
+          id: 1,
+          name: "Example Freight",
+          routing: "DISPATCH",
+          logoUrl: "/api/kiosk/images/7",
+        },
+        { id: 2, name: "Example Food", routing: "RECIPIENT", logoUrl: null },
       ],
       deliveryDirections: "Drive round to the back.",
+      directionsPhotoUrl: "/api/kiosk/images/8",
     },
     {
       type: "SIGN_OUT",

@@ -138,6 +138,7 @@ describe("the migrations", () => {
       "DepartmentManager",
       "Device",
       "HostLink",
+      "Image",
       "Location",
       "Notification",
       "Person",

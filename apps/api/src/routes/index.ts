@@ -11,6 +11,7 @@ import { buttonRoutes } from "./buttons.js";
 import { departmentRoutes } from "./departments.js";
 import { deviceRoutes } from "./devices.js";
 import { hrtSyncRoutes } from "./hrt-sync.js";
+import { imageRoutes } from "./images.js";
 import { kioskConfigRoutes } from "./kiosk-config.js";
 import { meRoutes } from "./me.js";
 import { organisationRoutes } from "./organisation.js";
@@ -68,6 +69,7 @@ export function apiRoutes({
   router.use(peopleRoutes(db, now));
   router.use(departmentRoutes(db));
   router.use(kioskConfigRoutes(db, branding));
+  router.use(imageRoutes(db, now));
   router.use(deviceRoutes(db));
   router.use(settingsRoutes(db));
   router.use(routingWarningRoutes(db));

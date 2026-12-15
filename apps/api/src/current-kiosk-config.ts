@@ -1,4 +1,4 @@
-import type { KioskConfig } from "@nextreception/contract";
+import { type KioskConfig, imagePath } from "@nextreception/contract";
 import { listButtons } from "./buttons.js";
 import type { Database } from "./db.js";
 import { listSiteDepartments } from "./departments.js";
@@ -22,5 +22,8 @@ export async function currentKioskConfig(
   const departments = (await listSiteDepartments(db, siteId)).departments
     .filter((department) => department.hasManagerAtSite)
     .map(({ id, name, hidden }) => ({ id, name, hidden }));
-  return buildKioskConfig({ site, logoUrl, buttons, departments }, version);
+  return buildKioskConfig(
+    { site, logoUrl, imageUrl: imagePath, buttons, departments },
+    version,
+  );
 }

@@ -10,6 +10,7 @@ import {
 import { recordAudit } from "./audit.js";
 import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
+import { imageProblems } from "./images.js";
 import { Prisma } from "./generated/prisma/client.js";
 import { type Problem, pathText, refusal } from "./parse-body.js";
 import {
@@ -193,6 +194,7 @@ function toButton(button: ButtonRow, holders: TitleHolders): Button {
     thanksBody: button.thanksBody,
     returningVisitors: button.returningVisitors,
     deliveryDirections: button.deliveryDirections,
+    directionsImageId: button.directionsImageId,
     fields: button.fields.map((field) => ({
       id: field.id,
       type: field.fieldType,
@@ -209,6 +211,7 @@ function toButton(button: ButtonRow, holders: TitleHolders): Button {
       name: courier.name,
       routing: courier.routing,
       isActive: courier.isActive,
+      logoImageId: courier.logoImageId,
     })),
     recipients,
   };
@@ -319,6 +322,7 @@ export const buttonColumns = (input: SaveButtonRequest) => ({
   thanksBody: input.thanksBody,
   returningVisitors: input.returningVisitors,
   deliveryDirections: input.deliveryDirections,
+  directionsImageId: input.directionsImageId ?? null,
 });
 
 const listCounts = (button: ButtonRow) => ({
@@ -375,6 +379,7 @@ export async function writeLists(
       name: courier.name,
       routing: courier.routing,
       isActive: courier.isActive,
+      logoImageId: courier.logoImageId ?? null,
       position,
     };
     if (courier.id === undefined) {
@@ -450,6 +455,11 @@ async function checkAgainstDatabase(
     existing?.recipients.map(recipientInputOf) ?? [],
   )) {
     add(["recipients", index, field], rule, sentence);
+  }
+
+  // Images uploaded for what they're used as.
+  for (const { path, rule, sentence } of await imageProblems(tx, input)) {
+    add(path, rule, sentence);
   }
 
   // A site has one sign-out button at most.
@@ -847,6 +857,8 @@ function asInput(button: ButtonRow): SaveButtonRequest {
     thanksBody: saved.thanksBody,
     returningVisitors: saved.returningVisitors,
     deliveryDirections: saved.deliveryDirections,
+    // The same images: they never change, so both buttons can use them.
+    directionsImageId: saved.directionsImageId,
     fields: saved.fields.map((field) => ({
       type: field.type,
       title: field.title,
@@ -855,11 +867,14 @@ function asInput(button: ButtonRow): SaveButtonRequest {
       ...(field.options === undefined ? {} : { options: field.options }),
       isActive: field.isActive,
     })),
-    couriers: saved.couriers.map(({ name, routing, isActive }) => ({
-      name,
-      routing,
-      isActive,
-    })),
+    couriers: saved.couriers.map(
+      ({ name, routing, isActive, logoImageId }) => ({
+        name,
+        routing,
+        isActive,
+        logoImageId,
+      }),
+    ),
     recipients: button.recipients.map(recipientInputOf),
   };
 }

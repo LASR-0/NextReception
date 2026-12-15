@@ -1,6 +1,7 @@
 import {
   KIOSK_CONFIG_VERSION,
   KIOSK_CONFIG_VERSION_HEADER,
+  kioskImagePath,
   KioskCheckIn,
   KioskCheckInRequest,
   KioskConfig,
@@ -29,6 +30,9 @@ import {
   configFingerprint,
   publishedKioskConfig,
 } from "../publish.js";
+import { readImage } from "../images.js";
+import { NO_IMAGE, sendImage } from "./images.js";
+import { pathId } from "./path-id.js";
 import { HttpError } from "../errors.js";
 import { NOT_PAIRED, deviceOf, requireDevice } from "../kiosk-auth.js";
 import { signOutAtKiosk, signedInVisitors } from "../kiosk-sign-out.js";
@@ -266,6 +270,29 @@ export function kioskRoutes({
       sendValid(res, KioskHostSearch, answer);
     },
   );
+
+  // An image the site's published configuration names (a courier's logo,
+  // a delivery's directions photo), and no other: an iPad sees only what
+  // its kiosk shows.
+  router.get("/images/:id", async (req, res) => {
+    const id = pathId(req, NO_IMAGE);
+    const config = await publishedKioskConfig(
+      db,
+      deviceOf(res).siteId,
+      null,
+      KIOSK_CONFIG_VERSION,
+    );
+    const url = kioskImagePath(id);
+    const named = (config?.buttons ?? []).some(
+      (button) =>
+        button.type === "DELIVERY" &&
+        (button.directionsPhotoUrl === url ||
+          button.couriers.some((courier) => courier.logoUrl === url)),
+    );
+    const image = named ? await readImage(db, id) : null;
+    if (image === null) throw new HttpError("not_found", NO_IMAGE);
+    sendImage(res, image);
+  });
 
   // The organisation's logo, as the configuration's logoUrl names it.
   router.get("/logo", (_req, res, next) => {

@@ -50,6 +50,7 @@ const button = (
   thanksBody: "Please take a seat.",
   returningVisitors: false,
   deliveryDirections: null,
+  directionsImageId: null,
   fields: [question(id * 10, "FULL_NAME")],
   couriers: [],
   ...extra,
@@ -71,6 +72,7 @@ const setup: KioskSetup = {
     receptionPhone: "0700000000",
   },
   logoUrl: "/api/organisation/logo?v=abc",
+  imageUrl: (id) => `/images/${String(id)}`,
   buttons: [
     button(1, "CHECK_IN", {
       hostScope: "BOTH",
@@ -94,11 +96,30 @@ const setup: KioskSetup = {
         question(33, "HOST"),
       ],
       couriers: [
-        { id: 4, name: "Example Freight", routing: "DISPATCH", isActive: true },
-        { id: 5, name: "Example Food", routing: "RECIPIENT", isActive: false },
-        { id: 6, name: "Example Parts", routing: "RECIPIENT", isActive: true },
+        {
+          id: 4,
+          name: "Example Freight",
+          routing: "DISPATCH",
+          isActive: true,
+          logoImageId: 40,
+        },
+        {
+          id: 5,
+          name: "Example Food",
+          routing: "RECIPIENT",
+          isActive: false,
+          logoImageId: null,
+        },
+        {
+          id: 6,
+          name: "Example Parts",
+          routing: "RECIPIENT",
+          isActive: true,
+          logoImageId: null,
+        },
       ],
       deliveryDirections: "Drive round to the back.",
+      directionsImageId: 41,
     }),
     button(4, "NOTIFY", { iconPreset: null }),
     button(5, "SIGN_OUT", { description: null, fields: [] }),
@@ -163,10 +184,18 @@ describe("buildKioskConfig", () => {
   test("leaves out inactive couriers, and a button's icon when it has none", () => {
     const delivery = config.buttons.find((b) => b.type === "DELIVERY");
     expect(delivery?.couriers).toEqual([
-      { id: 4, name: "Example Freight", routing: "DISPATCH" },
-      { id: 6, name: "Example Parts", routing: "RECIPIENT" },
+      {
+        id: 4,
+        name: "Example Freight",
+        routing: "DISPATCH",
+        logoUrl: "/images/40",
+      },
+      { id: 6, name: "Example Parts", routing: "RECIPIENT", logoUrl: null },
     ]);
-    expect(delivery?.deliveryDirections).toBe("Drive round to the back.");
+    expect(delivery).toMatchObject({
+      deliveryDirections: "Drive round to the back.",
+      directionsPhotoUrl: "/images/41",
+    });
     expect(config.buttons[2]).not.toHaveProperty("iconPreset");
   });
 

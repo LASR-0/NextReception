@@ -63,11 +63,12 @@ const config: KioskConfig = {
         question(21, "HOST", "Who is it for?"),
       ],
       couriers: [
-        { id: 1, name: "Example Freight", routing: "DISPATCH" },
-        { id: 2, name: "Example Parcels", routing: "RECIPIENT" },
+        { id: 1, name: "Example Freight", routing: "DISPATCH", logoUrl: null },
+        { id: 2, name: "Example Parcels", routing: "RECIPIENT", logoUrl: null },
       ],
       hostScope: "PEOPLE",
       deliveryDirections: "Round the back, to the roller door.",
+      directionsPhotoUrl: null,
     },
     {
       type: "SIGN_OUT",

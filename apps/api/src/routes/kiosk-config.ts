@@ -4,6 +4,7 @@ import {
   KioskConfigQuery,
   KioskHostSearch,
   KioskHostSearchRequest,
+  imagePath,
 } from "@nextreception/contract";
 import { Router } from "express";
 import type { Branding } from "../branding.js";
@@ -38,7 +39,13 @@ export function kioskConfigRoutes(db: Database, branding: Branding): Router {
     if (source === "published") {
       // An unknown site is a 404, before whether it's published.
       await getSite(db, siteId);
-      const config = await publishedKioskConfig(db, siteId, logo, version);
+      const config = await publishedKioskConfig(
+        db,
+        siteId,
+        logo,
+        version,
+        imagePath,
+      );
       if (config === null) {
         throw new HttpError(
           "not_found",

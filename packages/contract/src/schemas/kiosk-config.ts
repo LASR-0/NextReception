@@ -152,6 +152,13 @@ export const KioskCourier = z
     id: z.number().int(),
     name: z.string(),
     routing: CourierRouting,
+    logoUrl: z
+      .string()
+      .startsWith("/")
+      .nullable()
+      .describe(
+        "Where to fetch the courier's logo, on this server; null when it has none. An image never changes: a new logo has a new address",
+      ),
   })
   .meta({ id: "KioskCourier" });
 export type KioskCourier = z.infer<typeof KioskCourier>;
@@ -207,6 +214,13 @@ export const KioskDeliveryButton = z
       .string()
       .nullable()
       .describe("Shown to drivers before anyone is told; null when none"),
+    directionsPhotoUrl: z
+      .string()
+      .startsWith("/")
+      .nullable()
+      .describe(
+        "Where to fetch the photo shown with the directions, on this server; null when there's none",
+      ),
   })
   .meta({ id: "KioskDeliveryButton" });
 

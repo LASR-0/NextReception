@@ -450,6 +450,13 @@
               "null"
             ],
             "description": "Shown to drivers before anyone is told; null when none"
+          },
+          "directionsPhotoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to fetch the photo shown with the directions, on this server; null when there's none"
           }
         },
         "required": [
@@ -462,7 +469,8 @@
           "returningVisitors",
           "fields",
           "couriers",
-          "deliveryDirections"
+          "deliveryDirections",
+          "directionsPhotoUrl"
         ]
       },
       "KioskCourier": {
@@ -476,12 +484,20 @@
           },
           "routing": {
             "$ref": "#/components/schemas/CourierRouting"
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to fetch the courier's logo, on this server; null when it has none. An image never changes: a new logo has a new address"
           }
         },
         "required": [
           "id",
           "name",
-          "routing"
+          "routing",
+          "logoUrl"
         ]
       },
       "CourierRouting": {
@@ -1203,6 +1219,13 @@
               "null"
             ]
           },
+          "directionsImageId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The directions' photo, fetched from /api/images/{id}; null for none"
+          },
           "fields": {
             "type": "array",
             "items": {
@@ -1241,6 +1264,7 @@
           "thanksBody",
           "returningVisitors",
           "deliveryDirections",
+          "directionsImageId",
           "fields",
           "couriers",
           "recipients"
@@ -1328,13 +1352,21 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "logoImageId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Its logo, fetched from /api/images/{id}; null for none"
           }
         },
         "required": [
           "id",
           "name",
           "routing",
-          "isActive"
+          "isActive",
+          "logoImageId"
         ]
       },
       "ButtonRecipient": {
@@ -1583,6 +1615,14 @@
             "maxLength": 500,
             "description": "DELIVERY only: shown to drivers before anyone is told"
           },
+          "directionsImageId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "exclusiveMinimum": 0,
+            "description": "DELIVERY only: a photo with the directions, a DIRECTIONS_PHOTO image from POST /api/images; null or left out for none"
+          },
           "fields": {
             "type": "array",
             "items": {
@@ -1693,6 +1733,14 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "logoImageId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "exclusiveMinimum": 0,
+            "description": "Its logo on the kiosk: a COURIER_LOGO image from POST /api/images; null or left out for none"
           }
         },
         "required": [
@@ -3284,6 +3332,60 @@
           "CODE_WAITING",
           "UNPAIRED"
         ]
+      },
+      "UploadedImage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "To save with a courier (logoImageId) or button (directionsImageId)"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ImageKind"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the dashboard fetches it"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "url",
+          "width",
+          "height"
+        ]
+      },
+      "ImageKind": {
+        "type": "string",
+        "enum": [
+          "COURIER_LOGO",
+          "DIRECTIONS_PHOTO"
+        ]
+      },
+      "UploadImageRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ImageKind"
+          },
+          "data": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The PNG, JPEG or WebP file, base64 with the standard alphabet and padding"
+          }
+        },
+        "required": [
+          "kind",
+          "data"
+        ],
+        "additionalProperties": false
       },
       "DevicePairingCode": {
         "type": "object",
@@ -8318,6 +8420,164 @@
         }
       }
     },
+    "/api/images": {
+      "post": {
+        "operationId": "uploadImage",
+        "summary": "Upload an image for the kiosk: a courier's logo or a directions photo",
+        "description": "A PNG, JPEG or WebP file up to 8 MB, base64. The server keeps its own re-encoding with no metadata: a logo as PNG at most 512 px on its longer side, a photo as JPEG at most 1600 px. Save it with a button by id (a courier's logoImageId, a delivery's directionsImageId); one nothing uses is deleted a day later. The body may be larger than other requests'.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadImageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The image kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedImage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body isn't valid, or the file isn't a PNG, JPEG or WebP image, is too large or has too many pixels (see details)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is larger than an upload's limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/images/{id}": {
+      "get": {
+        "operationId": "getImage",
+        "summary": "An uploaded image, for the dashboard",
+        "description": "As kept: never changes, so it may be cached for good.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The image's id"
+            },
+            "required": true,
+            "description": "The image's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in identity reached the API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or not from the dashboard's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No image has that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/devices/{id}": {
       "patch": {
         "operationId": "renameDevice",
@@ -9402,6 +9662,90 @@
           },
           "404": {
             "description": "The site hasn't been published yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosk/images/{id}": {
+      "get": {
+        "operationId": "getKioskImage",
+        "summary": "An image the kiosk's configuration names",
+        "description": "A courier's logo or a delivery's directions photo, as the configuration's logoUrl or directionsPhotoUrl gives it: only an image the site's published setup uses. It never changes, so it may be kept.",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The image's id"
+            },
+            "required": true,
+            "description": "The image's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or one that names no paired device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No image the site's published setup uses has that id",
             "content": {
               "application/json": {
                 "schema": {

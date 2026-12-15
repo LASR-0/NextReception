@@ -141,7 +141,13 @@ const deliveries = aButton({
     },
   ],
   couriers: [
-    { id: 51, name: "Speedy Parcels", routing: "DISPATCH", isActive: true },
+    {
+      id: 51,
+      name: "Speedy Parcels",
+      routing: "DISPATCH",
+      isActive: true,
+      logoImageId: null,
+    },
   ],
   recipients: [{ kind: "PERSON", role: "RECIPIENT", person: ana }],
 });
@@ -383,7 +389,13 @@ test("edits a delivery button's couriers and directions", async () => {
   const body = sent(asked, "PUT /api/buttons/5");
   expect(body.couriers).toEqual([
     { name: "Bike Couriers", routing: "RECIPIENT", isActive: true },
-    { id: 51, name: "Speedy Parcels", routing: "DISPATCH", isActive: false },
+    {
+      id: 51,
+      name: "Speedy Parcels",
+      routing: "DISPATCH",
+      isActive: false,
+      logoImageId: null,
+    },
   ]);
   expect(body.deliveryDirections).toBe("Leave parcels at the loading dock.");
   expect(body.hostScope).toBe("PEOPLE");

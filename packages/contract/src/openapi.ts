@@ -22,6 +22,7 @@ import {
   RenameDeviceRequest,
 } from "./schemas/device.js";
 import { ErrorResponse } from "./schemas/error.js";
+import { UploadImageRequest, UploadedImage } from "./schemas/image.js";
 import { HrtSyncStatus } from "./schemas/hrt-sync.js";
 import {
   KioskHostSearch,
@@ -1245,6 +1246,58 @@ export function buildOpenApiDocument(): OpenApiDocument {
     },
   });
 
+  const imageId = z.object({
+    id: z.number().int().positive().describe("The image's id"),
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/images",
+    operationId: "uploadImage",
+    summary:
+      "Upload an image for the kiosk: a courier's logo or a directions photo",
+    description:
+      "A PNG, JPEG or WebP file up to 8 MB, base64. The server keeps its own re-encoding with no metadata: a logo as PNG at most 512 px on its longer side, a photo as JPEG at most 1600 px. Save it with a button by id (a courier's logoImageId, a delivery's directionsImageId); one nothing uses is deleted a day later. The body may be larger than other requests'.",
+    request: {
+      body: { required: true, content: json(UploadImageRequest) },
+    },
+    responses: {
+      201: { description: "The image kept", content: json(UploadedImage) },
+      400: {
+        description:
+          "The body isn't valid, or the file isn't a PNG, JPEG or WebP image, is too large or has too many pixels (see details)",
+        content: json(ErrorResponse),
+      },
+      ...adminOnly,
+      413: {
+        description: "The body is larger than an upload's limit",
+        content: json(ErrorResponse),
+      },
+      ...errorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/images/{id}",
+    operationId: "getImage",
+    summary: "An uploaded image, for the dashboard",
+    description: "As kept: never changes, so it may be cached for good.",
+    request: { params: imageId },
+    responses: {
+      200: {
+        description: "The image",
+        content: { "image/png": image, "image/jpeg": image },
+      },
+      ...adminOnly,
+      404: {
+        description: "No image has that id",
+        content: json(ErrorResponse),
+      },
+      ...errorResponses,
+    },
+  });
+
   registry.registerPath({
     method: "post",
     path: "/api/devices",
@@ -1631,6 +1684,28 @@ export function buildOpenApiDocument(): OpenApiDocument {
       },
       404: {
         description: "The site hasn't been published yet",
+        content: json(ErrorResponse),
+      },
+      ...kioskErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/kiosk/images/{id}",
+    operationId: "getKioskImage",
+    summary: "An image the kiosk's configuration names",
+    description:
+      "A courier's logo or a delivery's directions photo, as the configuration's logoUrl or directionsPhotoUrl gives it: only an image the site's published setup uses. It never changes, so it may be kept.",
+    security: deviceToken,
+    request: { params: imageId },
+    responses: {
+      200: {
+        description: "The image",
+        content: { "image/png": image, "image/jpeg": image },
+      },
+      404: {
+        description: "No image the site's published setup uses has that id",
         content: json(ErrorResponse),
       },
       ...kioskErrors,
