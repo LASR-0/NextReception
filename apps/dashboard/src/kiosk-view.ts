@@ -1,4 +1,9 @@
-import type { HomeLayout, Site } from "@nextreception/contract";
+import type {
+  ButtonFieldInput,
+  HomeLayout,
+  HostScope,
+  Site,
+} from "@nextreception/contract";
 import type { MenuOption } from "./MenuSelect.js";
 import { formatMoment } from "./times.js";
 
@@ -67,3 +72,30 @@ export const IDLE_CHOICES: readonly MenuOption<"30" | "60" | "120">[] = [
   { value: "60", label: "1 minute" },
   { value: "120", label: "2 minutes" },
 ];
+
+// Where a question comes in the visitor's steps: the questions asked, in
+// order. Null for one that isn't asked.
+export function questionStep(
+  fields: readonly Pick<ButtonFieldInput, "isActive">[],
+  index: number,
+): { step: number; steps: number } | null {
+  if (fields[index]?.isActive !== true) return null;
+  const asked = fields.filter((field) => field.isActive);
+  return {
+    step: fields.slice(0, index).filter((field) => field.isActive).length + 1,
+    steps: asked.length,
+  };
+}
+
+// The hint in the search for who they're here to see, by who can be
+// picked.
+export function hostSearchHint(scope: HostScope | null): string {
+  switch (scope) {
+    case "DEPARTMENTS":
+      return "Type a department";
+    case "BOTH":
+      return "Type a name or a department";
+    default:
+      return "Type a name";
+  }
+}

@@ -72,7 +72,12 @@ import { CouriersSection, type Here, RecipientsSection } from "./ButtonTold.js";
 import { BUTTON_TYPES } from "./button-view.js";
 import { Confirm } from "./Confirm.js";
 import { type KioskOutlet, useKioskSetup } from "./KioskSetupPage.js";
-import { KioskButtonsPreview, type PreviewTile } from "./KioskPreview.js";
+import {
+  KioskButtonsPreview,
+  KioskQuestionPreview,
+  type PreviewTile,
+} from "./KioskPreview.js";
+import { questionStep } from "./kiosk-view.js";
 import { MenuSelect } from "./MenuSelect.js";
 import { problemAbove, problemAt } from "./problems.js";
 import { buttonProblem } from "./warnings-view.js";
@@ -230,6 +235,10 @@ function Editor({
   const [deleting, setDeleting] = useState(false);
   const [preview, setPreview] = useState<ApiResult<KioskConfig> | null>(null);
   const [previewVersion, setPreviewVersion] = useState(0);
+  // The question whose screen the preview shows, by its key; null for the
+  // button screen (Luke, 15 Dec). One since removed shows the button
+  // screen.
+  const [shownKey, setShownKey] = useState<number | null>(null);
   // Set once saved or deleted, so leaving isn't asked about.
   const leaving = useRef(false);
 
@@ -409,6 +418,21 @@ function Editor({
   const offKiosk =
     preview?.state === "ok" &&
     !preview.data.buttons.some((b) => b.id === tile.id);
+  // The question shown in the preview, if any.
+  const shownIndex =
+    showsQuestions(type) && shownKey !== null
+      ? draft.keys.indexOf(shownKey)
+      : -1;
+  const shownField = input.fields[shownIndex];
+  const screens = showsQuestions(type)
+    ? [
+        { value: "buttons", label: "Button screen" },
+        ...input.fields.map((field, index) => ({
+          value: String(draft.keys[index]),
+          label: `Question ${String(index + 1)}: ${questionName(field)}`,
+        })),
+      ]
+    : [];
 
   return (
     <div className={styles.split}>
@@ -592,10 +616,14 @@ function Editor({
                       <ActionList.Item
                         key={field}
                         onSelect={() => {
+                          const [key] = keysFor(1);
+                          if (key === undefined) return;
                           setFields((fields, keys) => {
                             fields.push(newQuestion(field));
-                            keys.push(...keysFor(1));
+                            keys.push(key);
                           });
+                          // The preview shows the new question's screen.
+                          setShownKey(key);
                           // Asking who they're here to see needs who they
                           // can pick: people, to start with.
                           if (field === "HOST" && input.hostScope === null) {
@@ -621,6 +649,10 @@ function Editor({
                     field={field}
                     index={index}
                     count={input.fields.length}
+                    shown={index === shownIndex}
+                    onShow={() => {
+                      setShownKey(draft.keys[index] ?? null);
+                    }}
                     at={(part) => at(`fields[${String(index)}]${part}`)}
                     onChange={(next) => {
                       setFields((fields) => {
@@ -848,11 +880,37 @@ function Editor({
           <h3 id="preview-heading" className={styles.heading}>
             Preview
           </h3>
+          {screens.length > 1 && (
+            <MenuSelect
+              label="Screen"
+              labelHidden
+              options={screens}
+              value={shownField === undefined ? "buttons" : String(shownKey)}
+              onChange={(value) => {
+                setShownKey(value === "buttons" ? null : Number(value));
+              }}
+            />
+          )}
         </div>
         {preview === null ? (
           <Loading what="the preview" />
         ) : preview.state !== "ok" ? (
           <ProblemWith result={preview} />
+        ) : shownField !== undefined ? (
+          <KioskQuestionPreview
+            site={preview.data.site}
+            number={shownIndex + 1}
+            screen={{
+              field: shownField,
+              step: questionStep(input.fields, shownIndex),
+              hostScope: input.hostScope,
+              couriers: input.couriers
+                .filter(
+                  (courier) => courier.isActive && courier.name.trim() !== "",
+                )
+                .map((courier) => courier.name),
+            }}
+          />
         ) : (
           <KioskButtonsPreview
             site={preview.data.site}
@@ -861,11 +919,15 @@ function Editor({
           />
         )}
         <p className={styles.muted}>
-          {saved === null
-            ? "A new button goes at the end of the list. It's marked here as you write it."
-            : offKiosk
-              ? "This button is off, so visitors don't see it. It's shown at the end, marked, to see how it looks."
-              : "The button screen, with this button marked as you change it."}
+          {shownField !== undefined
+            ? shownField.isActive
+              ? `Question ${String(shownIndex + 1)} as visitors see it, as you change it.`
+              : `Question ${String(shownIndex + 1)} is off, so visitors aren't asked it. It's shown to see how it looks.`
+            : saved === null
+              ? "A new button goes at the end of the list. It's marked here as you write it."
+              : offKiosk
+                ? "This button is off, so visitors don't see it. It's shown at the end, marked, to see how it looks."
+                : "The button screen, with this button marked as you change it."}
         </p>
       </section>
 
@@ -943,10 +1005,20 @@ function Problem({ text }: { text: string | null }) {
   );
 }
 
+// What a question is called in the editor: what it asks, or its kind
+// until that's written.
+function questionName(field: ButtonFieldInput): string {
+  return field.title === "" ? FIELD_TYPES[field.type] : field.title;
+}
+
+// A question's card. Clicking it, or moving into one of its boxes, shows
+// its screen in the preview, and it's marked while that shows.
 function Question({
   field,
   index,
   count,
+  shown,
+  onShow,
   at,
   onChange,
   onMove,
@@ -955,6 +1027,8 @@ function Question({
   field: ButtonFieldInput;
   index: number;
   count: number;
+  shown: boolean;
+  onShow: () => void;
   at: (part: string) => string | null;
   onChange: (field: ButtonFieldInput) => void;
   onMove: (by: -1 | 1) => void;
@@ -962,15 +1036,29 @@ function Question({
 }) {
   // The answers as typed, a line each, so a new line can be started.
   const [answers, setAnswers] = useState((field.options ?? []).join("\n"));
-  const name = field.title === "" ? FIELD_TYPES[field.type] : field.title;
+  const name = questionName(field);
   const set = (change: Partial<ButtonFieldInput>) => {
     onChange({ ...field, ...change });
   };
   const whole = at("") ?? at(".type") ?? at(".id");
   return (
     <li
-      className={field.isActive ? styles.question : styles.questionOff}
+      className={[
+        field.isActive ? styles.question : styles.questionOff,
+        shown ? styles.questionShown : "",
+      ].join(" ")}
       aria-label={`Question ${String(index + 1)}: ${name}`}
+      aria-current={shown ? "true" : undefined}
+      onClick={onShow}
+      onFocus={(event) => {
+        // Into a box to type in; the buttons show it when clicked.
+        if (
+          event.target instanceof HTMLInputElement ||
+          event.target instanceof HTMLTextAreaElement
+        ) {
+          onShow();
+        }
+      }}
     >
       <div className={styles.editorTitle}>
         <span className={styles.questionType}>
@@ -1001,7 +1089,12 @@ function Question({
           <PrimerButton
             size="small"
             aria-label={`Remove ${name}`}
-            onClick={onRemove}
+            onClick={(event) => {
+              // Not shown first: what the preview shows stays, unless it's
+              // this one.
+              event.stopPropagation();
+              onRemove();
+            }}
           >
             Remove
           </PrimerButton>

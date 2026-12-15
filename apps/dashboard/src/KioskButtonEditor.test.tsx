@@ -6,6 +6,7 @@ import { aButton, onKiosk } from "./test/buttons.js";
 import {
   type FakeAnswer,
   choose,
+  chosenIn,
   fakeApi,
   ok,
   renderAt,
@@ -309,6 +310,120 @@ test("adds, moves, turns off and removes questions", async () => {
     ["new", "COMPANY", false],
     [12, "HOST", true],
   ]);
+});
+
+// The preview of a question's screen (Luke, 15 Dec)
+
+const previewSection = () => screen.getByRole("region", { name: "Preview" });
+const shownScreen = () => within(previewSection()).getByRole("img");
+const shownCards = () =>
+  within(screen.getByRole("form"))
+    .getAllByRole("listitem")
+    .filter((item) => item.getAttribute("aria-current") === "true")
+    .map((item) => item.getAttribute("aria-label"));
+
+test("a question's card shows its screen in the preview, as it's changed", async () => {
+  const user = userEvent.setup();
+  signedInAs(admin);
+  renderAt("/kiosk/buttons/1?site=1");
+  await editor("Edit Here for a meeting");
+  expect(
+    await within(previewSection()).findByRole("img", {
+      name: "The button screen, in the light theme",
+    }),
+  ).toBeDefined();
+
+  await user.click(question("Question 1: What's your full name?"));
+  expect(shownScreen().getAttribute("aria-label")).toBe(
+    "The screen for question 1, in the light theme",
+  );
+  expect(
+    within(shownScreen()).getByText("What's your full name?"),
+  ).toBeDefined();
+  expect(within(shownScreen()).getByText("Sam Example")).toBeDefined();
+  expect(within(shownScreen()).getByText("Step 1 of 3")).toBeDefined();
+  expect(shownCards()).toEqual(["Question 1: What's your full name?"]);
+
+  // Typing in a card shows it too, and the screen follows what's typed.
+  const choice = question("Question 3: How did you get here?");
+  await user.type(textbox("Answers to pick from", choice), "\nTrain");
+  expect(shownScreen().getAttribute("aria-label")).toBe(
+    "The screen for question 3, in the light theme",
+  );
+  expect(
+    within(shownScreen())
+      .getAllByText(/^(Car|Bus|Train)$/)
+      .map((answer) => answer.textContent),
+  ).toEqual(["Car", "Bus", "Train"]);
+  expect(chosenIn("Screen", previewSection())).toBe(
+    "Question 3: How did you get here?",
+  );
+
+  // A question not asked has no step, and the preview says so.
+  await user.click(within(choice).getByRole("checkbox", { name: "Ask it" }));
+  expect(within(shownScreen()).queryByText(/^Step /)).toBeNull();
+  expect(
+    within(previewSection()).getByText(
+      "Question 3 is off, so visitors aren't asked it. It's shown to see how it looks.",
+    ),
+  ).toBeDefined();
+
+  // The menu goes back to the button screen.
+  await choose(user, "Screen", "Button screen", previewSection());
+  expect(shownScreen().getAttribute("aria-label")).toBe(
+    "The button screen, in the light theme",
+  );
+  expect(shownCards()).toEqual([]);
+});
+
+test("a question added shows at once, and removing it shows the button screen", async () => {
+  const user = userEvent.setup();
+  signedInAs(admin);
+  renderAt("/kiosk/buttons/1?site=1");
+  const form = await editor("Edit Here for a meeting");
+  await within(previewSection()).findByRole("img");
+
+  await user.click(within(form).getByRole("button", { name: "Add question" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Company" }));
+  expect(shownScreen().getAttribute("aria-label")).toBe(
+    "The screen for question 4, in the light theme",
+  );
+  expect(
+    within(shownScreen()).getByText("Which company are you with?"),
+  ).toBeDefined();
+  expect(within(shownScreen()).getByText("Step 4 of 4")).toBeDefined();
+
+  // Removing another question leaves it shown.
+  await user.click(
+    within(question("Question 1: What's your full name?")).getByRole("button", {
+      name: "Remove What's your full name?",
+    }),
+  );
+  expect(shownScreen().getAttribute("aria-label")).toBe(
+    "The screen for question 3, in the light theme",
+  );
+  expect(within(shownScreen()).getByText("Step 3 of 3")).toBeDefined();
+
+  await user.click(
+    within(question("Question 3: Which company are you with?")).getByRole(
+      "button",
+      { name: "Remove Which company are you with?" },
+    ),
+  );
+  expect(shownScreen().getAttribute("aria-label")).toBe(
+    "The button screen, in the light theme",
+  );
+});
+
+test("who they're here to see shows the search for who can be picked", async () => {
+  const user = userEvent.setup();
+  signedInAs(admin);
+  renderAt("/kiosk/buttons/1?site=1");
+  await editor("Edit Here for a meeting");
+  await within(previewSection()).findByRole("img");
+
+  await user.click(question("Question 2: Who are you here to see?"));
+  expect(within(shownScreen()).getByText("Type a name")).toBeDefined();
 });
 
 test("adds a sign-in button, then opens it", async () => {

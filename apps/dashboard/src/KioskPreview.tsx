@@ -1,7 +1,19 @@
-import type { IconPreset, KioskSite } from "@nextreception/contract";
-import { ChevronLeftIcon } from "@primer/octicons-react";
+import type {
+  ButtonFieldInput,
+  FieldType,
+  HostScope,
+  IconPreset,
+  KioskSite,
+} from "@nextreception/contract";
+import {
+  CalendarIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  PlusIcon,
+  SearchIcon,
+} from "@primer/octicons-react";
 import { ICONS } from "./icons.js";
-import { layoutParts } from "./kiosk-view.js";
+import { hostSearchHint, layoutParts } from "./kiosk-view.js";
 import { dayIn, formatShortDate, formatTime } from "./times.js";
 import styles from "./KioskPreview.module.css";
 
@@ -161,5 +173,189 @@ export function KioskButtonsPreview({
         </ul>
       </div>
     </div>
+  );
+}
+
+// A question's screen, one question to a screen as the kiosk asks them
+// (brief 5, F2; Luke, 15 Dec): Back, the step, the question and how it's
+// answered, from the question as it's being edited. Typed answers leave
+// the bottom half for the iPad's keyboard.
+export interface QuestionScreen {
+  field: Pick<ButtonFieldInput, "type" | "title" | "placeholder" | "options">;
+  // Where it comes in the questions asked; null when it isn't asked.
+  step: { step: number; steps: number } | null;
+  // Who a question of who they're here to see can pick.
+  hostScope: HostScope | null;
+  // The couriers a delivery button offers: the active ones with a name.
+  couriers: readonly string[];
+}
+
+const TYPED_ANSWERS: ReadonlySet<FieldType> = new Set([
+  "FULL_NAME",
+  "COMPANY",
+  "EMAIL",
+  "PHONE",
+  "TEXT",
+  "NUMBER",
+  "HOST",
+]);
+
+export function KioskQuestionPreview({
+  site,
+  screen,
+  number,
+}: {
+  site: KioskSite;
+  screen: QuestionScreen;
+  // The question's number in the editor's list.
+  number: number;
+}) {
+  const mode = site.themeMode === "DARK" ? "dark" : "light";
+  const { field } = screen;
+  const typed = TYPED_ANSWERS.has(field.type);
+  return (
+    <div
+      className={styles.ipad}
+      data-color-mode={mode}
+      data-light-theme="light"
+      data-dark-theme="dark"
+      role="img"
+      aria-label={`The screen for question ${String(number)}, in the ${mode} theme`}
+    >
+      <div className={styles.question}>
+        <div className={typed ? styles.questionTop : styles.questionWhole}>
+          <div className={styles.top}>
+            <span className={styles.back}>
+              <ChevronLeftIcon className={styles.backIcon} />
+              Back
+            </span>
+            {screen.step !== null && <Steps {...screen.step} />}
+          </div>
+          <p className={styles.questionTitle}>
+            {field.title === "" ? (
+              <span className={styles.unwritten}>The question shows here.</span>
+            ) : (
+              field.title
+            )}
+          </p>
+          <Answer screen={screen} />
+        </div>
+        {typed && (
+          <div className={styles.keyboard}>
+            <span>The iPad&rsquo;s keyboard</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// "Step 2 of 4", and a bar for each step.
+function Steps({ step, steps }: { step: number; steps: number }) {
+  return (
+    <span className={styles.steps}>
+      Step {step} of {steps}
+      <span className={styles.stepBars}>
+        {Array.from({ length: steps }, (_, index) => (
+          <span
+            key={index}
+            className={index < step ? styles.stepDone : styles.stepToCome}
+          />
+        ))}
+      </span>
+    </span>
+  );
+}
+
+// How the question is answered.
+function Answer({ screen }: { screen: QuestionScreen }) {
+  const { field } = screen;
+  switch (field.type) {
+    case "HOST":
+      return (
+        <div className={styles.answerBox}>
+          <SearchIcon className={styles.answerIcon} />
+          <span className={styles.hint}>
+            {hostSearchHint(screen.hostScope)}
+          </span>
+        </div>
+      );
+    case "YES_NO":
+      return (
+        <div className={styles.choices}>
+          <span className={styles.choice}>Yes</span>
+          <span className={styles.choice}>No</span>
+        </div>
+      );
+    case "CHOICE":
+      return (field.options ?? []).length === 0 ? (
+        <span className={styles.unwritten}>The answers show here.</span>
+      ) : (
+        <div className={styles.choices}>
+          {(field.options ?? []).map((option, index) => (
+            <span key={index} className={styles.choice}>
+              {option}
+            </span>
+          ))}
+        </div>
+      );
+    case "COURIER":
+      return (
+        <div className={styles.couriers}>
+          {screen.couriers.map((name, index) => (
+            <span key={index} className={styles.choice}>
+              {name}
+            </span>
+          ))}
+          <span className={styles.someoneElse}>
+            <PlusIcon className={styles.answerIcon} />
+            Someone else
+          </span>
+        </div>
+      );
+    case "PHOTO":
+      return (
+        <div className={styles.photo}>
+          <div className={styles.photoCamera}>
+            <div className={styles.face} />
+          </div>
+          <div className={styles.photoSide}>
+            <span className={styles.hint}>
+              Line your face up with the oval.
+            </span>
+            <span className={styles.next}>Take photo</span>
+          </div>
+        </div>
+      );
+    case "DATE":
+      return (
+        <div className={styles.typed}>
+          <div className={styles.answerBox}>
+            <CalendarIcon className={styles.answerIcon} />
+            <span className={styles.hint}>
+              {field.placeholder ?? "Pick a date"}
+            </span>
+          </div>
+          <NextButton />
+        </div>
+      );
+    default:
+      return (
+        <div className={styles.typed}>
+          <div className={styles.answerBox}>
+            <span className={styles.hint}>{field.placeholder ?? ""}</span>
+          </div>
+          <NextButton />
+        </div>
+      );
+  }
+}
+
+function NextButton() {
+  return (
+    <span className={styles.next}>
+      Next
+      <ChevronRightIcon className={styles.backIcon} />
+    </span>
   );
 }
