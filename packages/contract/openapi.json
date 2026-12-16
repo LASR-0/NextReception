@@ -9017,7 +9017,18 @@
             }
           },
           "429": {
-            "description": "Pairing is stopped after too many wrong codes; Retry-After says for how many seconds",
+            "description": "Pairing is stopped after too many wrong codes",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$",
+                  "description": "How many seconds to wait before trying again"
+                },
+                "required": true,
+                "description": "How many seconds to wait before trying again"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9105,7 +9116,18 @@
             }
           },
           "429": {
-            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "description": "Over the device's rate limit",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$",
+                  "description": "How many seconds to wait before trying again"
+                },
+                "required": true,
+                "description": "How many seconds to wait before trying again"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9153,10 +9175,10 @@
           {
             "schema": {
               "type": "string",
-              "description": "The ETag of the configuration the kiosk has"
+              "description": "The ETag of the configuration the kiosk has, or its bare fingerprint (the Swift client percent-encodes header values, so it sends the fingerprint without quotes)"
             },
             "required": false,
-            "description": "The ETag of the configuration the kiosk has",
+            "description": "The ETag of the configuration the kiosk has, or its bare fingerprint (the Swift client percent-encodes header values, so it sends the fingerprint without quotes)",
             "name": "If-None-Match",
             "in": "header"
           }
@@ -9216,7 +9238,18 @@
             }
           },
           "429": {
-            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "description": "Over the device's rate limit",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$",
+                  "description": "How many seconds to wait before trying again"
+                },
+                "required": true,
+                "description": "How many seconds to wait before trying again"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9324,7 +9357,18 @@
             }
           },
           "429": {
-            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "description": "Over the device's rate limit",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$",
+                  "description": "How many seconds to wait before trying again"
+                },
+                "required": true,
+                "description": "How many seconds to wait before trying again"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9378,7 +9422,18 @@
             }
           },
           "429": {
-            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "description": "Over the device's rate limit",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$",
+                  "description": "How many seconds to wait before trying again"
+                },
+                "required": true,
+                "description": "How many seconds to wait before trying again"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9472,7 +9527,18 @@
             }
           },
           "429": {
-            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "description": "Over the device's rate limit",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$",
+                  "description": "How many seconds to wait before trying again"
+                },
+                "required": true,
+                "description": "How many seconds to wait before trying again"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9570,7 +9636,18 @@
             }
           },
           "429": {
-            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "description": "Over the device's rate limit",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$",
+                  "description": "How many seconds to wait before trying again"
+                },
+                "required": true,
+                "description": "How many seconds to wait before trying again"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9668,7 +9745,18 @@
             }
           },
           "429": {
-            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "description": "Over the device's rate limit",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$",
+                  "description": "How many seconds to wait before trying again"
+                },
+                "required": true,
+                "description": "How many seconds to wait before trying again"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9766,7 +9854,18 @@
             }
           },
           "429": {
-            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "description": "Over the device's rate limit",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$",
+                  "description": "How many seconds to wait before trying again"
+                },
+                "required": true,
+                "description": "How many seconds to wait before trying again"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9850,7 +9949,18 @@
             }
           },
           "429": {
-            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "description": "Over the device's rate limit",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$",
+                  "description": "How many seconds to wait before trying again"
+                },
+                "required": true,
+                "description": "How many seconds to wait before trying again"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9932,7 +10042,18 @@
             }
           },
           "429": {
-            "description": "Over the device's rate limit; Retry-After says for how many seconds",
+            "description": "Over the device's rate limit",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$",
+                  "description": "How many seconds to wait before trying again"
+                },
+                "required": true,
+                "description": "How many seconds to wait before trying again"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {

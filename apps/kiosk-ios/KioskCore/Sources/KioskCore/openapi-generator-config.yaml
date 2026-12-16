@@ -1,0 +1,20 @@
+# The kiosk's client: the types and a client for the kiosk's own routes,
+# public so the app's screens can use the generated types. ContractCheck
+# generates the whole contract; this only what the iPad calls.
+generate:
+  - types
+  - client
+accessModifier: public
+filter:
+  paths:
+    - /api/kiosk/pair
+    - /api/kiosk/check-in
+    - /api/kiosk/config
+    - /api/kiosk/sign-in
+    - /api/kiosk/signed-in
+    - /api/kiosk/sign-out
+    - /api/kiosk/visitors/lookup
+    - /api/kiosk/visitors/confirm
+    - /api/kiosk/hosts/search
+    - /api/kiosk/images/{id}
+    - /api/kiosk/logo

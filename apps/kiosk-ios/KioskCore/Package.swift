@@ -11,14 +11,37 @@ let package = Package(
     products: [
         .library(name: "KioskCore", targets: ["KioskCore"]),
     ],
+    dependencies: [
+        // Apple's only (D124), exact, with Package.resolved committed for
+        // the rest; each at least 7 days old when chosen (../README.md).
+        .package(url: "https://github.com/apple/swift-openapi-generator", exact: "1.14.4"),
+        .package(url: "https://github.com/apple/swift-openapi-runtime", exact: "1.13.4"),
+        .package(url: "https://github.com/apple/swift-openapi-urlsession", exact: "1.4.0"),
+        .package(url: "https://github.com/apple/swift-http-types", exact: "1.8.0"),
+    ],
     targets: [
+        // The client is generated at build time from openapi.json, a link to
+        // the committed contract (packages/contract/openapi.json), so it's
+        // always the contract the app is built with.
         .target(
             name: "KioskCore",
-            swiftSettings: [.treatAllWarnings(as: .error)]
+            dependencies: [
+                .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
+                .product(name: "OpenAPIURLSession", package: "swift-openapi-urlsession"),
+                .product(name: "HTTPTypes", package: "swift-http-types"),
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+            plugins: [
+                .plugin(name: "OpenAPIGenerator", package: "swift-openapi-generator"),
+            ]
         ),
         .testTarget(
             name: "KioskCoreTests",
-            dependencies: ["KioskCore"],
+            dependencies: [
+                "KioskCore",
+                .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
+                .product(name: "HTTPTypes", package: "swift-http-types"),
+            ],
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
     ]

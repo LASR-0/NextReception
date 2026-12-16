@@ -49,13 +49,17 @@ import { type SignInOutcome, signInVisitor } from "../sign-in.js";
 import { kioskLogoUrl, sendLogo } from "./organisation.js";
 
 // Whether the request's If-None-Match names this ETag (or any, as "*").
+// A bare fingerprint counts too: the kiosk's generated client
+// percent-encodes header values, quotes included, so it sends the
+// fingerprint unquoted (base64url needs no encoding).
 function alreadyHas(req: Request, etag: string): boolean {
   const header = req.get("If-None-Match");
   if (header === undefined) return false;
+  const bare = etag.replace(/^"(.*)"$/, "$1");
   return header
     .split(",")
     .map((tag) => tag.trim().replace(/^W\//, ""))
-    .some((tag) => tag === etag || tag === "*");
+    .some((tag) => tag === etag || tag === bare || tag === "*");
 }
 
 // The configuration version the kiosk reads (D57), from its header.

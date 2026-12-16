@@ -103,6 +103,14 @@ const errorResponses = {
   },
 };
 
+// With a 429: how long to wait, which the kiosk reads.
+const retryAfter = z.object({
+  "Retry-After": z
+    .string()
+    .regex(/^\d+$/)
+    .describe("How many seconds to wait before trying again"),
+});
+
 // Typed through the generator, since the document type lives in a package
 // this one doesn't depend on directly.
 type OpenApiDocument = ReturnType<OpenApiGeneratorV31["generateDocument"]>;
@@ -1434,8 +1442,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
         content: json(ErrorResponse),
       },
       429: {
-        description:
-          "Pairing is stopped after too many wrong codes; Retry-After says for how many seconds",
+        description: "Pairing is stopped after too many wrong codes",
+        headers: retryAfter,
         content: json(ErrorResponse),
       },
       500: errorResponses[500],
@@ -1457,8 +1465,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
       content: json(ErrorResponse),
     },
     429: {
-      description:
-        "Over the device's rate limit; Retry-After says for how many seconds",
+      description: "Over the device's rate limit",
+      headers: retryAfter,
       content: json(ErrorResponse),
     },
     500: errorResponses[500],
@@ -1510,7 +1518,9 @@ export function buildOpenApiDocument(): OpenApiDocument {
         "If-None-Match": z
           .string()
           .optional()
-          .describe("The ETag of the configuration the kiosk has"),
+          .describe(
+            "The ETag of the configuration the kiosk has, or its bare fingerprint (the Swift client percent-encodes header values, so it sends the fingerprint without quotes)",
+          ),
       }),
     },
     responses: {

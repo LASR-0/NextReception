@@ -696,6 +696,13 @@ describe("GET /api/kiosk/config and /api/kiosk/logo", () => {
       "If-None-Match": etag,
     });
     expect(same.status).toBe(304);
+    // The iPad sends the bare fingerprint (its client percent-encodes
+    // quotes), which counts the same.
+    const bare = await getConfig(token, {
+      "Kiosk-Config-Version": "1",
+      "If-None-Match": etag.slice(1, -1),
+    });
+    expect(bare.status).toBe(304);
     await hrtAddsDepartment(600, "Another Example Department");
     const changed = await getConfig(token, {
       "Kiosk-Config-Version": "1",
