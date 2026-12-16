@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
+  KioskAnswer,
   KioskReturningVisitor,
   KioskSignIn,
   KioskSignInRequest,
@@ -76,5 +77,40 @@ describe("the Swift client's examples", () => {
     expect(KioskSignedInList.parse(list)).toEqual(list);
     const signOut = example("sign-out-response.json");
     expect(KioskSignOut.parse(signOut)).toEqual(signOut);
+  });
+});
+
+// Typed answers and what the API keeps of each (brief 6, K6): KioskCore's
+// AnswerCheck runs the same file, so the iPad refuses on the question
+// exactly what the API would refuse after sending.
+describe("KioskCore's answer cases", () => {
+  const { cases } = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../apps/kiosk-ios/KioskCore/Tests/KioskCoreTests/answer-cases.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ) as {
+    cases: { type: string; typed: string; kept: string | null }[];
+  };
+
+  test("cover every typed kind", () => {
+    expect(new Set(cases.map((c) => c.type))).toEqual(
+      new Set(["FULL_NAME", "COMPANY", "TEXT", "EMAIL", "PHONE", "NUMBER"]),
+    );
+  });
+
+  test.each(cases)("$type $typed", ({ type, typed, kept }) => {
+    const parsed = KioskAnswer.safeParse({
+      type,
+      fieldId: 1,
+      value: type === "NUMBER" ? Number(typed.trim()) : typed,
+    });
+    expect(parsed.success).toBe(kept !== null);
+    if (parsed.success && kept !== null && "value" in parsed.data) {
+      expect(String(parsed.data.value)).toBe(kept);
+    }
   });
 });

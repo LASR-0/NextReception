@@ -42,6 +42,8 @@ let package = Package(
                 .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
             ],
+            // Read by path, so the contract's tests can read it too.
+            exclude: ["answer-cases.json"],
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
     ]
