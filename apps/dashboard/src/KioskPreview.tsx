@@ -14,6 +14,8 @@ import {
 } from "@primer/octicons-react";
 import type { ReactNode } from "react";
 import { ICONS } from "./icons.js";
+import { KeyboardPicture } from "./KioskKeyboard.js";
+import { NAME_SEARCH, keyboardForField } from "./kiosk-keyboard.js";
 import { hostSearchHint, layoutParts } from "./kiosk-view.js";
 import { dayIn, formatShortDate, formatTime } from "./times.js";
 import styles from "./KioskPreview.module.css";
@@ -180,7 +182,7 @@ export function KioskButtonsPreview({
 // A question's screen, one question to a screen as the kiosk asks them
 // (brief 5, F2; Luke, 15 Dec): Back, the step, the question and how it's
 // answered, from the question as it's being edited. Typed answers leave
-// the bottom half for the iPad's keyboard.
+// the bottom half for the iPad's keyboard, drawn as the answer opens it.
 export interface QuestionScreen {
   field: Pick<ButtonFieldInput, "type" | "title" | "placeholder" | "options">;
   // Where it comes in the questions asked; null when it isn't asked.
@@ -248,9 +250,10 @@ export function KioskQuestionPreview({
           <Answer screen={screen} />
         </div>
         {typed && (
-          <div className={styles.keyboard}>
-            <span>The iPad&rsquo;s keyboard</span>
-          </div>
+          // Who they're here to see is a search for a name.
+          <KeyboardPicture
+            keyboard={keyboardForField(field.type) ?? NAME_SEARCH}
+          />
         )}
       </div>
     </div>

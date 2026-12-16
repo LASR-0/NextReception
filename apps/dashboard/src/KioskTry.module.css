@@ -67,6 +67,20 @@
   overflow-y: auto;
 }
 
+/* A screen with a box to type in, over the keyboard while it's up. */
+.overKeyboard {
+  --pt: calc(100cqw / 1194);
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+
+.overKeyboard > .screen {
+  height: auto;
+  min-height: 0;
+  flex: 1 1 0;
+}
+
 /* A screen the previews don't draw: Thanks, sign out, directions. */
 .screen {
   --pt: calc(100cqw / 1194);

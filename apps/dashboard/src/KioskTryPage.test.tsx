@@ -287,3 +287,107 @@ test("a visitor signed in while trying it can sign out again", async () => {
   await user.click(ipad.getByRole("button", { name: "Sign me out" }));
   expect(ipad.getByText("Goodbye, Pat E.")).toBeDefined();
 });
+
+test("types on the iPad's keyboard, which comes up for a box and goes away again", async () => {
+  const user = userEvent.setup();
+  tryingIt({
+    ...config,
+    buttons: config.buttons.map((button) =>
+      button.type === "CHECK_IN"
+        ? {
+            ...button,
+            fields: [
+              question(10, "FULL_NAME", "What's your name?"),
+              question(11, "EMAIL", "Your email?", false),
+              question(13, "PHONE", "Your mobile?", false),
+              question(12, "HOST", "Who are you here to see?"),
+            ],
+          }
+        : button,
+    ),
+  });
+  const ipad = within(await kiosk());
+  const keyboard = () => ipad.queryByRole("group", { name: "Keyboard" });
+  const tap = async (...keys: string[]) => {
+    for (const key of keys) {
+      const shown = keyboard();
+      if (shown === null) throw new Error("The keyboard isn't up");
+      // Shift and the page keys come in twos, as on the iPad.
+      const [first] = within(shown).getAllByRole("button", { name: key });
+      if (first === undefined) throw new Error(`No ${key} key`);
+      await user.click(first);
+    }
+  };
+
+  await user.click(ipad.getByRole("button", { name: "Tap to sign in" }));
+  await user.click(ipad.getByRole("button", { name: /Here for a meeting/ }));
+
+  // Up as the question opens, its box focused; a name's words start with
+  // a capital by themselves.
+  const name = ipad.getByRole<HTMLInputElement>("textbox", {
+    name: "What's your name?",
+  });
+  expect(document.activeElement).toBe(name);
+  expect(keyboard()).not.toBeNull();
+  await tap("P", "a", "t", "Space", "E", "x", "z", "Delete");
+  expect(name.value).toBe("Pat Ex");
+  expect(document.activeElement).toBe(name);
+
+  // Hidden, and back when the box is tapped; typed into at the caret.
+  await tap("Hide keyboard");
+  expect(keyboard()).toBeNull();
+  await user.click(name);
+  expect(keyboard()).not.toBeNull();
+  name.setSelectionRange(3, 3);
+  await tap("Shift", "J");
+  expect(name.value).toBe("PatJ Ex");
+  await tap("Delete");
+  name.setSelectionRange(name.value.length, name.value.length);
+  await tap("a", "m", "p", "l", "e");
+  expect(name.value).toBe("Pat Example");
+
+  // Return does what Next does.
+  await tap("next");
+  expect(ipad.getByText("Step 2 of 4")).toBeDefined();
+
+  // An email address: @ and . beside the space bar, and no capitals.
+  const email = ipad.getByRole<HTMLInputElement>("textbox", {
+    name: "Your email?",
+  });
+  await tap("p", "@", "e", ".", "o");
+  expect(email.value).toBe("p@e.o");
+  await tap(".?123");
+  await tap("1", "ABC", "x");
+  expect(email.value).toBe("p@e.o1x");
+  await user.clear(email);
+  await user.click(ipad.getByRole("button", { name: "Skip" }));
+
+  // A phone number opens on the numbers.
+  expect(ipad.getByText("Step 3 of 4")).toBeDefined();
+  await tap("0", "4");
+  expect(
+    ipad.getByRole<HTMLInputElement>("textbox", { name: "Your mobile?" }).value,
+  ).toBe("04");
+  await tap("Delete", "Delete", "next");
+
+  // A search: its return key puts the keyboard away.
+  const search = ipad.getByRole<HTMLInputElement>("searchbox", {
+    name: "Who are you here to see?",
+  });
+  await tap("S", "a", "m");
+  expect(search.value).toBe("Sam");
+  await tap("search");
+  expect(keyboard()).toBeNull();
+  await user.click(await ipad.findByRole("button", { name: /Sam Example/ }));
+  await user.click(ipad.getByRole("button", { name: "Done" }));
+
+  // Signing out, it's up only once the search is tapped.
+  await user.click(ipad.getByRole("button", { name: "Leaving? Sign out" }));
+  expect(keyboard()).toBeNull();
+  await user.click(ipad.getByRole("searchbox", { name: "Search by name" }));
+  expect(keyboard()).not.toBeNull();
+  await tap("X");
+  expect(ipad.queryByRole("button", { name: /Pat E\./ })).toBeNull();
+  await tap("Delete");
+  expect(ipad.getByRole("button", { name: /Pat E\./ })).toBeDefined();
+});

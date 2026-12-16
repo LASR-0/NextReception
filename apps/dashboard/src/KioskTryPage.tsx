@@ -73,7 +73,7 @@ export function KioskTryPage() {
       <ul className={styles.tryNotes}>
         <li>
           Click to tap and drag to scroll, as with a finger on the iPad. Type on
-          your own keyboard.
+          the iPad&rsquo;s keyboard, or on your own.
         </li>
         <li>
           The camera isn&rsquo;t used, and no one is recognised as a returning

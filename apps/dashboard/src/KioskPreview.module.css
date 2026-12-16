@@ -395,16 +395,6 @@
   white-space: nowrap;
 }
 
-.keyboard {
-  display: flex;
-  flex-grow: 1;
-  align-items: center;
-  justify-content: center;
-  background: var(--bgColor-neutral-muted);
-  color: var(--fgColor-muted);
-  font-size: calc(20 * var(--pt));
-}
-
 /* Answers to pick from: yes or no, a choice's answers, the couriers. */
 .choices,
 .couriers {

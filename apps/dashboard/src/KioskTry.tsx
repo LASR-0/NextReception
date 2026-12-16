@@ -23,6 +23,12 @@ import { HOST_SEARCH, type HostScope } from "@nextreception/contract";
 import { searchKioskHosts } from "./api.js";
 import { ICONS } from "./icons.js";
 import {
+  KioskKeyboard,
+  type OpenKeyboard,
+  opensKeyboard,
+} from "./KioskKeyboard.js";
+import { NAME_SEARCH, keyboardForField } from "./kiosk-keyboard.js";
+import {
   CourierTile,
   DirectionsBody,
   HomeMiddle,
@@ -31,7 +37,6 @@ import {
 import {
   type AskingButton,
   type HostPick,
-  TYPED_FIELDS,
   type TryAnswer,
   type TryAnswers,
   askedFields,
@@ -203,6 +208,19 @@ export function KioskTry({
         aria-label="The kiosk, to try"
         onPointerDown={() => {
           touched.current = Date.now();
+        }}
+        onMouseDown={(event) => {
+          // A tap on a button leaves the box being typed in focused, and
+          // so the keyboard up, as the iPad does.
+          const typing = document.activeElement;
+          if (
+            typing instanceof HTMLInputElement &&
+            event.currentTarget.contains(typing) &&
+            event.target instanceof Element &&
+            event.target.closest("button") !== null
+          ) {
+            event.preventDefault();
+          }
         }}
         onKeyDown={() => {
           touched.current = Date.now();
@@ -415,8 +433,8 @@ function ButtonsScreen({
   );
 }
 
-// One question, as the kiosk asks it: typed answers over the keyboard's
-// space, the rest across the whole screen.
+// One question, as the kiosk asks it, across the whole screen; while a
+// typed answer is being typed, over the keyboard.
 function QuestionScreen({
   button,
   field,
@@ -434,7 +452,7 @@ function QuestionScreen({
   onBack: () => void;
   onAnswer: (answer: TryAnswer | null) => void;
 }) {
-  const typed = TYPED_FIELDS.has(field.type) || field.type === "HOST";
+  const [keyboard, setKeyboard] = useState<OpenKeyboard | null>(null);
   const skip = field.required ? null : (
     <button
       type="button"
@@ -459,6 +477,7 @@ function QuestionScreen({
           onPick={(pick) => {
             onAnswer({ kind: "host", pick });
           }}
+          onKeyboard={setKeyboard}
         />
       );
       break;
@@ -524,12 +543,17 @@ function QuestionScreen({
           onAnswer={(value) => {
             onAnswer(value === null ? null : { kind: "typed", value });
           }}
+          onKeyboard={setKeyboard}
         />
       );
   }
   return (
     <div className={preview.question}>
-      <div className={typed ? preview.questionTop : preview.questionWhole}>
+      <div
+        className={
+          keyboard === null ? preview.questionWhole : preview.questionTop
+        }
+      >
         <div className={preview.top}>
           <BackButton onBack={onBack} />
           <Steps {...step} />
@@ -537,11 +561,7 @@ function QuestionScreen({
         <p className={preview.questionTitle}>{field.title}</p>
         {body}
       </div>
-      {typed && (
-        <div className={preview.keyboard} aria-hidden="true">
-          <span>The iPad&rsquo;s keyboard shows here: type on your own</span>
-        </div>
-      )}
+      {keyboard !== null && <KioskKeyboard open={keyboard} />}
     </div>
   );
 }
@@ -561,24 +581,21 @@ function Typed({
   field,
   given,
   onAnswer,
+  onKeyboard,
 }: {
   field: KioskField;
   given: string;
   onAnswer: (value: string | null) => void;
+  onKeyboard: (open: OpenKeyboard | null) => void;
 }) {
   const [text, setText] = useState(given);
   const [problem, setProblem] = useState<string | null>(null);
   const input = useFocusOnOpen();
-  const kind = {
-    EMAIL: { type: "email", inputMode: "email" },
-    PHONE: { type: "tel", inputMode: "tel" },
-    NUMBER: { type: "text", inputMode: "decimal" },
-    DATE: { type: "date", inputMode: "text" },
-  } as const;
-  const shape =
-    field.type in kind
-      ? kind[field.type as keyof typeof kind]
-      : ({ type: "text", inputMode: "text" } as const);
+  const next = useRef<HTMLButtonElement>(null);
+  // A date is picked, not typed; the rest are typed on the iPad's keyboard,
+  // its return key doing what Next does. (A plain text box, as the keys
+  // type at the caret, which an email box doesn't have.)
+  const keyboard = keyboardForField(field.type);
   const empty = text.trim() === "";
 
   function submit(event: SyntheticEvent) {
@@ -595,8 +612,11 @@ function Typed({
           <input
             ref={input}
             className={styles.input}
-            type={shape.type}
-            inputMode={shape.inputMode}
+            type={field.type === "DATE" ? "date" : "text"}
+            {...(keyboard !== null &&
+              opensKeyboard(keyboard, onKeyboard, () => {
+                next.current?.click();
+              }))}
             value={text}
             placeholder={field.placeholder ?? ""}
             aria-label={field.title}
@@ -609,6 +629,7 @@ function Typed({
           />
         </div>
         <button
+          ref={next}
           type="submit"
           className={preview.next}
           disabled={field.required && empty}
@@ -643,6 +664,7 @@ function HostSearch({
   scope,
   given,
   onPick,
+  onKeyboard,
 }: {
   field: KioskField;
   siteId: number;
@@ -650,6 +672,7 @@ function HostSearch({
   scope: HostScope | undefined;
   given: TryAnswer | undefined;
   onPick: (pick: HostPick) => void;
+  onKeyboard: (open: OpenKeyboard | null) => void;
 }) {
   const [query, setQuery] = useState(
     given?.kind === "host" ? given.pick.name : "",
@@ -700,6 +723,7 @@ function HostSearch({
           ref={input}
           className={styles.input}
           type="search"
+          {...opensKeyboard(NAME_SEARCH, onKeyboard)}
           value={query}
           placeholder={field.placeholder ?? hostSearchHint(scope ?? null)}
           aria-label={field.title}
@@ -989,83 +1013,88 @@ function SignOutScreen({
 }) {
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<number | null>(null);
+  const [keyboard, setKeyboard] = useState<OpenKeyboard | null>(null);
   const words = query.trim().toLocaleLowerCase("en-AU");
   const shown = visits.filter((visit) =>
     visit.shortName.toLocaleLowerCase("en-AU").includes(words),
   );
   return (
-    <div className={styles.screen}>
-      <div className={preview.top}>
-        <BackButton onBack={onBack} />
-        <span className={preview.site}>
-          {visits.length === 1
-            ? "1 person signed in"
-            : `${String(visits.length)} people signed in`}{" "}
-          at {site.displayName}
-        </span>
-      </div>
-      <p className={styles.heading}>Tap your name to sign out</p>
-      <div className={preview.answerBox}>
-        <SearchIcon className={preview.answerIcon} />
-        <input
-          className={styles.input}
-          type="search"
-          value={query}
-          placeholder="Search by name"
-          aria-label="Search by name"
-          autoComplete="off"
-          onChange={(event) => {
-            setQuery(event.target.value);
-          }}
-        />
-      </div>
-      <div className={styles.scroll}>
-        {visits.length === 0 ? (
-          <p className={styles.muted}>
-            No one is signed in. Visitors you sign in while trying the kiosk
-            show here.
-          </p>
-        ) : (
-          <ul className={styles.rows} aria-label="Signed in">
-            {shown.map((visit) => (
-              <li key={visit.id} className={styles.signedIn}>
-                <button
-                  type="button"
-                  className={styles.row}
-                  aria-pressed={picked === visit.id}
-                  onClick={() => {
-                    setPicked(visit.id);
-                  }}
-                >
-                  <span className={styles.badge} aria-hidden="true">
-                    {initials(visit.shortName)}
-                  </span>
-                  <span className={styles.rowName}>{visit.shortName}</span>
-                  <span className={styles.rowDetail}>
-                    {visit.hostName === null
-                      ? visit.buttonLabel
-                      : `Seeing ${visit.hostName}`}
-                  </span>
-                </button>
-                {picked === visit.id && (
+    <div className={styles.overKeyboard}>
+      <div className={styles.screen}>
+        <div className={preview.top}>
+          <BackButton onBack={onBack} />
+          <span className={preview.site}>
+            {visits.length === 1
+              ? "1 person signed in"
+              : `${String(visits.length)} people signed in`}{" "}
+            at {site.displayName}
+          </span>
+        </div>
+        <p className={styles.heading}>Tap your name to sign out</p>
+        <div className={preview.answerBox}>
+          <SearchIcon className={preview.answerIcon} />
+          <input
+            className={styles.input}
+            type="search"
+            {...opensKeyboard(NAME_SEARCH, setKeyboard)}
+            value={query}
+            placeholder="Search by name"
+            aria-label="Search by name"
+            autoComplete="off"
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
+          />
+        </div>
+        <div className={styles.scroll}>
+          {visits.length === 0 ? (
+            <p className={styles.muted}>
+              No one is signed in. Visitors you sign in while trying the kiosk
+              show here.
+            </p>
+          ) : (
+            <ul className={styles.rows} aria-label="Signed in">
+              {shown.map((visit) => (
+                <li key={visit.id} className={styles.signedIn}>
                   <button
                     type="button"
-                    className={classes(preview.next, styles.signMeOut)}
+                    className={styles.row}
+                    aria-pressed={picked === visit.id}
                     onClick={() => {
-                      onSignOut(visit);
+                      setPicked(visit.id);
                     }}
                   >
-                    Sign me out
+                    <span className={styles.badge} aria-hidden="true">
+                      {initials(visit.shortName)}
+                    </span>
+                    <span className={styles.rowName}>{visit.shortName}</span>
+                    <span className={styles.rowDetail}>
+                      {visit.hostName === null
+                        ? visit.buttonLabel
+                        : `Seeing ${visit.hostName}`}
+                    </span>
                   </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+                  {picked === visit.id && (
+                    <button
+                      type="button"
+                      className={classes(preview.next, styles.signMeOut)}
+                      onClick={() => {
+                        onSignOut(visit);
+                      }}
+                    >
+                      Sign me out
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <span className={styles.muted}>
+          Can&rsquo;t see your name? Try searching, or ask at reception.
+        </span>
       </div>
-      <span className={styles.muted}>
-        Can&rsquo;t see your name? Try searching, or ask at reception.
-      </span>
+      {keyboard !== null && <KioskKeyboard open={keyboard} />}
     </div>
   );
 }

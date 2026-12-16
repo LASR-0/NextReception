@@ -1,0 +1,105 @@
+/* Try it's keyboard: the iPad's, across the bottom 398 points of the
+   screen, in its light or dark look. These are Apple's keyboard colours,
+   not the kiosk's: the iPad draws its own keyboard. Sizes are the iPad's
+   points, through --pt, as in the previews. */
+.keyboard {
+  --keyboard-bg: #d1d3d9;
+  --keyboard-key: #fdfdfe;
+  --keyboard-function: #abb0bb;
+  --keyboard-text: #000000;
+  --keyboard-shadow: rgb(0 0 0 / 35%);
+  --keyboard-go: #0a84ff;
+
+  display: flex;
+  box-sizing: border-box;
+  height: calc(398 * var(--pt));
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: calc(14 * var(--pt));
+  padding: calc(16 * var(--pt)) calc(12 * var(--pt));
+  background: var(--keyboard-bg);
+  color: var(--keyboard-text);
+  font-family: var(--fontStack-system);
+  animation: rise 0.25s ease-out;
+  user-select: none;
+}
+
+:global([data-color-mode="dark"]) .keyboard {
+  --keyboard-bg: #2c2c2e;
+  --keyboard-key: #6b6b6f;
+  --keyboard-function: #464649;
+  --keyboard-text: #ffffff;
+  --keyboard-shadow: rgb(0 0 0 / 60%);
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .keyboard {
+    animation: none;
+  }
+}
+
+/* The picture in the editor's preview is there all along. */
+.keyboard.still {
+  animation: none;
+}
+
+.row {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  gap: calc(12 * var(--pt));
+}
+
+.gap {
+  flex-basis: 0;
+}
+
+.keyboard .key {
+  display: inline-flex;
+  box-sizing: border-box;
+  min-width: 0;
+  flex-basis: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: calc(8 * var(--pt));
+  background: var(--keyboard-key);
+  box-shadow: 0 calc(1 * var(--pt)) 0 var(--keyboard-shadow);
+  color: var(--keyboard-text);
+  font-size: calc(28 * var(--pt));
+  line-height: 1;
+}
+
+.keyboard .function {
+  background: var(--keyboard-function);
+  font-size: calc(20 * var(--pt));
+}
+
+.keyboard .go {
+  background: var(--keyboard-go);
+  color: #ffffff;
+}
+
+/* A key held down, as the iPad shows it: the other shade of key. */
+.keyboard .key[data-pressed="true"] {
+  background: var(--keyboard-function);
+}
+
+.keyboard .function[data-pressed="true"],
+.keyboard .function[aria-pressed="true"] {
+  background: var(--keyboard-key);
+}
+
+.keyboard .go[data-pressed="true"] {
+  background: var(--keyboard-function);
+}
+
+.icon {
+  width: calc(30 * var(--pt));
+  height: calc(30 * var(--pt));
+}
