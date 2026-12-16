@@ -11,7 +11,7 @@
   "dependencies": {
     "@primer/octicons-react": "19.43.0",
     "@primer/primitives": "11.10.0",
-    "@primer/react": "38.47.0",
+    "@primer/react": "38.48.0",
     "react": "19.3.1",
     "react-day-picker": "10.0.2",
     "react-dom": "19.3.1",
