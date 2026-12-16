@@ -3,19 +3,22 @@ name: Swift client
 # The kiosk's Swift client is generated from openapi.json, and the generator
 # only warns when it skips part of the contract (brief 2, F4; question 4).
 # This generates the client from the committed contract and compiles it,
-# failing on any warning. The Swift image is large, so it runs only when the
-# contract or the check changes.
+# failing on any warning. It also builds and tests the kiosk app's logic,
+# KioskCore (brief 6). The Swift image is large, so it runs only when the
+# contract or the Swift code changes.
 on:
   push:
     branches: [main]
     paths:
       - packages/contract/openapi.json
       - apps/kiosk-ios/ContractCheck/**
+      - apps/kiosk-ios/KioskCore/**
       - .github/workflows/swift-client.yml
   pull_request:
     paths:
       - packages/contract/openapi.json
       - apps/kiosk-ios/ContractCheck/**
+      - apps/kiosk-ios/KioskCore/**
       - .github/workflows/swift-client.yml
 
 # Read-only token: this never writes to the repository.
@@ -43,3 +46,18 @@ jobs:
       # Swift packages only at the versions in Package.resolved.
       - name: Generate and compile
         run: apps/kiosk-ios/ContractCheck/check.sh
+
+  kiosk-core:
+    name: Build and test the kiosk's logic
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The same image as above, pinned by digest.
+    container:
+      image: swift:6.4.3-noble@sha256:6257929ee2aa73b6a2dbfffb0518522964194fb9885455c131c4aaafcb805a17
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and test
+        run: apps/kiosk-ios/KioskCore/check.sh
