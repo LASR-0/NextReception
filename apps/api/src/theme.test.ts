@@ -63,6 +63,19 @@ const purple = {
   },
 };
 
+test("gives the kiosk the same colours, lower-cased (D120)", () => {
+  const { colours } = readTheme(
+    fileWith({
+      light: { "fgColor-accent": "#7A3E9D" },
+      dark: { "button-primary-bgColor-rest": "#7a3e9d" },
+    }),
+  );
+  expect(colours).toEqual({
+    light: { "fgColor-accent": "#7a3e9d" },
+    dark: { "button-primary-bgColor-rest": "#7a3e9d" },
+  });
+});
+
 describe("the stylesheet", () => {
   test("gives each colour for light, for dark, and for dark from the system setting", () => {
     expect(themeCss(purple)).toBe(

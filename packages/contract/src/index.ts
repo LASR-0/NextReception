@@ -75,6 +75,12 @@ export {
   KioskSignOutButton,
   KioskSimpleField,
   KioskSite,
+  HexColour,
+  KioskTheme,
+  KioskThemeColours,
+  NO_KIOSK_THEME,
+  THEME_COLOURS,
+  type ThemeColour,
 } from "./schemas/kiosk-config.js";
 export {
   ButtonType,

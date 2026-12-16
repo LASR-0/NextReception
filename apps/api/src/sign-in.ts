@@ -11,7 +11,7 @@ import type {
 import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { FieldType, Prisma } from "./generated/prisma/client.js";
-import { buildKioskConfig } from "./kiosk-config.js";
+import { NOT_SHOWN, buildKioskConfig } from "./kiosk-config.js";
 import { type Problem, pathText, refusal } from "./parse-body.js";
 import {
   decodePhoto,
@@ -639,7 +639,7 @@ async function signIn(
     await siteLocationId(tx, device.siteId),
   );
   const config = buildKioskConfig(
-    publishedKioskSetup(published.setup, departments, null),
+    publishedKioskSetup(published.setup, departments, NOT_SHOWN),
     version,
   );
   const checked = await checkSignIn(tx, config, published.setup, request);

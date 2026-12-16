@@ -1,3 +1,8 @@
+import {
+  type KioskTheme,
+  KioskThemeColours,
+  THEME_COLOURS,
+} from "@nextreception/contract";
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { z } from "zod";
@@ -21,23 +26,17 @@ import { ConfigError } from "./config.js";
 // nothing else (the design system), the button pressed and disabled
 // included so it never shows Primer's green (Luke, 14 Dec). Each is one of
 // Primer's CSS variables, so the theme changes variables and restyles no
-// component; the disabled button's border follows its background.
-export const THEME_COLOURS = [
-  "fgColor-accent",
-  "bgColor-accent-emphasis",
-  "bgColor-accent-muted",
-  "borderColor-accent-emphasis",
-  "button-primary-bgColor-rest",
-  "button-primary-bgColor-hover",
-  "button-primary-bgColor-active",
-  "button-primary-bgColor-disabled",
-] as const;
+// component; the disabled button's border follows its background. The
+// list is the contract's, as the kiosk gets the same colours (D120).
+export { THEME_COLOURS };
 
 export interface Theme {
   // The stylesheet the dashboard loads (GET /api/organisation/theme.css).
   css: string;
   // A short hash of it, for the stylesheet's ETag.
   version: string;
+  // The same colours for the kiosk's configuration, lower-cased.
+  colours: KioskTheme;
 }
 
 export const THEME_MAX_BYTES = 16_384;
@@ -45,11 +44,10 @@ const SETTING = "ORGANISATION_THEME_FILE";
 
 // Hex only (#rgb, #rgba, #rrggbb or #rrggbbaa): nothing else can reach the
 // stylesheet, so the file can't add CSS of its own.
-const Colour = z
-  .string()
-  .regex(/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i);
-const Colours = z.partialRecord(z.enum(THEME_COLOURS), Colour);
-const ThemeFile = z.strictObject({ light: Colours, dark: Colours });
+const ThemeFile = z.strictObject({
+  light: KioskThemeColours,
+  dark: KioskThemeColours,
+});
 type ThemeFile = z.infer<typeof ThemeFile>;
 
 // Each thing wrong with the file, in words that name the setting.
@@ -145,8 +143,25 @@ export function readTheme(path: string): Theme {
   if (!parsed.success) throw new ConfigError(problemsWith(parsed.error));
 
   const css = themeCss(parsed.data);
-  return { css, version: versionOf(css) };
+  return {
+    css,
+    version: versionOf(css),
+    colours: {
+      light: lowered(parsed.data.light),
+      dark: lowered(parsed.data.dark),
+    },
+  };
 }
+
+// One set of colours with each in lower case, in the order THEME_COLOURS
+// has them.
+const lowered = (colours: ThemeFile["light"]): ThemeFile["light"] =>
+  Object.fromEntries(
+    THEME_COLOURS.flatMap((name) => {
+      const colour = colours[name];
+      return colour === undefined ? [] : [[name, colour.toLowerCase()]];
+    }),
+  );
 
 export const loadTheme = (file: string | null): Theme | null =>
   file === null ? null : readTheme(file);

@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { introducedIn, KIOSK_CONFIG_VERSION, KioskConfig } from "./index.js";
+import {
+  introducedIn,
+  KIOSK_CONFIG_VERSION,
+  KioskConfig,
+  KioskTheme,
+} from "./index.js";
 import { buildOpenApiDocument } from "./openapi.js";
 
 // Brief 2's B4: the kiosk's configuration (D56) and the version each value
@@ -134,6 +139,10 @@ const config = {
     { id: 1, name: "Workshop" },
     { id: 2, name: "Service" },
   ],
+  theme: {
+    light: { "fgColor-accent": "#7a3e9d" },
+    dark: { "fgColor-accent": "#C08EE0", "bgColor-accent-muted": "#7a3e9d33" },
+  },
 };
 
 describe("KioskConfig", () => {
@@ -331,5 +340,22 @@ describe("the version list (D57)", () => {
     expect(
       properties.filter((p) => /internal|recipient|email|contact/i.test(p)),
     ).toEqual([]);
+  });
+});
+
+describe("KioskTheme (D120)", () => {
+  test("takes Primer's colour tokens it may change, each in hex", () => {
+    expect(
+      KioskTheme.safeParse({ light: {}, dark: { "fgColor-accent": "#abc" } })
+        .success,
+    ).toBe(true);
+  });
+
+  test.each([
+    ["a colour that isn't hex", { "fgColor-accent": "purple" }],
+    ["hex without its #", { "fgColor-accent": "7a3e9d" }],
+    ["five digits", { "fgColor-accent": "#7a3e9" }],
+  ])("refuses %s", (_, light) => {
+    expect(KioskTheme.safeParse({ light, dark: {} }).success).toBe(false);
   });
 });

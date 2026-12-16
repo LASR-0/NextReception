@@ -37,13 +37,17 @@
               "$ref": "#/components/schemas/KioskDepartment"
             },
             "description": "The departments a visitor can pick, by name"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/KioskTheme"
           }
         },
         "required": [
           "version",
           "site",
           "buttons",
-          "departments"
+          "departments",
+          "theme"
         ]
       },
       "KioskSite": {
@@ -561,6 +565,60 @@
           "id",
           "name"
         ]
+      },
+      "KioskTheme": {
+        "type": "object",
+        "properties": {
+          "light": {
+            "$ref": "#/components/schemas/KioskThemeColours"
+          },
+          "dark": {
+            "$ref": "#/components/schemas/KioskThemeColours"
+          }
+        },
+        "required": [
+          "light",
+          "dark"
+        ],
+        "description": "The organisation's colours over Primer's, for the light and dark themes, the same as the dashboard's (D120); both empty for Primer's own"
+      },
+      "KioskThemeColours": {
+        "type": "object",
+        "properties": {
+          "fgColor-accent": {
+            "type": "string",
+            "pattern": "^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+          },
+          "bgColor-accent-emphasis": {
+            "type": "string",
+            "pattern": "^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+          },
+          "bgColor-accent-muted": {
+            "type": "string",
+            "pattern": "^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+          },
+          "borderColor-accent-emphasis": {
+            "type": "string",
+            "pattern": "^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+          },
+          "button-primary-bgColor-rest": {
+            "type": "string",
+            "pattern": "^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+          },
+          "button-primary-bgColor-hover": {
+            "type": "string",
+            "pattern": "^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+          },
+          "button-primary-bgColor-active": {
+            "type": "string",
+            "pattern": "^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+          },
+          "button-primary-bgColor-disabled": {
+            "type": "string",
+            "pattern": "^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+          }
+        },
+        "description": "Primer's colour tokens the organisation changes, by name, each in hex; any not given stays Primer's"
       },
       "Me": {
         "type": "object",
@@ -4350,7 +4408,7 @@
     },
     "/api/sign-out": {
       "post": {
-        "operationId": "signOut",
+        "operationId": "signOutOfDashboard",
         "summary": "Clear the sign-in's session cookies",
         "description": "Only when SIGN_OUT_COOKIES is set (Organisation.signOutClearsCookies): expires those cookies for SIGN_OUT_COOKIE_DOMAIN, so the next page asks to sign in. The forward-auth service's record of the session lasts until it expires. Otherwise 404.",
         "responses": {

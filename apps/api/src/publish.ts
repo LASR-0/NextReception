@@ -5,7 +5,11 @@ import { recordAudit } from "./audit.js";
 import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
-import { type KioskSetup, buildKioskConfig } from "./kiosk-config.js";
+import {
+  type KioskOrganisation,
+  type KioskSetup,
+  buildKioskConfig,
+} from "./kiosk-config.js";
 import { differences, exportSiteSetup, replaceSetup } from "./site-setup.js";
 
 // Publishing a site's setup to its kiosk (brief 2, F5; D59). Admins change
@@ -223,7 +227,7 @@ export const siteLocationId = async (
 export function publishedKioskSetup(
   setup: SiteSetup,
   departments: readonly { id: number; name: string }[],
-  logoUrl: string | null,
+  organisation: KioskOrganisation,
   imageUrl: (id: number) => string = kioskImagePath,
 ): KioskSetup {
   const id = (value: number | undefined) => {
@@ -237,7 +241,7 @@ export function publishedKioskSetup(
   );
   return {
     site: setup.settings,
-    logoUrl,
+    organisation,
     imageUrl,
     buttons: setup.buttons.map((button) => ({
       ...button,
@@ -270,7 +274,7 @@ export const NOT_PUBLISHED =
 export async function publishedKioskConfig(
   client: DatabaseClient,
   siteId: number,
-  logoUrl: string | null,
+  organisation: KioskOrganisation,
   version: number,
   imageUrl: (id: number) => string = kioskImagePath,
 ): Promise<KioskConfig | null> {
@@ -281,7 +285,7 @@ export async function publishedKioskConfig(
     await siteLocationId(client, siteId),
   );
   return buildKioskConfig(
-    publishedKioskSetup(published.setup, departments, logoUrl, imageUrl),
+    publishedKioskSetup(published.setup, departments, organisation, imageUrl),
     version,
   );
 }

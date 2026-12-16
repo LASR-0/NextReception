@@ -110,7 +110,11 @@ api.use(
   "/themed",
   organisationRoutes(
     { name: "Example Org", logo: null },
-    { css: THEME_CSS, version: versionOf(THEME_CSS) },
+    {
+      css: THEME_CSS,
+      version: versionOf(THEME_CSS),
+      colours: { light: {}, dark: {} },
+    },
   ),
 );
 api.use(

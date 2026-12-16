@@ -8,6 +8,7 @@ import { HttpError } from "./errors.js";
 import { refusal } from "./parse-body.js";
 import { shortHostName, shortName } from "./names.js";
 import { keptPhoto } from "./photos.js";
+import { NOT_SHOWN } from "./kiosk-config.js";
 import { NOT_PUBLISHED, publishedKioskConfig } from "./publish.js";
 
 // Returning visitors at the kiosk (brief 3, E4; D64, D65). A visitor is
@@ -30,7 +31,7 @@ async function checkButton(
   buttonId: number,
   version: number,
 ): Promise<void> {
-  const config = await publishedKioskConfig(client, siteId, null, version);
+  const config = await publishedKioskConfig(client, siteId, NOT_SHOWN, version);
   if (config === null) throw new HttpError("not_found", NOT_PUBLISHED);
   const button = config.buttons.find((b) => b.id === buttonId);
   if (button === undefined) {

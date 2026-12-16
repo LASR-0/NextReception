@@ -31,6 +31,9 @@ import {
   publishedKioskConfig,
 } from "../publish.js";
 import { readImage } from "../images.js";
+import { NOT_SHOWN, type KioskOrganisation } from "../kiosk-config.js";
+import { NO_KIOSK_THEME } from "@nextreception/contract";
+import type { Theme } from "../theme.js";
 import { NO_IMAGE, sendImage } from "./images.js";
 import { pathId } from "./path-id.js";
 import { HttpError } from "../errors.js";
@@ -72,6 +75,8 @@ function configVersionOf(req: Request): number {
 
 export interface KioskDependencies {
   branding: Branding;
+  // The organisation's colours (ORGANISATION_THEME_FILE); none by default.
+  theme?: Theme | null;
   db: Database;
   // Where visitors' photos are kept (FILES_DIR).
   filesDir: string;
@@ -91,6 +96,7 @@ export interface KioskDependencies {
 // sends a bearer token by itself. Each work package adds its routes here.
 export function kioskRoutes({
   branding,
+  theme = null,
   db,
   filesDir,
   limiter,
@@ -99,6 +105,11 @@ export function kioskRoutes({
   visitEvents = noVisitEvents(),
 }: KioskDependencies): Router {
   const router = Router();
+  // What every site's kiosk shows of the organisation (D44, D120).
+  const organisation: KioskOrganisation = {
+    logoUrl: kioskLogoUrl(branding.logo),
+    theme: theme?.colours ?? NO_KIOSK_THEME,
+  };
 
   router.post("/pair", async (req, res) => {
     const closedForMs = pairingGuard.closedForMs();
@@ -137,7 +148,7 @@ export function kioskRoutes({
     const version = configVersionOf(req);
     const report = parseBody(KioskCheckInRequest, req.body);
     const answer = await checkIn(db, deviceOf(res), report, {
-      logoUrl: kioskLogoUrl(branding.logo),
+      organisation,
       version,
     });
     if (answer === null) throw new HttpError("unauthenticated", NOT_PAIRED);
@@ -155,7 +166,7 @@ export function kioskRoutes({
     const config = await publishedKioskConfig(
       db,
       deviceOf(res).siteId,
-      kioskLogoUrl(branding.logo),
+      organisation,
       version,
     );
     if (config === null) {
@@ -279,7 +290,7 @@ export function kioskRoutes({
     const config = await publishedKioskConfig(
       db,
       deviceOf(res).siteId,
-      null,
+      NOT_SHOWN,
       KIOSK_CONFIG_VERSION,
     );
     const url = kioskImagePath(id);

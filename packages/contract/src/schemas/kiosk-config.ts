@@ -251,6 +251,47 @@ export const KioskDepartment = z
   .meta({ id: "KioskDepartment" });
 export type KioskDepartment = z.infer<typeof KioskDepartment>;
 
+// The colours an organisation's theme may change over Primer's (D108):
+// the accent and the primary button, each one of Primer's colour tokens
+// by name, as `ORGANISATION_THEME_FILE` gives them.
+export const THEME_COLOURS = [
+  "fgColor-accent",
+  "bgColor-accent-emphasis",
+  "bgColor-accent-muted",
+  "borderColor-accent-emphasis",
+  "button-primary-bgColor-rest",
+  "button-primary-bgColor-hover",
+  "button-primary-bgColor-active",
+  "button-primary-bgColor-disabled",
+] as const;
+export type ThemeColour = (typeof THEME_COLOURS)[number];
+
+// A colour in hex: #rgb, #rgba, #rrggbb or #rrggbbaa.
+export const HexColour = z
+  .string()
+  .regex(/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/);
+
+export const KioskThemeColours = z
+  .partialRecord(z.enum(THEME_COLOURS), HexColour)
+  .meta({
+    id: "KioskThemeColours",
+    description:
+      "Primer's colour tokens the organisation changes, by name, each in hex; any not given stays Primer's",
+  });
+export type KioskThemeColours = z.infer<typeof KioskThemeColours>;
+
+export const KioskTheme = z
+  .object({ light: KioskThemeColours, dark: KioskThemeColours })
+  .meta({
+    id: "KioskTheme",
+    description:
+      "The organisation's colours over Primer's, for the light and dark themes, the same as the dashboard's (D120); both empty for Primer's own",
+  });
+export type KioskTheme = z.infer<typeof KioskTheme>;
+
+// No organisation theme: Primer's own colours.
+export const NO_KIOSK_THEME: KioskTheme = { light: {}, dark: {} };
+
 export const KioskConfig = z
   .object({
     version: z
@@ -265,6 +306,7 @@ export const KioskConfig = z
     departments: z
       .array(KioskDepartment)
       .describe("The departments a visitor can pick, by name"),
+    theme: KioskTheme,
   })
   .meta({ id: "KioskConfig" });
 export type KioskConfig = z.infer<typeof KioskConfig>;

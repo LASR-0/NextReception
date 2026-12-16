@@ -3,6 +3,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Database } from "./db.js";
 import { deviceOfflineTask, queueOfflineAlerts } from "./device-offline.js";
 import { checkIn } from "./devices.js";
+import { NOT_SHOWN } from "./kiosk-config.js";
 import { createLogger } from "./logger.js";
 import { createComposer } from "./notification-emails.js";
 import { seedSettings, writeSetting } from "./settings.js";
@@ -120,7 +121,7 @@ test("its next check-in ends the outage: the email isn't sent, and the next outa
     db,
     { id: deviceId, siteId },
     { appVersion: "1.0", batteryLevel: 0.5, isCharging: true },
-    { logoUrl: null, version: 1 },
+    { organisation: NOT_SHOWN, version: 1 },
     minutesAgo(-1),
   );
   if (first === undefined) throw new Error("queued");

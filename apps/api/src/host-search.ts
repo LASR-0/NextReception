@@ -10,6 +10,7 @@ import type { DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import { refusal } from "./parse-body.js";
 import { folded } from "./people.js";
+import { NOT_SHOWN } from "./kiosk-config.js";
 import { NOT_PUBLISHED, publishedKioskConfig } from "./publish.js";
 import { readOnOffSetting } from "./settings.js";
 
@@ -64,7 +65,7 @@ export async function searchHosts(
   request: KioskHostSearchRequest,
   version: number,
 ): Promise<KioskHostSearch> {
-  const config = await publishedKioskConfig(client, siteId, null, version);
+  const config = await publishedKioskConfig(client, siteId, NOT_SHOWN, version);
   if (config === null) throw new HttpError("not_found", NOT_PUBLISHED);
   return searchHostsIn(client, siteId, config, request);
 }

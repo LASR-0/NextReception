@@ -138,7 +138,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
   registry.registerPath({
     method: "post",
     path: "/api/sign-out",
-    operationId: "signOut",
+    operationId: "signOutOfDashboard",
     summary: "Clear the sign-in's session cookies",
     description:
       "Only when SIGN_OUT_COOKIES is set (Organisation.signOutClearsCookies): expires those cookies for SIGN_OUT_COOKIE_DOMAIN, so the next page asks to sign in. The forward-auth service's record of the session lasts until it expires. Otherwise 404.",

@@ -4,6 +4,8 @@ import {
   type KioskButton,
   type KioskConfig,
   type KioskField,
+  type KioskTheme,
+  NO_KIOSK_THEME,
   type Site,
 } from "@nextreception/contract";
 
@@ -19,6 +21,21 @@ export type IntroducedIn = {
   [Table in keyof typeof introducedIn]: Readonly<
     Partial<Record<string | number, number>>
   >;
+};
+
+// What the kiosk shows of the organisation, the same at every site: its
+// logo (ORGANISATION_LOGO_FILE, D44) and its colours
+// (ORGANISATION_THEME_FILE, D120).
+export interface KioskOrganisation {
+  logoUrl: string | null;
+  theme: KioskTheme;
+}
+
+// For a configuration only read for its rules (a sign-in's checks, the
+// host search), where neither is shown.
+export const NOT_SHOWN: KioskOrganisation = {
+  logoUrl: null,
+  theme: NO_KIOSK_THEME,
 };
 
 export interface KioskSetup {
@@ -37,7 +54,7 @@ export interface KioskSetup {
     | "idleTimeoutSeconds"
     | "receptionPhone"
   >;
-  logoUrl: string | null;
+  organisation: KioskOrganisation;
   // Where the reader fetches an uploaded image: the kiosk by its own route,
   // an admin's preview by the dashboard's.
   imageUrl: (id: number) => string;
@@ -103,7 +120,7 @@ export function buildKioskConfig(
       displayName: site.displayName,
       timezone: site.timezone,
       layout: known("HomeLayout", site.layout) ? site.layout : "LOGO_TEXT",
-      logoUrl: setup.logoUrl,
+      logoUrl: setup.organisation.logoUrl,
       welcomeText: site.welcomeText,
       buttonScreenText: site.buttonScreenText,
       startButtonLabel: site.startButtonLabel,
@@ -121,6 +138,7 @@ export function buildKioskConfig(
       .filter((department) => !department.hidden)
       .map(({ id, name }) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name, "en-AU") || a.id - b.id),
+    theme: setup.organisation.theme,
   };
 }
 

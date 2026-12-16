@@ -4,11 +4,14 @@ import {
   KioskConfigQuery,
   KioskHostSearch,
   KioskHostSearchRequest,
+  NO_KIOSK_THEME,
   imagePath,
 } from "@nextreception/contract";
 import { Router } from "express";
 import type { Branding } from "../branding.js";
 import { currentKioskConfig } from "../current-kiosk-config.js";
+import { type KioskOrganisation, NOT_SHOWN } from "../kiosk-config.js";
+import type { Theme } from "../theme.js";
 import type { Database } from "../db.js";
 import { HttpError } from "../errors.js";
 import { searchHostsIn } from "../host-search.js";
@@ -25,8 +28,18 @@ import { NO_SITE, pathId } from "./path-id.js";
 // published, which is what the kiosk shows (D59). The kiosk's own route,
 // from the published setup, comes with devices in brief 3. And the
 // kiosk's host search in the setup as it is now, for Kiosk setup's Try it.
-export function kioskConfigRoutes(db: Database, branding: Branding): Router {
+export function kioskConfigRoutes(
+  db: Database,
+  branding: Branding,
+  theme: Theme | null,
+): Router {
   const router = Router();
+  // The organisation as the preview shows it: its logo by the dashboard's
+  // route, and its colours (D120).
+  const organisation: KioskOrganisation = {
+    logoUrl: logoUrl(branding.logo),
+    theme: theme?.colours ?? NO_KIOSK_THEME,
+  };
 
   router.get("/sites/:id/kiosk-config", requireAdmin(), async (req, res) => {
     const siteId = pathId(req, NO_SITE);
@@ -34,15 +47,13 @@ export function kioskConfigRoutes(db: Database, branding: Branding): Router {
       KioskConfigQuery,
       req.query,
     );
-    const logo = logoUrl(branding.logo);
-
     if (source === "published") {
       // An unknown site is a 404, before whether it's published.
       await getSite(db, siteId);
       const config = await publishedKioskConfig(
         db,
         siteId,
-        logo,
+        organisation,
         version,
         imagePath,
       );
@@ -59,7 +70,7 @@ export function kioskConfigRoutes(db: Database, branding: Branding): Router {
     sendValid(
       res,
       KioskConfig,
-      await currentKioskConfig(db, siteId, logo, version),
+      await currentKioskConfig(db, siteId, organisation, version),
     );
   });
 
@@ -74,7 +85,7 @@ export function kioskConfigRoutes(db: Database, branding: Branding): Router {
     const config = await currentKioskConfig(
       db,
       siteId,
-      null,
+      NOT_SHOWN,
       KIOSK_CONFIG_VERSION,
     );
     sendValid(

@@ -202,6 +202,7 @@ const server = createApp(config, {
   }),
   kiosk: kioskRoutes({
     branding,
+    theme,
     db,
     filesDir: config.filesDir,
     limiter: new RateLimiter(logger),

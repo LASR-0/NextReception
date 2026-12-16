@@ -124,6 +124,17 @@ async function hrtAddsDepartment(hrtId: number, name: string) {
   });
 }
 
+// The organisation's colours (D120), invented: the kiosk and the admins'
+// preview both get them.
+const theme = {
+  css: "/* the dashboard's */\n",
+  version: "theme1",
+  colours: {
+    light: { "fgColor-accent": "#7a3e9d" },
+    dark: { "fgColor-accent": "#c08ee0" },
+  },
+};
+
 beforeAll(async () => {
   testDb = await migratedDatabase();
   db = testDb.db;
@@ -151,11 +162,13 @@ beforeAll(async () => {
   const api = apiRoutes({
     filesDir: config.filesDir,
     branding: { name: "Example Org", logo: null },
+    theme,
     db,
     hrtSync: noSync,
   });
   const kiosk = kioskRoutes({
     branding,
+    theme,
     db,
     filesDir: config.filesDir,
     limiter,
@@ -642,6 +655,7 @@ describe("GET /api/kiosk/config and /api/kiosk/logo", () => {
     expect(config.site.displayName).toBe("Example North");
     // The kiosk's own logo route, not the dashboard's.
     expect(config.site.logoUrl).toBe("/api/kiosk/logo?v=abc123");
+    expect(config.theme).toEqual(theme.colours);
     // What the admins' preview of the published setup shows, for the
     // dashboard's logo URL.
     const preview = KioskConfig.parse(

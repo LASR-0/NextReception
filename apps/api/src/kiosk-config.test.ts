@@ -71,7 +71,13 @@ const setup: KioskSetup = {
     idleTimeoutSeconds: 60,
     receptionPhone: "0700000000",
   },
-  logoUrl: "/api/organisation/logo?v=abc",
+  organisation: {
+    logoUrl: "/api/organisation/logo?v=abc",
+    theme: {
+      light: { "fgColor-accent": "#7a3e9d" },
+      dark: { "fgColor-accent": "#c08ee0" },
+    },
+  },
   imageUrl: (id) => `/images/${String(id)}`,
   buttons: [
     button(1, "CHECK_IN", {
@@ -143,6 +149,13 @@ describe("buildKioskConfig", () => {
     expect(config.site).toEqual({
       ...setup.site,
       logoUrl: "/api/organisation/logo?v=abc",
+    });
+  });
+
+  test("gives the organisation's colours, light and dark (D120)", () => {
+    expect(config.theme).toEqual({
+      light: { "fgColor-accent": "#7a3e9d" },
+      dark: { "fgColor-accent": "#c08ee0" },
     });
   });
 

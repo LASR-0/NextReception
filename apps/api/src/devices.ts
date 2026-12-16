@@ -13,6 +13,7 @@ import { recordAudit } from "./audit.js";
 import type { Database, DatabaseClient } from "./db.js";
 import { HttpError } from "./errors.js";
 import type { Prisma } from "./generated/prisma/client.js";
+import type { KioskOrganisation } from "./kiosk-config.js";
 import { configFingerprint, publishedKioskConfig } from "./publish.js";
 import { readNumberSetting } from "./settings.js";
 
@@ -416,7 +417,10 @@ export async function checkIn(
   db: Database,
   device: { id: number; siteId: number },
   report: KioskCheckInRequest,
-  { logoUrl, version }: { logoUrl: string | null; version: number },
+  {
+    organisation,
+    version,
+  }: { organisation: KioskOrganisation; version: number },
   now = new Date(),
 ): Promise<KioskCheckIn | null> {
   const updated = await db.device.updateMany({
@@ -435,7 +439,7 @@ export async function checkIn(
       where: { siteId: device.siteId },
       select: { publishedAt: true },
     }),
-    publishedKioskConfig(db, device.siteId, logoUrl, version),
+    publishedKioskConfig(db, device.siteId, organisation, version),
   ]);
   return {
     publishedAt: iso(published?.publishedAt ?? null),

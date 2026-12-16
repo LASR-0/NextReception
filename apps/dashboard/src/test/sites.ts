@@ -56,4 +56,5 @@ export const previewOf = (site: Site): KioskConfig => ({
   },
   buttons: [],
   departments: [],
+  theme: { light: {}, dark: {} },
 });

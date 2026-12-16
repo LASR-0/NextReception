@@ -26,7 +26,8 @@ import { visitRoutes } from "./visits.js";
 
 export interface RouteDependencies {
   branding: Branding;
-  // The organisation's theme for the dashboard; none by default.
+  // The organisation's theme for the dashboard and the kiosk preview; none
+  // by default.
   theme?: Theme | null;
   // Where the dashboard's Sign out button goes after (SIGN_OUT_URL); none
   // by default.
@@ -77,7 +78,7 @@ export function apiRoutes({
   router.use(buttonRoutes(db));
   router.use(peopleRoutes(db, now));
   router.use(departmentRoutes(db));
-  router.use(kioskConfigRoutes(db, branding));
+  router.use(kioskConfigRoutes(db, branding, theme));
   router.use(imageRoutes(db, now));
   router.use(deviceRoutes(db));
   router.use(settingsRoutes(db));

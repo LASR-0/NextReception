@@ -2,7 +2,7 @@ import { type KioskConfig, imagePath } from "@nextreception/contract";
 import { listButtons } from "./buttons.js";
 import type { Database } from "./db.js";
 import { listSiteDepartments } from "./departments.js";
-import { buildKioskConfig } from "./kiosk-config.js";
+import { type KioskOrganisation, buildKioskConfig } from "./kiosk-config.js";
 import { getSite } from "./sites.js";
 
 // A site's kiosk configuration from its setup as it is now, unpublished
@@ -12,7 +12,7 @@ import { getSite } from "./sites.js";
 export async function currentKioskConfig(
   db: Database,
   siteId: number,
-  logoUrl: string | null,
+  organisation: KioskOrganisation,
   version: number,
 ): Promise<KioskConfig> {
   const site = await getSite(db, siteId);
@@ -23,7 +23,7 @@ export async function currentKioskConfig(
     .filter((department) => department.hasManagerAtSite)
     .map(({ id, name, hidden }) => ({ id, name, hidden }));
   return buildKioskConfig(
-    { site, logoUrl, imageUrl: imagePath, buttons, departments },
+    { site, organisation, imageUrl: imagePath, buttons, departments },
     version,
   );
 }

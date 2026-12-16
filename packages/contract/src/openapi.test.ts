@@ -94,6 +94,8 @@ describe("the OpenAPI document", () => {
       "KioskSimpleField",
       "KioskSite",
       "KioskTextAnswer",
+      "KioskTheme",
+      "KioskThemeColours",
       "KioskVisitorLookup",
       "KioskVisitorRequest",
       "KioskYesNoAnswer",
@@ -528,6 +530,21 @@ describe("the OpenAPI document", () => {
 // The drift check. The Swift client is generated from the committed file, so
 // it must always match the schemas. Fixing a failure: run `pnpm openapi` and
 // commit packages/contract/openapi.json.
+test("every operation has its own id, as the Swift generator needs", () => {
+  const ids = Object.values(buildOpenApiDocument().paths ?? {}).flatMap(
+    (item) =>
+      Object.values(item).flatMap((operation: unknown) =>
+        typeof operation === "object" &&
+        operation !== null &&
+        "operationId" in operation
+          ? [String(operation.operationId)]
+          : [],
+      ),
+  );
+  expect(ids.length).toBeGreaterThan(40);
+  expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+});
+
 test("the committed openapi.json matches the schemas", () => {
   const committed = readFileSync(
     new URL("../openapi.json", import.meta.url),
