@@ -75,3 +75,32 @@ func errorJSON(_ code: String, _ message: String, details: [(String, String)] = 
     let data = try! JSONSerialization.data(withJSONObject: ["error": error])
     return String(decoding: data, as: UTF8.self)
 }
+
+/// A site's setup as the API sends it, with a field from a newer API.
+let sampleConfigJSON = #"""
+{
+  "version": 1,
+  "site": {
+    "displayName": "Example North",
+    "timezone": "Australia/Brisbane",
+    "layout": "LOGO_TEXT",
+    "logoUrl": "/api/kiosk/logo?v=abc",
+    "welcomeText": "Welcome",
+    "buttonScreenText": "What brings you in?",
+    "startButtonLabel": "Sign in",
+    "themeMode": "DARK",
+    "collectionNotice": "We keep your name to know who is on site.",
+    "showSignOutButton": true,
+    "wakeEnabled": true,
+    "idleTimeoutSeconds": 30,
+    "receptionPhone": null,
+    "somethingNewer": "ignored"
+  },
+  "buttons": [],
+  "departments": [{ "id": 1, "name": "Workshop" }],
+  "theme": {
+    "light": { "fgColor-accent": "#7a3e9d" },
+    "dark": {}
+  }
+}
+"""#

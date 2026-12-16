@@ -129,39 +129,11 @@ func unreadable() async {
     }
 }
 
-/// A site's setup as the API sends it, with a field from a newer API.
-private let configJSON = #"""
-{
-  "version": 1,
-  "site": {
-    "displayName": "Example North",
-    "timezone": "Australia/Brisbane",
-    "layout": "LOGO_TEXT",
-    "logoUrl": "/api/kiosk/logo?v=abc",
-    "welcomeText": "Welcome",
-    "buttonScreenText": "What brings you in?",
-    "startButtonLabel": "Sign in",
-    "themeMode": "DARK",
-    "collectionNotice": "We keep your name to know who is on site.",
-    "showSignOutButton": true,
-    "wakeEnabled": true,
-    "idleTimeoutSeconds": 30,
-    "receptionPhone": null,
-    "somethingNewer": "ignored"
-  },
-  "buttons": [],
-  "departments": [{ "id": 1, "name": "Workshop" }],
-  "theme": {
-    "light": { "fgColor-accent": "#7a3e9d" },
-    "dark": {}
-  }
-}
-"""#
 
 @Test("The setup comes with its fingerprint, and the next fetch sends it back")
 func configFetch() async throws {
     let transport = StubTransport(
-        .status(200, json: configJSON, headers: ["ETag": "\"fp-1\""]),
+        .status(200, json: sampleConfigJSON, headers: ["ETag": "\"fp-1\""]),
         .status(304)
     )
     let kiosk = connection(transport)
