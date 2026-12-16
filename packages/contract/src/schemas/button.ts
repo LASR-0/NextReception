@@ -269,6 +269,36 @@ export function buttonProblems(button: ButtonInput): ButtonProblem[] {
         'A courier goes to the person picked, so the button needs a "Who are you here to see?" question.',
       );
     }
+    // The kiosk asks who it's for once the courier is picked, and a sign-in
+    // can't go without either when asked (brief 6, lead 8), so both are
+    // required, and the courier comes first.
+    const courierQuestions = fieldsOfType("COURIER");
+    for (const i of courierQuestions) {
+      if (!fields[i]?.required) {
+        add(
+          ["fields", i, "required"],
+          "courier_required",
+          "The courier question is always required.",
+        );
+      }
+    }
+    for (const i of hostQuestions) {
+      if (!fields[i]?.required) {
+        add(
+          ["fields", i, "required"],
+          "delivery_host_required",
+          'On a delivery, "Who are you here to see?" is always required: it\'s asked only after a courier that goes to the person picked.',
+        );
+      }
+      const courierAt = courierQuestions[0];
+      if (courierAt !== undefined && i < courierAt) {
+        add(
+          ["fields", i, "type"],
+          "host_comes_after_courier",
+          'On a delivery, "Who are you here to see?" comes after the courier question.',
+        );
+      }
+    }
   } else {
     if (button.hostScope !== null) {
       add(

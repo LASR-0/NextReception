@@ -100,6 +100,17 @@ test("a delivery needn't ask the driver's name, but one it asks is required (D87
   ).toEqual([{ path: ["fields", 0, "required"], rule: "full_name_required" }]);
 });
 
+test("a delivery asks who it's for after the courier, both required (lead 8)", () => {
+  expect(
+    rulesOf({
+      ...good.DELIVERY,
+      hostScope: "BOTH",
+      fields: [question("COURIER"), question("TEXT"), question("HOST")],
+      couriers: good.DELIVERY.couriers.map((c) => ({ ...c, isActive: true })),
+    }),
+  ).toEqual([]);
+});
+
 // [the rule, a button breaking only it, where it's broken]
 const cases: [string, ButtonInput, (string | number)[]][] = [
   // CHECK_IN
@@ -142,6 +153,36 @@ const cases: [string, ButtonInput, (string | number)[]][] = [
       couriers: good.DELIVERY.couriers.map((c) => ({ ...c, isActive: true })),
     },
     ["fields"],
+  ],
+  [
+    "courier_required",
+    {
+      ...good.DELIVERY,
+      fields: [question("FULL_NAME"), question("COURIER", { required: false })],
+    },
+    ["fields", 1, "required"],
+  ],
+  [
+    "delivery_host_required",
+    {
+      ...good.DELIVERY,
+      hostScope: "PEOPLE",
+      fields: [
+        question("FULL_NAME"),
+        question("COURIER"),
+        question("HOST", { required: false }),
+      ],
+    },
+    ["fields", 2, "required"],
+  ],
+  [
+    "host_comes_after_courier",
+    {
+      ...good.DELIVERY,
+      hostScope: "PEOPLE",
+      fields: [question("FULL_NAME"), question("HOST"), question("COURIER")],
+    },
+    ["fields", 1, "type"],
   ],
   [
     "delivery_needs_courier_question",
@@ -332,7 +373,7 @@ describe("each rule, broken alone, is the only one named", () => {
     const inSource = new Set(
       [...source.matchAll(/"([a-z]+(?:_[a-z]+)+)"/g)].map((m) => m[1]),
     );
-    expect(inSource.size).toBe(25);
+    expect(inSource.size).toBe(28);
     expect([...inSource].filter((rule) => !named.has(rule ?? ""))).toEqual([]);
   });
 });

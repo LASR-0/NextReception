@@ -506,7 +506,7 @@ describe("routeVisit, against a published site", () => {
                 type: "HOST",
                 title: "Who is it for?",
                 placeholder: null,
-                required: false,
+                required: true,
                 isActive: true,
               },
             ],

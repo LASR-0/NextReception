@@ -493,8 +493,8 @@ beforeAll(async () => {
       hostScope: "BOTH",
       fields: [
         question("FULL_NAME", "Your name", { required: true }),
-        question("COURIER", "Which courier?"),
-        question("HOST", "Who is it for?"),
+        question("COURIER", "Which courier?", { required: true }),
+        question("HOST", "Who is it for?", { required: true }),
       ],
       couriers: [
         { name: "Parcel Co", routing: "DISPATCH", isActive: true },
@@ -852,7 +852,7 @@ describe("POST /api/kiosk/sign-in", () => {
         type: "DELIVERY",
         internalName: "Nameless deliveries",
         label: "Parcels",
-        fields: [question("COURIER", "Which courier?")],
+        fields: [question("COURIER", "Which courier?", { required: true })],
         couriers: [
           { name: "Quiet Freight", routing: "DISPATCH", isActive: true },
         ],

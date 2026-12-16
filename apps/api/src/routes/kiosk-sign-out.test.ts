@@ -346,7 +346,7 @@ beforeAll(async () => {
     label: "Delivery",
     fields: [
       question("FULL_NAME", "Your name", true),
-      question("COURIER", "Which courier?"),
+      question("COURIER", "Which courier?", true),
     ],
     couriers: [{ name: "Parcel Co", routing: "DISPATCH", isActive: true }],
     recipients: tellAlex,
