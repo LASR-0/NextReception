@@ -10,6 +10,6 @@
   },
   "devDependencies": {
     "@nextreception/contract": "workspace:*",
-    "@primer/primitives": "11.10.0"
+    "@primer/primitives": "11.10.1"
   }
 }
